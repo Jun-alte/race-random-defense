@@ -268,12 +268,12 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
 [data-ending=lose] #verdict { color: var(--foe); }
 [data-ending=broken] #verdict { color: var(--ink-low); }
 /* 판을 돌아보는 표와 그래프. 진영의 색은 이름 옆의 짧은 줄에만 쓰고 글자는 늘 먹색이다 */
-#story { --side: var(--home); display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 26px; margin: 16px 0 20px; text-align: left; }
+#story { --side: var(--home); display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 26px; margin: 16px 0 20px; text-align: left; }
 #story:has(#graph[hidden]) { grid-template-columns: minmax(0, 320px); justify-content: center; }
 #story .foe { --side: var(--foe); }
 #versus { border-collapse: collapse; font-size: 14px; line-height: 23px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 #versus th { padding: 0; color: var(--ink-low); font-weight: 500; }
-#versus td { padding: 0; font-weight: 800; }
+#versus td { padding: 0 0 0 14px; font-weight: 800; }
 #versus :is(td, thead th) { text-align: right; }
 #versus thead th { font-weight: 700; }
 .key::before { content: ""; display: inline-block; width: 14px; height: 3px; margin-right: 5px; border-radius: 2px; background: var(--side); vertical-align: 4px; }

@@ -75,6 +75,7 @@ export class Battle {
     this.expires = ints(); // 0이 아니면 이 틱에 사라진다
     this.struckAt = ints(); // 마지막으로 공격한 틱
     this.hurtAt = ints(); // 마지막으로 맞은 틱
+    this.struckBy = ints(); // 마지막으로 때린 유닛의 종류. 사건에 적을 뿐 계산에는 쓰지 않는다
 
     this.shots = []; // 날아가고 있는 공격
     this.wallHurt = [0, 1].map(() => new Array(ROWS).fill(0)); // 이번 틱에 성벽 토막마다 받은 피해
@@ -407,7 +408,7 @@ export class Battle {
       this.shoot(this.type[i], side, this.x[i], this.y[i], t, this.x[t], this.y[t], atk, tick, chill);
       return;
     }
-    const dealt = this.hit(t, atk, unit.pierce, chill);
+    const dealt = this.hit(t, this.type[i], atk, chill);
     if (unit.splash) this.burst(1 - side, this.x[t], this.y[t], this.type[i], atk, t, chill);
     if (unit.lifesteal) this.hp[i] = Math.min(this.maxHp[i], this.hp[i] + dealt * unit.lifesteal);
   }
@@ -514,23 +515,25 @@ export class Battle {
         this.crack(1 - shot.side, shot.x1, shot.y1, shot.atk);
         continue;
       }
-      if (alive) this.hit(shot.target, shot.atk, unit.pierce, shot.chill);
+      if (alive) this.hit(shot.target, shot.type, shot.atk, shot.chill);
       if (unit.splash) this.burst(1 - shot.side, shot.x1, shot.y1, shot.type, shot.atk, alive ? shot.target : -1, shot.chill);
     }
     this.shots.length = kept;
   }
 
-  hit(t, atk, pierce, chill) {
-    const armor = pierce ? 0 : UNITS[this.type[t]].armor;
+  // type은 때린 유닛의 종류
+  hit(t, type, atk, chill) {
+    const armor = UNITS[type].pierce ? 0 : UNITS[this.type[t]].armor;
     const damage = Math.max(atk * MIN_DAMAGE, atk - armor) / this.vigor[this.side[t]];
     this.hurt[t] += damage;
+    this.struckBy[t] = type;
     if (chill) this.chilled[t] = 1;
     return damage;
   }
 
   // main은 이미 온전한 피해를 받은 유닛이라 건너뛴다
   burst(foe, x, y, type, atk, main, chill) {
-    const { splash, pierce } = UNITS[type];
+    const { splash } = UNITS[type];
     const start = this.start[foe];
     const items = this.items[foe];
     const x0 = boxX(x - splash);
@@ -542,7 +545,7 @@ export class Battle {
         const j = items[k];
         const dx = this.x[j] - x;
         const dy = this.y[j] - y;
-        if (j !== main && dx * dx + dy * dy <= splash * splash) this.hit(j, atk * SPLASH_SHARE, pierce, chill);
+        if (j !== main && dx * dx + dy * dy <= splash * splash) this.hit(j, type, atk * SPLASH_SHARE, chill);
       }
     }
     this.events?.push({ kind: 'burst', type, x, y });
@@ -614,7 +617,7 @@ export class Battle {
     const x = this.x[i];
     const y = this.y[i];
     const risen = this.expires[i] !== 0;
-    this.events?.push({ kind: 'die', slot: i, type: this.type[i], side, x, y });
+    this.events?.push({ kind: 'die', slot: i, type: this.type[i], side, x, y, by: this.struckBy[i] });
     this.remove(i);
     if (!this.raises[foe] || risen) return;
     this.fallen[foe]++;

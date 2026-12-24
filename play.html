@@ -268,12 +268,12 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
 [data-ending=lose] #verdict { color: var(--foe); }
 [data-ending=broken] #verdict { color: var(--ink-low); }
 /* 판을 돌아보는 표와 그래프. 진영의 색은 이름 옆의 짧은 줄에만 쓰고 글자는 늘 먹색이다 */
-#story { --side: var(--home); display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 26px; margin: 16px 0 20px; text-align: left; }
+#story { --side: var(--home); display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 26px; margin: 16px 0 20px; text-align: left; }
 #story:has(#graph[hidden]) { grid-template-columns: minmax(0, 320px); justify-content: center; }
 #story .foe { --side: var(--foe); }
 #versus { border-collapse: collapse; font-size: 14px; line-height: 23px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 #versus th { padding: 0; color: var(--ink-low); font-weight: 500; }
-#versus td { padding: 0; font-weight: 800; }
+#versus td { padding: 0 0 0 14px; font-weight: 800; }
 #versus :is(td, thead th) { text-align: right; }
 #versus thead th { font-weight: 700; }
 .key::before { content: ""; display: inline-block; width: 14px; height: 3px; margin-right: 5px; border-radius: 2px; background: var(--side); vertical-align: 4px; }
@@ -1036,6 +1036,7 @@ class Battle {
     this.expires = ints(); // 0이 아니면 이 틱에 사라진다
     this.struckAt = ints(); // 마지막으로 공격한 틱
     this.hurtAt = ints(); // 마지막으로 맞은 틱
+    this.struckBy = ints(); // 마지막으로 때린 유닛의 종류. 사건에 적을 뿐 계산에는 쓰지 않는다
 
     this.shots = []; // 날아가고 있는 공격
     this.wallHurt = [0, 1].map(() => new Array(ROWS).fill(0)); // 이번 틱에 성벽 토막마다 받은 피해
@@ -1368,7 +1369,7 @@ class Battle {
       this.shoot(this.type[i], side, this.x[i], this.y[i], t, this.x[t], this.y[t], atk, tick, chill);
       return;
     }
-    const dealt = this.hit(t, atk, unit.pierce, chill);
+    const dealt = this.hit(t, this.type[i], atk, chill);
     if (unit.splash) this.burst(1 - side, this.x[t], this.y[t], this.type[i], atk, t, chill);
     if (unit.lifesteal) this.hp[i] = Math.min(this.maxHp[i], this.hp[i] + dealt * unit.lifesteal);
   }
@@ -1475,23 +1476,25 @@ class Battle {
         this.crack(1 - shot.side, shot.x1, shot.y1, shot.atk);
         continue;
       }
-      if (alive) this.hit(shot.target, shot.atk, unit.pierce, shot.chill);
+      if (alive) this.hit(shot.target, shot.type, shot.atk, shot.chill);
       if (unit.splash) this.burst(1 - shot.side, shot.x1, shot.y1, shot.type, shot.atk, alive ? shot.target : -1, shot.chill);
     }
     this.shots.length = kept;
   }
 
-  hit(t, atk, pierce, chill) {
-    const armor = pierce ? 0 : UNITS[this.type[t]].armor;
+  // type은 때린 유닛의 종류
+  hit(t, type, atk, chill) {
+    const armor = UNITS[type].pierce ? 0 : UNITS[this.type[t]].armor;
     const damage = Math.max(atk * MIN_DAMAGE, atk - armor) / this.vigor[this.side[t]];
     this.hurt[t] += damage;
+    this.struckBy[t] = type;
     if (chill) this.chilled[t] = 1;
     return damage;
   }
 
   // main은 이미 온전한 피해를 받은 유닛이라 건너뛴다
   burst(foe, x, y, type, atk, main, chill) {
-    const { splash, pierce } = UNITS[type];
+    const { splash } = UNITS[type];
     const start = this.start[foe];
     const items = this.items[foe];
     const x0 = boxX(x - splash);
@@ -1503,7 +1506,7 @@ class Battle {
         const j = items[k];
         const dx = this.x[j] - x;
         const dy = this.y[j] - y;
-        if (j !== main && dx * dx + dy * dy <= splash * splash) this.hit(j, atk * SPLASH_SHARE, pierce, chill);
+        if (j !== main && dx * dx + dy * dy <= splash * splash) this.hit(j, type, atk * SPLASH_SHARE, chill);
       }
     }
     this.events?.push({ kind: 'burst', type, x, y });
@@ -1575,7 +1578,7 @@ class Battle {
     const x = this.x[i];
     const y = this.y[i];
     const risen = this.expires[i] !== 0;
-    this.events?.push({ kind: 'die', slot: i, type: this.type[i], side, x, y });
+    this.events?.push({ kind: 'die', slot: i, type: this.type[i], side, x, y, by: this.struckBy[i] });
     this.remove(i);
     if (!this.raises[foe] || risen) return;
     this.fallen[foe]++;
@@ -2885,6 +2888,7 @@ class Story {
     this.from = match.tick - (match.tick % STORY_EVERY); // 적기 시작한 때
     this.crowds = []; // 그때부터 STORY_EVERY마다 전장에 있던 유닛 수
     this.slain = [0, 0]; // 쓰러뜨린 적. 일어난 해골병은 세지 않는다
+    this.deeds = [{}, {}]; // 그것을 쓰러뜨린 유닛의 이름마다 센 것. 유닛의 번호는 새 판에서 바뀔 수 있어서 이름으로 적는다
     this.merged = [0, 0]; // 합친 횟수
     this.best = [0, 0]; // 가진 적이 있는 가장 높은 레벨
     this.miners = [0, 0]; // 가장 많았을 때의 광부
@@ -2901,11 +2905,20 @@ class Story {
         this.miners[side] = Math.max(this.miners[side], match.miners(side));
       });
     }
-    for (const { kind, side, type } of match.battle.events ?? []) {
-      if (kind === 'die' && type !== RISEN) this.slain[1 - side]++;
-      else if (kind === 'merge') this.merged[side]++;
+    for (const { kind, side, type, by } of match.battle.events ?? []) {
+      if (kind === 'die' && type !== RISEN) {
+        const deeds = this.deeds[1 - side];
+        const name = UNITS[by]?.name ?? '폭탄'; // 폭탄에 쓰러지면 때린 유닛이 없다
+        this.slain[1 - side]++;
+        deeds[name] = (deeds[name] ?? 0) + 1;
+      } else if (kind === 'merge') this.merged[side]++;
       else if (kind === 'chest') this.chests[side]++;
     }
+  }
+
+  // 진영마다 적을 가장 많이 쓰러뜨린 것의 이름. 아직 없으면 undefined
+  heroes() {
+    return this.deeds.map((deeds) => Object.keys(deeds).sort((a, b) => deeds[b] - deeds[a])[0]);
   }
 
   // 진영마다 지금까지 내보낸 유닛: 쓰러진 유닛과 아직 서 있는 유닛
@@ -3152,6 +3165,7 @@ class Report {
       ['골드 상자', story.chests.map((chests) => `${chests}개`)],
       ['내보낸 유닛', story.sent(match).map((units) => `${reportNumber.format(units)}명`)],
       ['쓰러뜨린 적', story.slain.map((units) => `${reportNumber.format(units)}명`)],
+      ['최다 처치', story.heroes().map((name) => name ?? '없음')],
     ].map(([name, texts]) => `<tr><th scope="row">${name}</th>${pair(texts).map((text) => `<td>${text}</td>`).join('')}</tr>`).join('');
 
     const text = lost ? reportLesson(match, story, steps, me) : '';

@@ -198,6 +198,9 @@ function checkReport(name, leapt = false) {
     && row('합친 횟수', pair(story.merged.map((n) => `${n}번`))) && row('업그레이드', pair(steps.map((n) => `${n}번`)))
     && row('골드 상자', pair(story.chests.map((n) => `${n}개`))) && row('쓰러뜨린 적', pair(story.slain.map(wide)))
     && row('내보낸 유닛', pair([0, 1].map((s) => wide(units(s) + story.slain[1 - s])))), flat($('versus')));
+  const most = story.deeds.map((deeds) => Object.entries(deeds).reduce((best, deed) => (deed[1] > best[1] ? deed : best), ['없음', 0])[0]);
+  const sums = story.deeds.map((deeds) => Object.values(deeds).reduce((a, b) => a + b, 0));
+  check(`${name}: 가장 많이 쓰러뜨린 유닛이 맞는다`, row('최다 처치', pair(most)) && sums.join() === story.slain.join(), `${flat($('versus'))} ${JSON.stringify(story.deeds)}`);
   const points = story.crowds.length;
   check(`${name}: 유닛 수의 그래프가 있다`, points < 3 ? !shown($('graph')) : shown($('graph')) && $('plot').querySelectorAll('.home, .foe').length === 2 && (leapt || Math.abs(points - 1 - (d.match().tick - story.from) / LAYOUT.SPAWN_EVERY) <= 1), `점 ${points}개, ${flat($('plotScale'))}`);
   if (points < 3) return;

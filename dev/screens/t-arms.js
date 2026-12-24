@@ -72,7 +72,8 @@ async function scenario() {
     clear();
     muster(bones, 0, 1, -40); muster(guard, 1, 1, 40);
     const [mine, theirs] = [0, 1].map((owner) => [...battle().side.slice(0, battle().top)].findIndex((s, i) => s === owner && battle().id[i]));
-    const lost = [mine, theirs].map((i) => battle().hit(i, 35, true, false));
+    const piercing = UNITS.findIndex(({ pierce }) => pierce); // 방어력을 무시하는 유닛이 때린 것으로 한다
+    const lost = [mine, theirs].map((i) => battle().hit(i, piercing, 35, false));
     check('체력을 올린 만큼 덜 다친다', Math.abs(lost[0] - 35 / most) < 0.01 && Math.abs(lost[1] - 35) < 0.01, lost.map((v) => v.toFixed(2)).join());
     clear();
   }
@@ -112,6 +113,7 @@ async function scenario() {
   check('우리 유닛은 다치지 않고, 쓰러진 적이 해골병이 되지 않는다', standing(0, true) <= ours && standing(0, true) >= ours - 2, `${ours} → ${standing(0, true)}`);
   check('폭탄은 한 번뿐이다', me().bombed && bomb.disabled && flat(bomb) === '폭탄 씀' && flat($('homePerks')) === '공3 체3', flat(bomb));
   check('몇 명을 쓰러뜨렸는지 알려 준다', await news('폭탄으로 적'), tip());
+  check('폭탄이 쓰러뜨린 수를 따로 센다', tip().includes(`적 ${d.story().deeds[0]['폭탄']}명`), `${tip()} ${JSON.stringify(d.story().deeds)}`);
   checkLayout('폭탄을 쓴 뒤');
   heard();
   key('KeyB'); await frames();
@@ -128,6 +130,16 @@ async function scenario() {
   check('상대도 폭탄을 쓴다', await news('상대의 폭탄에 우리 유닛') && standing(0, false) === 0 && foe().bombed, tip());
   await quiet();
   clear();
+  {
+    const { name } = UNITS[bones];
+    const count = () => [d.story().deeds[0][name] ?? 0, Object.values(d.story().deeds[0]).reduce((a, b) => a + b, 0)];
+    const [own, all] = count();
+    muster(bones, 0, 12, 0); muster(guard, 1, 2, 3.5);
+    await until(() => !battle().counts[1], 12000);
+    const [own2, all2] = count();
+    check('쓰러뜨린 유닛의 이름으로 센다', own2 > own && all2 === all + 2, `${name} ${own} → ${own2}, 모두 ${all} → ${all2}`);
+    clear();
+  }
 
   // ---- 골드 상자 ----
   const chest = async (owner) => {

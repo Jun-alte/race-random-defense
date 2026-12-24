@@ -51,6 +51,7 @@ export class Report {
       ['골드 상자', story.chests.map((chests) => `${chests}개`)],
       ['내보낸 유닛', story.sent(match).map((units) => `${reportNumber.format(units)}명`)],
       ['쓰러뜨린 적', story.slain.map((units) => `${reportNumber.format(units)}명`)],
+      ['최다 처치', story.heroes().map((name) => name ?? '없음')],
     ].map(([name, texts]) => `<tr><th scope="row">${name}</th>${pair(texts).map((text) => `<td>${text}</td>`).join('')}</tr>`).join('');
 
     const text = lost ? reportLesson(match, story, steps, me) : '';

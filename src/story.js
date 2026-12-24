@@ -11,6 +11,7 @@ export class Story {
     this.from = match.tick - (match.tick % STORY_EVERY); // 적기 시작한 때
     this.crowds = []; // 그때부터 STORY_EVERY마다 전장에 있던 유닛 수
     this.slain = [0, 0]; // 쓰러뜨린 적. 일어난 해골병은 세지 않는다
+    this.deeds = [{}, {}]; // 그것을 쓰러뜨린 유닛의 이름마다 센 것. 유닛의 번호는 새 판에서 바뀔 수 있어서 이름으로 적는다
     this.merged = [0, 0]; // 합친 횟수
     this.best = [0, 0]; // 가진 적이 있는 가장 높은 레벨
     this.miners = [0, 0]; // 가장 많았을 때의 광부
@@ -27,11 +28,20 @@ export class Story {
         this.miners[side] = Math.max(this.miners[side], match.miners(side));
       });
     }
-    for (const { kind, side, type } of match.battle.events ?? []) {
-      if (kind === 'die' && type !== RISEN) this.slain[1 - side]++;
-      else if (kind === 'merge') this.merged[side]++;
+    for (const { kind, side, type, by } of match.battle.events ?? []) {
+      if (kind === 'die' && type !== RISEN) {
+        const deeds = this.deeds[1 - side];
+        const name = UNITS[by]?.name ?? '폭탄'; // 폭탄에 쓰러지면 때린 유닛이 없다
+        this.slain[1 - side]++;
+        deeds[name] = (deeds[name] ?? 0) + 1;
+      } else if (kind === 'merge') this.merged[side]++;
       else if (kind === 'chest') this.chests[side]++;
     }
+  }
+
+  // 진영마다 적을 가장 많이 쓰러뜨린 것의 이름. 아직 없으면 undefined
+  heroes() {
+    return this.deeds.map((deeds) => Object.keys(deeds).sort((a, b) => deeds[b] - deeds[a])[0]);
   }
 
   // 진영마다 지금까지 내보낸 유닛: 쓰러진 유닛과 아직 서 있는 유닛
