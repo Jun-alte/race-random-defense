@@ -36,10 +36,21 @@ async function scenario() {
   press($('codexTabs').children[1]); await frames();
   check('도감 종족 바꾸기', flat(entries()[0]).includes('톱니병'), $('codexRule').textContent);
   checkLayout('도감 기계족');
+  const pressed = () => $('codexTabs').querySelector('[aria-pressed=true]').textContent;
+  press($('codexTabs').lastElementChild); await frames();
+  check('도감의 규칙 칸', pressed() === '규칙' && entries().length === 8 && entries().every((el) => el.querySelector('img').src.startsWith('data:image/png')), `${pressed()}, ${entries().length}칸`);
+  check('규칙에 업그레이드, 폭탄, 골드 상자가 있다', ['업그레이드QW', '폭탄B', '골드 상자'].every((title) => entries().some((el) => el.querySelector('h4').textContent === title)), entries().map((el) => el.querySelector('h4').textContent).join());
+  check('종족의 규칙과 속성은 치운다', !$('codexRule').textContent && !$('codexGems').children.length);
+  checkLayout('도감 규칙');
   key('Escape'); await frames();
   check('Esc로 도감만 닫힌다', !$('codex').open && d.mode() === 'menu');
   press($('menuCodex')); await frames(); press($('codexClose')); await frames();
   check('닫기 버튼', !$('codex').open);
+  press($('menuRules')); await frames();
+  check('메뉴에서 바로 규칙을 연다', $('codex').open && pressed() === '규칙' && document.activeElement.textContent === '규칙', document.activeElement.textContent);
+  press($('codexTabs').firstElementChild); await frames();
+  check('규칙에서 종족으로 돌아간다', pressed() === '언데드' && entries().length === 12, entries().length);
+  key('Escape'); await frames();
   press($('menuCodex')); await frames(); tap(4, 4); await frames();
   check('바깥을 누르면 닫힌다', !$('codex').open);
 

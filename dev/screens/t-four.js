@@ -21,6 +21,7 @@ async function scenario() {
   for (const tab of $('codexTabs').children) {
     press(tab); await frames();
     const { race: name } = tab.dataset;
+    if (!name) { checkLayout('도감 규칙'); continue; }
     const units = RACES[name].kinds.flat().map((k) => UNITS[k]);
     const heals = [...$('codexList').querySelectorAll('dt')].filter((el) => el.textContent === '치료').length;
     const gems = $('codexList').querySelectorAll('.gem').length;

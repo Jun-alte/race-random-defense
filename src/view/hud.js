@@ -39,6 +39,17 @@ const RULE_ADVICE = {
   pays: '유닛을 많이 살려 둘수록 골드가 빨리 모입니다.',
   gems: '합칠 건물을 누르면 새 건물에 남을 속성이 합치기 버튼에 미리 보입니다.',
 };
+// 도감의 규칙 칸. [제목, 자판, 그림에 세울 모델, 글]
+const RULE_NOTES = [
+  ['건물과 길', '', ['militia', 'bowman'], `건물마다 ${SPAWN_EVERY / TICK_RATE}초에 한 번 유닛이 나와, 건물이 있는 줄과 같은 길로 나아갑니다. 가운데 쪽 칸에서 나온 유닛이 앞장섭니다. 건물은 언제든 끌어서 옮길 수 있습니다.`],
+  ['합치기', 'E', ['skeleton', 'skeleton', 'skeleton'], '같은 건물 3채를 합치면 한 레벨 높은 건물 하나가 됩니다. 어떤 건물이 나올지는 무작위입니다.'],
+  ['광산', 'M', ['mine'], `유닛 대신 골드가 나옵니다. 광부를 ${MINERS_PER_MINE}명까지 고용할 수 있고, 한 명이 ${MINER_PERIOD / TICK_RATE}초마다 골드 1을 캡니다.`],
+  ['업그레이드', 'Q W', ['paladin'], `모든 유닛의 공격력과 체력을 ${UPGRADE_COST.length}단계까지 올립니다. 이미 전장에 나간 유닛도 바로 강해집니다.`],
+  ['폭탄', 'B', ['bomb'], '우리 성벽이 뚫리거나 탑의 체력이 절반 아래로 내려가면 한 번 쓸 수 있습니다. 전장의 가운데부터 우리 쪽 끝까지 들어온 적이 모두 쓰러집니다.'],
+  ['골드 상자', '', ['chest'], `전장 한가운데에 나타나 ${CHEST_WAIT / TICK_RATE}초 뒤에 열립니다. 그때 가장 가까이 있는 쪽이 ${CHEST_GOLD}골드를 얻습니다. 센 건물을 그 줄로 옮기면 차지하기 쉽습니다.`],
+  ['성벽과 탑', '', ['tower-kingdom-0'], '탑이 먼저 무너지는 쪽이 집니다. 성벽은 길마다 따로 무너집니다. 비행 유닛은 성벽을 넘어가는 대신 탑에 피해를 덜 줍니다.'],
+  [`${CRUMBLE_FROM / TICK_RATE / 60}분이 지나면`, '', ['tower-undead-2'], '양쪽 탑이 저절로 조금씩 무너집니다. 체력이 적게 남은 쪽이 먼저 집니다.'],
+];
 const LESSON_UNTIL = FIRST_SPAWN + 5 * TICK_RATE; // 유닛이 싸우는 자리까지 오기 전에 규칙 안내를 치운다
 const PEEK_UNTIL = 180 * TICK_RATE; // 상대 건물을 눌러 볼 수 있다고 알려 주는 동안
 const HIRE_UNTIL = 180 * TICK_RATE; // 이보다 늦게 고용한 광부는 판이 끝나기 전에 제값을 다 벌기 어렵다
@@ -85,8 +96,8 @@ export class Hud {
   #dealt = ''; // 카드에 적힌 종족
   #peep = null; // 포인터나 초점이 있는 카드. 건물 종류는 카드를 나눠 준 뒤에야 적히므로 보여 줄 때 읽는다
   #rivals = [];
-  #pictures = new Map(); // 건물 종류마다 한 번만 그린다
-  #unpainted = new Map(); // 그래픽 카드를 잃은 동안 그리지 못한 그림 → [kind, theirs]
+  #pictures = new Map(); // 모델마다 한 번만 그린다
+  #unpainted = new Map(); // 그래픽 카드를 잃은 동안 그리지 못한 그림 → #paintModels에 건넬 나머지 값
   #infoKey = '';
   #sureUntil = 0; // 이때까지 나가기를 한 번 더 누르면 나간다
   #refusedUntil = 0; // 이때까지 짓지 못한 까닭을 붉게 보여 준다
@@ -157,6 +168,7 @@ export class Hud {
       [[at.savedGame], actions.resumeSaved],
       [[at.stopSeek], actions.stopSeeking],
       [[at.menuCodex, at.pauseCodex], actions.openCodex],
+      [[at.menuRules, at.pauseRules], actions.openRules],
       [[at.sound], actions.toggleSound],
     ]) {
       for (const button of buttons) button.addEventListener('click', () => action());
@@ -203,6 +215,11 @@ export class Hud {
       tab.addEventListener('click', () => this.#fillCodex(race));
       at.codexTabs.append(tab);
     }
+    const rules = document.createElement('button');
+    rules.type = 'button';
+    rules.textContent = '규칙';
+    rules.addEventListener('click', () => this.#fillRules());
+    at.codexTabs.append(rules);
     at.codex.addEventListener('click', (e) => {
       if (e.target === at.codex || e.target === at.codexClose) at.codex.close(); // 바깥의 어두운 곳을 눌러도 닫힌다
     });
@@ -322,7 +339,7 @@ export class Hud {
   repaint() {
     const late = [...this.#unpainted];
     this.#unpainted.clear();
-    for (const [img, [kind, theirs]] of late) this.#paintKind(img, kind, theirs);
+    for (const [img, rest] of late) this.#paintModels(img, ...rest);
   }
 
   // 다른 것을 골랐으므로 붉은 안내 글을 거둔다
@@ -390,11 +407,14 @@ export class Hud {
     if (at.tip.dataset.tone !== tone) at.tip.dataset.tone = tone;
   }
 
-  // ---- 유닛 도감 ----
+  // ---- 도감 ----
 
+  // race가 없으면 규칙을 편다
   openCodex(race) {
-    this.#fillCodex(race);
+    if (race) this.#fillCodex(race);
+    else this.#fillRules();
     this.#at.codex.showModal();
+    this.#at.codexTabs.querySelector('[aria-pressed=true]').focus(); // 그대로 두면 첫 칸에 초점이 가서 그것을 고른 것처럼 보인다
   }
 
   // 열려 있었는지를 돌려준다
@@ -405,13 +425,33 @@ export class Hud {
     return open;
   }
 
-  #fillCodex(race) {
+  // 종족의 칸을 고른 것으로 하고 펼칠 것을 바꾼다. race가 없으면 규칙이다
+  #turnCodex(race, pages) {
     const at = this.#at;
     for (const tab of at.codexTabs.children) tab.setAttribute('aria-pressed', tab.dataset.race === race);
+    at.codexList.classList.toggle('rules', !race);
+    at.codexList.replaceChildren(...pages);
+    at.codexList.scrollTop = 0;
+  }
+
+  #fillRules() {
+    const at = this.#at;
+    at.codexRule.textContent = '';
+    at.codexGems.innerHTML = '';
+    this.#turnCodex(undefined, RULE_NOTES.map(([title, keys, models, text]) => {
+      const note = document.createElement('article');
+      note.innerHTML = `<img alt=""><div><h4>${title}${keys.split(' ').map((key) => key && `<kbd>${key}</kbd>`).join('')}</h4></div><p>${text}</p>`;
+      this.#paintModels(note.firstElementChild, models, false, MINE_PAPER);
+      return note;
+    }));
+  }
+
+  #fillCodex(race) {
+    const at = this.#at;
     const soars = RACES[race].kinds.flat().some((kind) => UNITS[kind].flying);
     at.codexRule.textContent = `${RACES[race].rule}${soars ? ' 비행 유닛은 성벽을 넘어가는 대신 탑에 피해를 덜 줍니다.' : ''}`;
     at.codexGems.innerHTML = RACES[race].gems ? gemList(EVERY_GEM, true) : '';
-    at.codexList.replaceChildren(...RACES[race].kinds.map((kinds, level) => {
+    this.#turnCodex(race, RACES[race].kinds.map((kinds, level) => {
       const rank = document.createElement('section');
       rank.innerHTML = `<h3><em data-level="${level}">${LEVEL_NAMES[level]}</em>한 번에 ${UNITS_PER_BUILDING[level]}명</h3>`;
       for (const kind of kinds) {
@@ -424,7 +464,6 @@ export class Hud {
       }
       return rank;
     }));
-    at.codexList.scrollTop = 0;
   }
 
   // ---- 아래는 안에서만 쓴다 ----
@@ -453,18 +492,21 @@ export class Hud {
 
   // theirs면 상대의 색으로 그린다
   #paintKind(img, kind, theirs = false) {
-    const key = `${kind} ${theirs}`;
+    this.#paintModels(img, [UNITS[kind]?.model ?? 'mine'], theirs, paperFor(kind));
+  }
+
+  #paintModels(img, models, theirs, paper) {
+    const key = `${models} ${theirs}`;
     this.#unpainted.delete(img);
     if (!this.#pictures.has(key)) {
       if (this.#renderer.lost) { // 지금 그리면 빈 그림이 남는다
         img.removeAttribute('src');
-        this.#unpainted.set(img, [kind, theirs]);
+        this.#unpainted.set(img, [models, theirs, paper]);
         return;
       }
-      const model = UNITS[kind]?.model ?? 'mine';
-      this.#pictures.set(key, this.#renderer.portrait([model], theirs ? 1 : 0, 200, 200, paperFor(kind)));
+      this.#pictures.set(key, this.#renderer.portrait(models, theirs ? 1 : 0, 200, 200, paper));
     }
-    this.#paint(img, paperFor(kind), this.#pictures.get(key));
+    this.#paint(img, paper, this.#pictures.get(key));
   }
 
   // 능력치. power는 건물이 더해 주는 힘(match.power)이다. 치료는 치료하는 유닛에게만 있다

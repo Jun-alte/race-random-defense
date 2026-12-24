@@ -112,6 +112,7 @@ function runDefense() {
     showMenu: () => setMode('menu'),
     watch: () => setMode('watch'),
     openCodex: () => hud.openCodex(race),
+    openRules: () => hud.openCodex(),
     toggleSound,
     toggleCard,
     pressCard,

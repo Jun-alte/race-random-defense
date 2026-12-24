@@ -20,6 +20,7 @@ $states = @{
   seek = @('', "$share window.__lobby.set(3,0);press(rivalInput(3));press(race('undead'));")
   codex = @('', 'press($("menuCodex"));')
   codexSpirit = @('', 'press($("menuCodex"));press($("codexTabs").children[3]);')
+  rules = @('', 'press($("menuRules"));')
   pause = @('late-undead', 'key("Escape");')
   start = @('undead', 'await frames(20);')
   lesson = @('spirit', 'await frames(20);')
