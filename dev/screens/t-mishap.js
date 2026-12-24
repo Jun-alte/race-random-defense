@@ -72,12 +72,17 @@ async function scenario() {
     gl.readPixels(gl.drawingBufferWidth / 2, gl.drawingBufferHeight / 2, 10, 10, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
     return pixels.filter((_, i) => i % 4 < 3).reduce((a, b) => a + b, 0);
   };
+  stand(foe(), [[at(2, 4), kindsOf(foe().race)[3][0]]]); await frames(); // 아직 그린 적이 없는 건물
   const full = ink();
   const loss = d.renderer.gl.getExtension('WEBGL_lose_context');
   loss.loseContext(); await wait(300);
   const lost = d.renderer.gl.isContextLost();
+  tapFoe(at(2, 4)); await frames(2);
   loss.restoreContext(); await wait(500);
   check('그래픽 카드가 그림을 잃어도 되찾는다', full > 0 && lost && !d.renderer.gl.isContextLost() && Math.abs(ink() - full) < full / 2, `${full} → ${ink()}`);
+
+  check('그림을 잃은 동안 본 건물의 그림도 되찾는다', shown($('info')) && $('infoImage').src.length > 3000, `${$('infoName').textContent} ${$('infoImage').src.length}`);
+  rightClick(); await frames();
 
   // ---- 끌어다 놓은 건물로 합치기 ----
   await quitToMenu();
@@ -114,6 +119,13 @@ async function scenario() {
   tapCell(at(2, 6), 1); await frames(1);
   await settled(); await frames();
   check('늦게 적용된 고용이 그사이에 고른 광산을 빼앗지 않는다', me().cells[at(2, 2)].miners === 1 && d.ui.selected === at(2, 6), d.ui.selected);
+  me().gold = 1000; key('KeyE'); key('KeyE'); key('KeyE'); await frames(2);
+  check('고용이 적용되기 전에 E를 또 눌러도 탓하지 않는다', $('tip').dataset.tone !== 'bad', tip());
+  await settled(); await frames();
+  check('E를 누른 만큼 광부를 뽑는다', me().cells[at(2, 6)].miners === 3, me().cells[at(2, 6)].miners);
+  me().gold = MINER_COST + 5; key('KeyE'); key('KeyE'); await frames(2);
+  check('보낸 고용의 값까지 셈해서 모자란 골드를 알려 준다', tip() === `골드가 ${MINER_COST - 5} 모자랍니다.`, tip());
+  await settled(); me().gold = 1000; await wait(1600);
   rightClick(); key('KeyE'); await frames(1);
   tapFoe(at(2, 2)); await frames(1);
   const seen = d.ui.foe;

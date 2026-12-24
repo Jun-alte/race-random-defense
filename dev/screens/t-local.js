@@ -359,8 +359,13 @@ async function scenario() {
   press($('speed')); press($('speed')); await frames();
   heard();
   d.match().tick = CRUMBLE_FROM + 5; d.match().spawnAt = CRUMBLE_FROM + 300; foe().hp = 40; // 저절로 무너지게 한다
+  localStorage.setItem('defense-record', JSON.stringify({ 'spirit 2': { wins: 3, losses: 1, fastest: 9000 } })); // 그사이에 다른 창에서 쌓은 전적
   let endAt = 0;
-  const ended = await until(() => { if (!endAt && d.match().winner >= 0) endAt = performance.now(); return d.mode() === 'over'; }, 90000);
+  let early = ''; // 탑이 무너지는 동안의 전적
+  const ended = await until(() => {
+    if (d.match().winner >= 0) { endAt ||= performance.now(); if (d.mode() === 'play') early = localStorage.getItem('defense-record'); }
+    return d.mode() === 'over';
+  }, 90000);
   check('승패가 난다', ended, `winner ${d.match().winner}, ${(d.match().tick / 20).toFixed(0)}초`);
   check('탑이 무너지는 2초 뒤에 결과가 뜬다', performance.now() - endAt > 1900 && performance.now() - endAt < 2300, Math.round(performance.now() - endAt));
   await frames();
@@ -368,6 +373,8 @@ async function scenario() {
   checkReport('승리', true);
   check('상대, 걸린 시간, 전적을 적는다', /^쉬움 상대 · \d+:\d\d · 언데드 1승 0패$/.test($('resultNote').textContent) && !shown($('resultLesson')), $('resultNote').textContent);
   check('이기면 더 센 상대를 권한다', shown($('nextLevel')) && $('nextLevel').textContent === '보통에 도전', $('nextLevel').textContent);
+  check('결과 창이 뜨기 전에 창을 닫아도 전적에 남는다', JSON.parse(early)['undead 0']?.wins === 1, early);
+  check('다른 창에서 쌓은 전적을 지우지 않는다', JSON.parse(localStorage.getItem('defense-record'))['spirit 2']?.wins === 3, localStorage.getItem('defense-record'));
   check('이기는 소리', heard().endsWith('win'));
   check('끝난 판은 저장에서 지운다', localStorage.getItem('defense-save') === null);
   checkLayout('승리');

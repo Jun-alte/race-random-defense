@@ -39,6 +39,7 @@ export class Plan {
     this.side = side;
     this.gold = gold; // 보낸 조작의 값을 뺀 골드
     this.cells = new Set(); // 적용을 기다리는 칸
+    this.hired = new Map(); // 그중 고용만 기다리는 광산 → 보낸 고용의 수
     this.upgrades = [...upgrades];
     this.bombed = bombed;
     for (const { action, a, b, kind } of sent) {
@@ -56,12 +57,20 @@ export class Plan {
         this.cells.add(a);
         if (action === 'move') this.cells.add(b);
         if (action === 'mine') this.gold -= MINE_COST;
-        if (action === 'hire') this.gold -= MINER_COST;
+        if (action === 'hire') {
+          this.gold -= MINER_COST;
+          this.hired.set(a, (this.hired.get(a) ?? 0) + 1);
+        }
       }
     }
   }
 
-  // 지금 이 조작을 보내도 되는지
+  // 보낸 고용까지 셈한 광부의 수
+  miners(cell) {
+    return this.match.sides[this.side].cells[cell].miners + (this.hired.get(cell) ?? 0);
+  }
+
+  // 지금 이 조작을 보내도 되는지. 고용은 앞의 고용이 적용되기를 기다리지 않고 이어서 보낼 수 있다
   can(action, a, b) {
     const { cells } = this.match.sides[this.side];
     const empty = (cell) => cells[cell] === null && !this.cells.has(cell);
@@ -71,7 +80,8 @@ export class Plan {
       case 'move': return still(a) && a !== b && (empty(b) || still(b));
       case 'merge': return still(a) && this.match.canMerge(this.side, a);
       case 'mine': return this.gold >= MINE_COST && empty(a);
-      case 'hire': return still(a) && cells[a].kind === MINE && cells[a].miners < MINERS_PER_MINE && this.gold >= MINER_COST;
+      case 'hire':
+        return (still(a) || this.hired.has(a)) && cells[a].kind === MINE && this.miners(a) < MINERS_PER_MINE && this.gold >= MINER_COST;
       case 'upgrade': return this.gold >= UPGRADE_COST[this.upgrades[a]]; // 다 올렸으면 값이 없어서 거짓이다
       case 'bomb': return !this.bombed && this.match.canBomb(this.side);
       default: return false;

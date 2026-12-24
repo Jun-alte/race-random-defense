@@ -86,6 +86,7 @@ export class Hud {
   #peep = null; // 포인터나 초점이 있는 카드. 건물 종류는 카드를 나눠 준 뒤에야 적히므로 보여 줄 때 읽는다
   #rivals = [];
   #pictures = new Map(); // 건물 종류마다 한 번만 그린다
+  #unpainted = new Map(); // 그래픽 카드를 잃은 동안 그리지 못한 그림 → [kind, theirs]
   #infoKey = '';
   #sureUntil = 0; // 이때까지 나가기를 한 번 더 누르면 나간다
   #refusedUntil = 0; // 이때까지 짓지 못한 까닭을 붉게 보여 준다
@@ -317,6 +318,13 @@ export class Hud {
     this.#refusedUntil = performance.now() + 1500;
   }
 
+  // 그래픽 카드를 되찾았으므로, 그동안 그리지 못한 그림을 그린다
+  repaint() {
+    const late = [...this.#unpainted];
+    this.#unpainted.clear();
+    for (const [img, [kind, theirs]] of late) this.#paintKind(img, kind, theirs);
+  }
+
   // 다른 것을 골랐으므로 붉은 안내 글을 거둔다
   forgive() {
     this.#refusedUntil = 0;
@@ -446,7 +454,13 @@ export class Hud {
   // theirs면 상대의 색으로 그린다
   #paintKind(img, kind, theirs = false) {
     const key = `${kind} ${theirs}`;
+    this.#unpainted.delete(img);
     if (!this.#pictures.has(key)) {
+      if (this.#renderer.lost) { // 지금 그리면 빈 그림이 남는다
+        img.removeAttribute('src');
+        this.#unpainted.set(img, [kind, theirs]);
+        return;
+      }
       const model = UNITS[kind]?.model ?? 'mine';
       this.#pictures.set(key, this.#renderer.portrait([model], theirs ? 1 : 0, 200, 200, paperFor(kind)));
     }

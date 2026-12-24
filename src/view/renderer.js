@@ -424,6 +424,11 @@ export class Renderer {
     this.soils.set(right, 3);
   }
 
+  // 드라이버가 멈춰서 지금은 아무것도 그릴 수 없는지
+  get lost() {
+    return this.gl.isContextLost();
+  }
+
   resize(width, height) {
     const ratio = Math.min(2, window.devicePixelRatio || 1);
     this.canvas.width = Math.max(1, Math.round(width * ratio));

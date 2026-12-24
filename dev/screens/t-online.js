@@ -50,7 +50,7 @@ async function scenario() {
   if (shown($('lessonClose'))) press($('lessonClose'));
 
   // ---- 늦게 적용되는 건물 짓기 ----
-  const { BUILD_COST, MINE, MINE_COST } = LAYOUT;
+  const { BUILD_COST, MINE, MINE_COST, MINER_COST } = LAYOUT;
   const [bones, archer, zombie] = kindsOf('undead')[0];
   const kind = archer;
   const gold = me().gold;
@@ -102,9 +102,11 @@ async function scenario() {
   await settled(); await frames();
   check('광산이 서고 골라진다', me().cells[23]?.kind === MINE && d.ui.selected === 23);
   press($('infoAction')); await frames(1);
-  check('광부를 보내는 동안 버튼이 막힌다', $('infoAction').disabled && d.game().busy === 1);
-  await settled(); await frames();
-  check('광부가 왔다', me().cells[23].miners === 1 && !$('infoAction').disabled);
+  check('광부를 보내는 동안에도 이어서 뽑을 수 있다', !$('infoAction').disabled && d.game().busy === 1 && marks().length === 1);
+  press($('infoAction')); await frames(1);
+  check('보낸 값까지 셈해서 골드가 모자라면 막힌다', $('infoAction').disabled && d.game().busy === 2 && $('gold').textContent === String(90 - MINE_COST - 2 * MINER_COST), $('gold').textContent);
+  await settled(); me().gold = 100; await frames();
+  check('광부가 왔다', me().cells[23].miners === 2 && !$('infoAction').disabled, me().cells[23].miners);
   rightClick();
 
   // ---- 합치기 ----

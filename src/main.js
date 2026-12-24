@@ -66,6 +66,7 @@ function runDefense() {
   let story; // 이번 판이 흘러온 모습
   let ending = ''; // win, lose, left 상대가 나감, broken 계산이 어긋남. 아직 안 끝났으면 빈 글
   let endsAt = 0; // 결과를 보여 줄 때
+  let record = null; // 이번 판까지 쌓은 전적
   let press = null; // 누르고 있는 포인터가 하려는 일
 
   // 저장소가 막힌 곳에서도 게임은 되어야 한다
@@ -89,10 +90,7 @@ function runDefense() {
   let saveAt = 0;
 
   const known = new Set(recall(KNOWN_KEY)?.split(',')); // 고유 규칙을 알려 준 종족
-  let records = {}; // '종족 난이도' → { wins, losses, fastest 가장 빨리 이긴 판의 틱 수 }
-  try {
-    records = { ...JSON.parse(recall(RECORD_KEY)) };
-  } catch { /* 읽을 수 없는 전적은 버린다 */ }
+  const records = {}; // '종족 난이도' → { wins, losses, fastest 가장 빨리 이긴 판의 틱 수 }
   let rival = Number(recall(RIVAL_KEY) ?? NORMAL); // 상대 고르개에서 마지막으로 고른 번호
   let room; // claude.ai가 이어 주는 방. 쓸 수 없으면 null, 아직 모르면 undefined
   let lobby = null;
@@ -246,16 +244,25 @@ function runDefense() {
       } else if (game.state === 'broken') ending = 'broken';
       if (!ending) return;
       endsAt = ending === 'broken' ? now : now + ENDING_TIME;
+      record = online ? null : keepRecord(ending === 'win'); // 결과 창이 뜨기 전에 창을 닫아도 전적에 남는다
       if (!online) forget();
     }
     if (now < endsAt) return;
-    hud.showResult({ ending, rival: online ? ONLINE : level, match, me: game.me, story, record: online ? null : keepRecord(ending === 'win') });
+    hud.showResult({ ending, rival: online ? ONLINE : level, match, me: game.me, story, record });
     setMode('over');
     if (ending !== 'broken') sound.play(ending === 'lose' ? 'lose' : 'win');
   }
 
+  // 다른 창에서 그사이에 쌓은 전적까지 읽는다. 저장소가 막힌 곳에서는 이 창의 것만 남는다
+  function readRecords() {
+    try {
+      Object.assign(records, JSON.parse(recall(RECORD_KEY)));
+    } catch { /* 읽을 수 없는 전적은 버린다 */ }
+  }
+
   // 컴퓨터와 한 판의 전적을 종족과 난이도마다 쌓고, 이번 짝의 것을 돌려준다
   function keepRecord(won) {
+    readRecords();
     const key = `${race} ${level}`;
     const { wins = 0, losses = 0, fastest = Infinity } = records[key] ?? {};
     const quickest = won && match.tick < fastest;
@@ -306,6 +313,7 @@ function runDefense() {
   }
 
   function showRivals() {
+    readRecords();
     hud.showRivals({
       chosen: opponent(),
       ready: room === undefined ? undefined : room !== null,
@@ -494,14 +502,15 @@ function runDefense() {
   // 정보 창의 버튼: 광산이면 광부를 뽑고, 아니면 합친다
   function useSelected() {
     const building = mine().cells[ui.selected];
-    if (building?.kind === MINE) order('hire', ui.selected, 0, `골드가 ${MINER_COST - plan().gold} 모자랍니다.`);
+    const short = MINER_COST - plan().gold;
+    if (building?.kind === MINE) order('hire', ui.selected, 0, short > 0 ? `골드가 ${short} 모자랍니다.` : '앞서 한 조작이 적용되고 있습니다.');
     else if (building) mergeAt(ui.selected);
   }
 
   // E: 광부를 더 뽑을 수 있는 광산을 골라 두었으면 광부를 뽑고, 아니면 합친다
   function useKey() {
     const building = mine().cells[ui.selected];
-    if (building?.kind === MINE && building.miners < MINERS_PER_MINE) return useSelected();
+    if (building?.kind === MINE && plan().miners(ui.selected) < MINERS_PER_MINE) return useSelected();
     const cell = mergeCell();
     if (cell !== undefined) return mergeAt(cell);
     sound.play('deny');
@@ -683,6 +692,7 @@ function runDefense() {
   canvas.addEventListener('webglcontextrestored', () => {
     Object.assign(renderer, new Renderer(canvas));
     layout();
+    hud.repaint();
   });
   addEventListener('resize', layout);
   addEventListener('pagehide', save);

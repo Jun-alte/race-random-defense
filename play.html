@@ -900,6 +900,7 @@ class Plan {
     this.side = side;
     this.gold = gold; // 보낸 조작의 값을 뺀 골드
     this.cells = new Set(); // 적용을 기다리는 칸
+    this.hired = new Map(); // 그중 고용만 기다리는 광산 → 보낸 고용의 수
     this.upgrades = [...upgrades];
     this.bombed = bombed;
     for (const { action, a, b, kind } of sent) {
@@ -917,12 +918,20 @@ class Plan {
         this.cells.add(a);
         if (action === 'move') this.cells.add(b);
         if (action === 'mine') this.gold -= MINE_COST;
-        if (action === 'hire') this.gold -= MINER_COST;
+        if (action === 'hire') {
+          this.gold -= MINER_COST;
+          this.hired.set(a, (this.hired.get(a) ?? 0) + 1);
+        }
       }
     }
   }
 
-  // 지금 이 조작을 보내도 되는지
+  // 보낸 고용까지 셈한 광부의 수
+  miners(cell) {
+    return this.match.sides[this.side].cells[cell].miners + (this.hired.get(cell) ?? 0);
+  }
+
+  // 지금 이 조작을 보내도 되는지. 고용은 앞의 고용이 적용되기를 기다리지 않고 이어서 보낼 수 있다
   can(action, a, b) {
     const { cells } = this.match.sides[this.side];
     const empty = (cell) => cells[cell] === null && !this.cells.has(cell);
@@ -932,7 +941,8 @@ class Plan {
       case 'move': return still(a) && a !== b && (empty(b) || still(b));
       case 'merge': return still(a) && this.match.canMerge(this.side, a);
       case 'mine': return this.gold >= MINE_COST && empty(a);
-      case 'hire': return still(a) && cells[a].kind === MINE && cells[a].miners < MINERS_PER_MINE && this.gold >= MINER_COST;
+      case 'hire':
+        return (still(a) || this.hired.has(a)) && cells[a].kind === MINE && this.miners(a) < MINERS_PER_MINE && this.gold >= MINER_COST;
       case 'upgrade': return this.gold >= UPGRADE_COST[this.upgrades[a]]; // 다 올렸으면 값이 없어서 거짓이다
       case 'bomb': return !this.bombed && this.match.canBomb(this.side);
       default: return false;
@@ -3259,6 +3269,7 @@ class Hud {
   #peep = null; // 포인터나 초점이 있는 카드. 건물 종류는 카드를 나눠 준 뒤에야 적히므로 보여 줄 때 읽는다
   #rivals = [];
   #pictures = new Map(); // 건물 종류마다 한 번만 그린다
+  #unpainted = new Map(); // 그래픽 카드를 잃은 동안 그리지 못한 그림 → [kind, theirs]
   #infoKey = '';
   #sureUntil = 0; // 이때까지 나가기를 한 번 더 누르면 나간다
   #refusedUntil = 0; // 이때까지 짓지 못한 까닭을 붉게 보여 준다
@@ -3490,6 +3501,13 @@ class Hud {
     this.#refusedUntil = performance.now() + 1500;
   }
 
+  // 그래픽 카드를 되찾았으므로, 그동안 그리지 못한 그림을 그린다
+  repaint() {
+    const late = [...this.#unpainted];
+    this.#unpainted.clear();
+    for (const [img, [kind, theirs]] of late) this.#paintKind(img, kind, theirs);
+  }
+
   // 다른 것을 골랐으므로 붉은 안내 글을 거둔다
   forgive() {
     this.#refusedUntil = 0;
@@ -3619,7 +3637,13 @@ class Hud {
   // theirs면 상대의 색으로 그린다
   #paintKind(img, kind, theirs = false) {
     const key = `${kind} ${theirs}`;
+    this.#unpainted.delete(img);
     if (!this.#pictures.has(key)) {
+      if (this.#renderer.lost) { // 지금 그리면 빈 그림이 남는다
+        img.removeAttribute('src');
+        this.#unpainted.set(img, [kind, theirs]);
+        return;
+      }
       const model = UNITS[kind]?.model ?? 'mine';
       this.#pictures.set(key, this.#renderer.portrait([model], theirs ? 1 : 0, 200, 200, paperFor(kind)));
     }
@@ -6947,6 +6971,11 @@ class Renderer {
     this.soils.set(right, 3);
   }
 
+  // 드라이버가 멈춰서 지금은 아무것도 그릴 수 없는지
+  get lost() {
+    return this.gl.isContextLost();
+  }
+
   resize(width, height) {
     const ratio = Math.min(2, window.devicePixelRatio || 1);
     this.canvas.width = Math.max(1, Math.round(width * ratio));
@@ -8912,6 +8941,7 @@ function runDefense() {
   let story; // 이번 판이 흘러온 모습
   let ending = ''; // win, lose, left 상대가 나감, broken 계산이 어긋남. 아직 안 끝났으면 빈 글
   let endsAt = 0; // 결과를 보여 줄 때
+  let record = null; // 이번 판까지 쌓은 전적
   let press = null; // 누르고 있는 포인터가 하려는 일
 
   // 저장소가 막힌 곳에서도 게임은 되어야 한다
@@ -8935,10 +8965,7 @@ function runDefense() {
   let saveAt = 0;
 
   const known = new Set(recall(KNOWN_KEY)?.split(',')); // 고유 규칙을 알려 준 종족
-  let records = {}; // '종족 난이도' → { wins, losses, fastest 가장 빨리 이긴 판의 틱 수 }
-  try {
-    records = { ...JSON.parse(recall(RECORD_KEY)) };
-  } catch { /* 읽을 수 없는 전적은 버린다 */ }
+  const records = {}; // '종족 난이도' → { wins, losses, fastest 가장 빨리 이긴 판의 틱 수 }
   let rival = Number(recall(RIVAL_KEY) ?? NORMAL); // 상대 고르개에서 마지막으로 고른 번호
   let room; // claude.ai가 이어 주는 방. 쓸 수 없으면 null, 아직 모르면 undefined
   let lobby = null;
@@ -9092,16 +9119,25 @@ function runDefense() {
       } else if (game.state === 'broken') ending = 'broken';
       if (!ending) return;
       endsAt = ending === 'broken' ? now : now + ENDING_TIME;
+      record = online ? null : keepRecord(ending === 'win'); // 결과 창이 뜨기 전에 창을 닫아도 전적에 남는다
       if (!online) forget();
     }
     if (now < endsAt) return;
-    hud.showResult({ ending, rival: online ? ONLINE : level, match, me: game.me, story, record: online ? null : keepRecord(ending === 'win') });
+    hud.showResult({ ending, rival: online ? ONLINE : level, match, me: game.me, story, record });
     setMode('over');
     if (ending !== 'broken') sound.play(ending === 'lose' ? 'lose' : 'win');
   }
 
+  // 다른 창에서 그사이에 쌓은 전적까지 읽는다. 저장소가 막힌 곳에서는 이 창의 것만 남는다
+  function readRecords() {
+    try {
+      Object.assign(records, JSON.parse(recall(RECORD_KEY)));
+    } catch { /* 읽을 수 없는 전적은 버린다 */ }
+  }
+
   // 컴퓨터와 한 판의 전적을 종족과 난이도마다 쌓고, 이번 짝의 것을 돌려준다
   function keepRecord(won) {
+    readRecords();
     const key = `${race} ${level}`;
     const { wins = 0, losses = 0, fastest = Infinity } = records[key] ?? {};
     const quickest = won && match.tick < fastest;
@@ -9152,6 +9188,7 @@ function runDefense() {
   }
 
   function showRivals() {
+    readRecords();
     hud.showRivals({
       chosen: opponent(),
       ready: room === undefined ? undefined : room !== null,
@@ -9340,14 +9377,15 @@ function runDefense() {
   // 정보 창의 버튼: 광산이면 광부를 뽑고, 아니면 합친다
   function useSelected() {
     const building = mine().cells[ui.selected];
-    if (building?.kind === MINE) order('hire', ui.selected, 0, `골드가 ${MINER_COST - plan().gold} 모자랍니다.`);
+    const short = MINER_COST - plan().gold;
+    if (building?.kind === MINE) order('hire', ui.selected, 0, short > 0 ? `골드가 ${short} 모자랍니다.` : '앞서 한 조작이 적용되고 있습니다.');
     else if (building) mergeAt(ui.selected);
   }
 
   // E: 광부를 더 뽑을 수 있는 광산을 골라 두었으면 광부를 뽑고, 아니면 합친다
   function useKey() {
     const building = mine().cells[ui.selected];
-    if (building?.kind === MINE && building.miners < MINERS_PER_MINE) return useSelected();
+    if (building?.kind === MINE && plan().miners(ui.selected) < MINERS_PER_MINE) return useSelected();
     const cell = mergeCell();
     if (cell !== undefined) return mergeAt(cell);
     sound.play('deny');
@@ -9529,6 +9567,7 @@ function runDefense() {
   canvas.addEventListener('webglcontextrestored', () => {
     Object.assign(renderer, new Renderer(canvas));
     layout();
+    hud.repaint();
   });
   addEventListener('resize', layout);
   addEventListener('pagehide', save);
