@@ -90,7 +90,7 @@ scene.draw(match, camera, { time, part, ticks, look, me = 0 })
 ### 성벽과 탑
 
 - `match.sides[side].hp`는 탑의 체력이다. 0이 되면 진다. `match.sides[side].walls[row]`는 길마다 있는 성벽 토막의 체력이고, 0이 되면 무너져서 다시 서지 않는다.
-- 상대의 땅 유닛은 그 길의 토막이 서 있으면 성벽에서 막힌다. 우리 유닛은 성문으로 지나고, 비행 유닛은 넘어간다. 성벽을 지난 유닛은 탑으로 간다.
+- 상대의 땅 유닛은 그 길의 토막이 서 있으면 성벽에서 막힌다. 우리 유닛은 성문으로 지나고, 비행 유닛은 넘어간다. 성벽을 지난 유닛은 탑으로 간다. 비행 유닛은 탑에 피해를 `FLYER_SIEGE`배(절반)만 준다. 이 규칙이 없으면 성벽이 멀쩡한 채로 탑이 무너지는 판이 많아진다.
 - `CRUMBLE_FROM`부터 두 탑이 저절로 조금씩 무너져서, 판이 끝없이 길어지지 않는다.
 - 장면은 성벽과 탑의 모습을 사건이 아니라 체력을 보고 정한다. 그래서 저장한 판을 되살려도 제대로 보인다.
 
@@ -103,12 +103,14 @@ scene.draw(match, camera, { time, part, ticks, look, me = 0 })
 | 왕국군 | `pays` | `match.income(side)`: 유닛이 나올 때 버는 골드. 살아 있는 유닛 `UNITS_PER_GOLD`명마다 1, 최대 `MOST_PAY`를 더 번다 |
 | 정령족 | `gems` | 건물의 `gems`: 합성 재료에서 물려받은 속성. `ELEMENTS`의 `bit`를 더한 값이다 |
 
+종족끼리의 세기는 `data.js`의 `RACE_POWER`(체력과 공격력에 함께 곱하는 값)로 맞춘다. 0.05만 바꿔도 승률이 30%쯤 움직이므로, 바꾸면 `dev/rules.html`로 다시 잰다.
+
 ```js
 match.power(side, cell)      // 그 건물에서 나오는 유닛이 더 받는 힘 { hp, atk, haste, chill }. 앞의 셋은 곱하는 값, chill은 맞은 적을 느리게 하는지
 match.materials(side, cell)  // canMerge가 참일 때만 부른다. 그 칸에서 합성할 때 쓰는 다른 재료 둘과 남을 속성 { cells: 칸 번호들, gems: 새 건물에 남을 속성 }
 ELEMENTS                     // { fire: { bit, name: '불', gem: 'gemFire', effect: '공격력 +12%' }, ice, wind, earth }
 UNITS[kind].element          // 'fire' | 'ice' | 'wind' | 'earth' | null. 정령족 건물의 타고난 속성. 자기 유닛은 강하게 하지 않고, 합성하면 새 건물에 남는다
-UNITS[kind].heal             // 공격할 때마다 둘레의 아군이 되찾는 체력. 치료하지 않으면 0
+UNITS[kind].heal             // 공격할 때마다 둘레의 아군이 되찾는 체력. 치료하지 않으면 0. 한 유닛은 HEAL_EVERY(1초)에 한 번만 치료받는다
 battle.coldUntil[i] > match.tick   // 얼음에 맞아 느려진 유닛
 ```
 

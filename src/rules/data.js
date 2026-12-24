@@ -27,14 +27,8 @@ export function laneY(row) {
   return (row - (ROWS - 1) / 2) * LANE_WIDTH;
 }
 
-// 스스로 쏘는 성벽 토막은 성문과 성문 사이, 그리고 양 끝에 있다
-export const TOWERS = ROWS + 1;
-export function towerY(n) {
-  return laneY(n - 0.5);
-}
-
-export const WALL_HP = 40000; // 길마다 따로 있는 성벽 한 토막. 한번 무너지면 다시 서지 않는다
-export const TOWER_HP = 160000;
+export const WALL_HP = 30000; // 길마다 따로 있는 성벽 한 토막. 한번 무너지면 다시 서지 않는다
+export const TOWER_HP = 100000;
 export const CRUMBLE_FROM = 12 * 60 * TICK_RATE; // 이때부터 두 탑이 저절로 조금씩 무너져서, 판이 끝없이 길어지지 않는다
 export const CRUMBLE_TIME = 5 * 60 * TICK_RATE; // 온전한 탑이 저절로 다 무너지기까지 걸리는 시간
 export const SIEGE_RANGE = 8; // 성벽이나 탑에서 이만큼까지 다가온 유닛은 다른 유닛과 싸우면서도 함께 무너뜨린다
@@ -59,7 +53,7 @@ export const UNITS_PER_BUILDING = [5, 20, 40, 60];
 // 3레벨부터는 유닛 수가 천천히 늘어서, 능력치가 크게 올라야 합성이 이득이 된다.
 export const LEVEL_POWER = [1, 1.2, 2, 3.5];
 // 종족마다 체력과 공격력에 곱하는 값. 유닛 하나하나를 고치지 않고 종족끼리의 세기를 맞춘다. 0.05만 달라도 승률이 크게 바뀐다.
-const RACE_POWER = { undead: 1.04, machine: 0.97, kingdom: 1, spirit: 1.01 };
+const RACE_POWER = { undead: 1.07, machine: 0.955, kingdom: 0.94, spirit: 1.06 };
 
 export const RISE_EVERY = 5; // 언데드: 적이 이만큼 쓰러질 때마다 해골병 하나가 일어난다
 export const RISEN_TICKS = 12 * TICK_RATE; // 일어난 해골병이 싸우는 시간
@@ -253,8 +247,8 @@ export const RISEN = addUnit('undead', 0, {
   model: 'skeleton', name: '일어난 해골병', building: '', hint: '', hp: 60, atk: 9, every: 1, speed: 3.2, size: 0.85, wide: 0.85,
 });
 
-// 탑. 스스로 쏘아서, 성벽을 넘어오거나 새어 들어온 몇 명쯤은 막아 낸다.
+// 탑. 스스로 쏘아서, 성벽을 넘어오거나 새어 들어온 몇 명쯤은 막아 낸다. 사거리는 탑의 한가운데에서 잰다.
 // 싸움터에 나오지는 않지만, 쏘는 공격을 유닛과 똑같이 다루려고 유닛처럼 적어 둔다.
 export const TOWER = addUnit('undead', 0, {
-  model: 'wallUndead', name: '탑', building: '', hint: '', hp: 1, atk: 60, every: 0.8, speed: 0, range: 10, shot: 'bolt', size: 1.6, wide: 1,
+  name: '탑', building: '', hint: '', hp: 1, atk: 100, every: 0.8, speed: 0, range: 14, shot: 'bolt', wide: 1,
 }, 1);

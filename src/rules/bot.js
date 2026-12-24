@@ -13,17 +13,13 @@ const NEXT_MINE = 8; // 광산을 하나 더 짓기 전에 더 갖출 군대
 
 // 난이도. 골드를 더 받지 않고 빠르기와 판단만 다르다.
 // delay: 조작과 조작 사이의 틱 수, mines: 지을 광산 수, merges: 유닛이 몇 번 나올 때마다 합성을 살피는지,
-// patient: 재료 건물의 유닛이 다 나오기를 기다렸다가 합성하는지, buys: 셋을 모으는 대신 높은 레벨 건물을 제값에 사는 비율(%),
-// finishes: 높은 레벨 건물이 둘 모이면 늘 셋째를 사서 합치는지, counters: 상대의 건물을 보고 고르는지,
-// neat: 칸을 골라서 짓는지, aims: 상대의 성벽이 뚫린 길로 건물을 옮기는지
+// patient: 재료 건물의 유닛이 다 나오기를 기다렸다가 합성하는지, buys: 1레벨 셋을 모으는 대신 높은 레벨 건물을 제값에 사는 비율(%),
+// finishes: 높은 레벨 건물이 둘 모이면 늘 셋째를 사서 합치는지, neat: 칸을 골라서 짓는지
 export const BOT_LEVELS = [
-  { name: '쉬움', delay: 130, mines: 1, merges: 2, patient: false, buys: 0, finishes: false, counters: false, neat: false, aims: false },
-  { name: '보통', delay: 60, mines: 1, merges: 1, patient: false, buys: 20, finishes: false, counters: false, neat: true, aims: false },
-  { name: '어려움', delay: 10, mines: 2, merges: 1, patient: true, buys: 0, finishes: true, counters: true, neat: true, aims: true },
+  { name: '쉬움', delay: 120, mines: 1, merges: 2, patient: false, buys: 0, finishes: false, neat: false },
+  { name: '보통', delay: 60, mines: 1, merges: 1, patient: false, buys: 20, finishes: false, neat: true },
+  { name: '어려움', delay: 10, mines: 1, merges: 1, patient: true, buys: 0, finishes: true, neat: true },
 ];
-
-// 방어력을 빼고 나면 a의 공격이 b에게 얼마나 남는지
-const bite = (a, b) => (a.pierce ? 1 : Math.max(0.25, 1 - b.armor / a.atk));
 
 // 양쪽 기지를 후반처럼 채우고 끝나지 않는 판으로 만든다. 메뉴 뒤에서 도는 전투와 시험 페이지에 쓴다.
 export function fillBases(match, count = 80) {
@@ -58,7 +54,7 @@ export class Bot {
 
   // 급한 일부터 하나만 한다. 할 일이 없거나 골드를 모으는 중이면 false를 돌려준다.
   act() {
-    return this.merge() ?? this.invest() ?? (this.build() || this.shift());
+    return this.merge() ?? this.invest() ?? this.build();
   }
 
   merge() {
@@ -93,17 +89,6 @@ export class Bot {
     return cell >= 0 && this.match.command(this.side, 'build', kind, cell);
   }
 
-  // 상대의 성벽에 뚫린 자리가 있으면, 센 건물부터 그 길로 옮긴다
-  shift() {
-    const { match, side, me } = this;
-    if (!this.aims) return false;
-    const open = match.sides[1 - side].walls.map((hp) => hp <= 0);
-    const worth = (c) => (me.cells[c] && me.cells[c].kind !== MINE ? 1 + UNITS[me.cells[c].kind].level : 0);
-    const from = this.pick((c) => worth(c) && !open[Math.floor(c / COLS)], worth);
-    if (from < 0) return false;
-    const to = this.pick((c) => open[Math.floor(c / COLS)] && worth(c) < worth(from), (c) => -Math.abs((c % COLS) - (from % COLS)) - worth(c));
-    return to >= 0 && match.command(side, 'move', from, to);
-  }
 
   // 가진 건물이 1레벨 건물 몇 채에 해당하는지
   army() {
@@ -125,18 +110,8 @@ export class Bot {
     return this.choose(buying ? high[this.roll(2, 2)] : low);
   }
 
-  // 후보 가운데 하나. counters면 상대의 지금 건물에 잘 맞는 것을, 아니면 아무것이나 고른다.
   choose(kinds) {
-    const foe = this.match.sides[1 - this.side];
-    const foes = foe.cells.filter((b) => b && b.kind !== MINE);
-    if (!this.counters || !foes.length) return kinds[this.roll(kinds.length, 3)];
-    // 방어력이 높은 유닛은 누구에게나 유리하므로, 상대 종족의 모든 유닛을 상대할 때보다 얼마나 더 나은지를 본다
-    const edge = (kind, other) => bite(UNITS[kind], UNITS[other]) - bite(UNITS[other], UNITS[kind]);
-    const all = RACES[foe.race].kinds.flat();
-    const total = foes.reduce((sum, b) => sum + 3 ** UNITS[b.kind].level, 0);
-    const scores = kinds.map((kind, k) => foes.reduce((sum, b) => sum + (edge(kind, b.kind) * 3 ** UNITS[b.kind].level) / total, 0)
-      - all.reduce((sum, other) => sum + edge(kind, other), 0) / all.length + this.roll(100, 10 + k) * 0.002);
-    return kinds[scores.indexOf(Math.max(...scores))];
+    return kinds[this.roll(kinds.length, 3)];
   }
 
   // 0 이상 n 미만의 정수. 판의 난수를 건드리지 않고 지금 상태에서 뽑으므로, 되살린 판에서도 같은 값이 나온다.
