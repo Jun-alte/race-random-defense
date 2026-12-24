@@ -58,7 +58,7 @@ export const BOMB_HP = TOWER_HP / 2; // 나는 유닛에게 밀려 성벽이 그
 
 // 골드 상자. 전장의 한가운데, 다섯 길 가운데 하나에 잠긴 채로 나타난다. 자물쇠가 풀리면 가장 가까이 있는 유닛의 진영이 가져간다
 export const CHEST_FIRST = 40 * TICK_RATE; // 첫 상자가 나타나는 때
-export const CHEST_WAIT = 40 * TICK_RATE; // 잠겨 있는 시간. 그 길에 건물을 지어 유닛을 보낼 수 있을 만큼이다
+export const CHEST_WAIT = 40 * TICK_RATE; // 잠겨 있는 시간. 센 건물을 그 줄로 옮겨 유닛을 보낼 수 있을 만큼이다
 export const CHEST_EVERY = 50 * TICK_RATE; // 누가 가져간 뒤 다음 상자가 나타날 때까지
 export const CHEST_GOLD = 30;
 export const CHEST_REACH = 3; // 상자에서 이만큼 안에 있어야 연다

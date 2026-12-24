@@ -582,9 +582,11 @@ export class Hud {
     const weak = me.walls.findIndex((hp) => hp > 0 && hp < WALL_HP / 3); // 무너지기 직전인 우리 성벽
     const hurt = late === 2 ? 0 : TOWER_ALARMS.filter((part) => me.hp < part * TOWER_HP).length; // 저절로 무너질 때는 이것으로 알리지 않는다
     const legends = new Set(foe.cells.filter((b) => UNITS[b?.kind]?.level === LEVEL_NAMES.length - 1));
-    const warned = (before?.match === match && before.warned) || weak >= 0;
-    this.#seen = { match, stands, armed, late, chest, upgrades: [...upgrades], warned, hurt, legends };
-    if (before?.match !== match) {
+    const same = before?.match === match;
+    const warned = (same && before.warned) || weak >= 0;
+    const taught = (same && before.taught) || chest >= 0; // 골드 상자를 여는 방법을 알려 주었는지
+    this.#seen = { match, stands, armed, late, chest, upgrades: [...upgrades], warned, taught, hurt, legends };
+    if (!same) {
       this.#news = [];
       return;
     }
@@ -611,7 +613,8 @@ export class Hud {
       this.#news.push({ tone: 'warn', text: `상대의 전설 건물: ${building}. ${lane}로 ${name} ${UNITS_PER_BUILDING[LEVEL_NAMES.length - 1]}명이 나옵니다.` });
     }
     if (chest >= 0 && before.chest < 0) {
-      const text = `${LANE_NAMES[chest]} 한가운데에 골드 상자가 나타났습니다. ${CHEST_WAIT / TICK_RATE}초 뒤 자물쇠가 풀릴 때 가장 가까이 있는 쪽이 ${CHEST_GOLD}골드를 얻습니다.`;
+      const found = `${LANE_NAMES[chest]} 한가운데에 골드 상자가 나타났습니다. ${CHEST_WAIT / TICK_RATE}초 뒤`;
+      const text = before.taught ? `${found}에 열립니다.` : `${found} 가장 가까이 있는 쪽이 ${CHEST_GOLD}골드를 얻으니, 센 건물을 그 줄로 옮겨 유닛을 보내 보세요.`;
       this.#news.push({ tone: 'warn', text });
     }
     if (hurt > before.hurt) {

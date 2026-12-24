@@ -829,6 +829,10 @@ export class Scene {
     renderer.model(open ? 'chestOpen' : 'chest', 0, y, z, 0.25, 1.55, 0);
     renderer.model('coin', 0, y + 4.2 + 0.25 * Math.sin(time * 3), z, time * 2.4, 2, 0);
     renderer.mark('glow', 0, z, 10, 10, ...GOLD_COLOR, 0.25 + 0.05 * Math.sin(time * 3));
+    // 두 기지 사이에도 같은 금화를 띄워서, 어느 줄의 유닛이 상자로 가는지 알려 준다
+    const row = cellY(match.chest * COLS);
+    renderer.mark('glow', 0, row, 9, 7, ...GOLD_COLOR, 0.6 + 0.15 * Math.sin(time * 3));
+    renderer.model('coin', 0, BASE_HEIGHT + 1.4 + 0.25 * Math.sin(time * 3), row, time * 2.4, 2.3, 0);
   }
 
   // 폭탄을 쓸 수 있는 진영의 탑 위에 폭탄이 떠 있다. 상대에게 있는지도 전장만 보고 안다

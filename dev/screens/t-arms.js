@@ -147,7 +147,7 @@ async function scenario() {
   {
     const { m, wait1, locked, row } = await chest(0);
     check('상자가 잠긴 채로 나타난다', locked && wait1 > CHEST_WAIT - 10, wait1);
-    check('어느 길인지 알려 준다', await news(`${LANES[row]} 한가운데에 골드 상자`), tip());
+    check('어느 길인지와 유닛을 보내는 방법을 알려 준다', await news(`${LANES[row]} 한가운데에 골드 상자`) && tip().includes('센 건물을 그 줄로 옮겨'), tip());
     checkLayout('상자 소식');
     m.chestAt = m.tick;
     await wait(300);
@@ -161,6 +161,7 @@ async function scenario() {
   }
   {
     const { m, row } = await chest(1);
+    check('두 번째 상자부터는 짧게 알린다', await news(`${LANES[row]} 한가운데에 골드 상자`) && tip().endsWith('초 뒤에 열립니다.'), tip());
     gold = foe().gold;
     muster(guard, 1, 1, 1, laneY(row)); muster(bones, 0, 1, -2.5, laneY(row));
     m.chestAt = m.tick;

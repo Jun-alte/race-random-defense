@@ -16,11 +16,11 @@ const NEXT_MINE = 8; // 광산을 하나 더 짓기 전에 더 갖출 군대
 // patient: 재료 건물의 유닛이 다 나오기를 기다렸다가 합성하는지, buys: 1레벨 셋을 모으는 대신 높은 레벨 건물을 제값에 사는 비율(%),
 // finishes: 높은 레벨 건물이 둘 모이면 늘 셋째를 사서 합치는지, neat: 칸을 골라서 짓는지,
 // arms: 업그레이드의 값이 군대의 값에 이것을 곱한 것보다 싸지면 산다(0.05~0.08이 가장 좋다. 0이면 사지 않는다),
-// bombs: 우리 쪽에 들어온 적의 값이 이만큼이면 폭탄을 쓴다
+// bombs: 우리 쪽에 들어온 적의 값이 이만큼이면 폭탄을 쓴다, fetches: 골드 상자가 나타난 줄로 옮길 센 건물의 수
 export const BOT_LEVELS = [
-  { name: '쉬움', delay: 120, mines: 1, merges: 2, patient: false, buys: 0, finishes: false, neat: false, arms: 0, bombs: 1000 },
-  { name: '보통', delay: 60, mines: 1, merges: 1, patient: false, buys: 20, finishes: false, neat: true, arms: 0.1, bombs: 500 },
-  { name: '어려움', delay: 10, mines: 1, merges: 1, patient: true, buys: 0, finishes: true, neat: true, arms: 0.06, bombs: 500 },
+  { name: '쉬움', delay: 120, mines: 1, merges: 2, patient: false, buys: 0, finishes: false, neat: false, arms: 0, bombs: 1000, fetches: 0 },
+  { name: '보통', delay: 60, mines: 1, merges: 1, patient: false, buys: 20, finishes: false, neat: true, arms: 0.1, bombs: 500, fetches: 0 },
+  { name: '어려움', delay: 10, mines: 1, merges: 1, patient: true, buys: 0, finishes: true, neat: true, arms: 0.06, bombs: 500, fetches: 2 },
 ];
 
 // 양쪽 기지를 후반처럼 채우고 끝나지 않는 판으로 만든다. 메뉴 뒤에서 도는 전투와 시험 페이지에 쓴다.
@@ -56,7 +56,7 @@ export class Bot {
 
   // 급한 일부터 하나만 한다. 할 일이 없거나 골드를 모으는 중이면 false를 돌려준다.
   act() {
-    return this.merge() ?? this.invest() ?? this.arm() ?? this.build();
+    return this.merge() ?? this.fetch() ?? this.invest() ?? this.arm() ?? this.build();
   }
 
   merge() {
@@ -71,6 +71,20 @@ export class Bot {
     const { match, me } = this;
     const soon = match.spawnAt - match.tick < SPAWN_EVERY / 2; // 곧 다시 채워지므로 기다릴 까닭이 없다
     return !this.patient || soon || !me.cells.some((b) => b?.kind === kind && b.queue);
+  }
+
+  // 골드 상자가 나타나면 가장 센 건물들을 그 줄로 옮긴다. 이렇게 하면 상자를 두 배쯤 가져간다.
+  // 그 줄에 새로 짓는 것으로는 나오는 유닛이 너무 적어서 나아지지 않았다. 다음에 나올 유닛이 자물쇠가 풀리기 전에 닿을 때만 옮긴다
+  fetch() {
+    const { match, side, me: { cells } } = this;
+    if (match.chest < 0 || match.spawnAt + MARCH * TICK_RATE > match.chestAt) return undefined;
+    const near = (c) => Math.floor(c / COLS) === match.chest;
+    const worth = (c) => (cells[c] && cells[c].kind !== MINE ? 3 ** UNITS[cells[c].kind].level : 0);
+    const best = [...cells.keys()].filter(worth).sort((a, b) => worth(b) - worth(a) || near(b) - near(a) || a - b).slice(0, this.fetches);
+    const from = best.find((c) => !near(c));
+    if (from === undefined) return undefined;
+    const to = this.pick((c) => near(c) && worth(c) < worth(from), (c) => -worth(c) * COLS - Math.abs((c % COLS) - (from % COLS)));
+    return to < 0 ? undefined : match.command(side, 'move', from, to);
   }
 
   // 광부는 건물과 번갈아 뽑는다. 한꺼번에 뽑으면 그동안 군대가 늘지 않아 밀린다.

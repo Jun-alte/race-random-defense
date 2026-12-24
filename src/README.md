@@ -103,7 +103,7 @@ scene.draw(match, camera, { time, part, ticks, look, me = 0 })
 
 - **업그레이드**: `me.upgrades[번호]`가 올린 단계다. 번호는 `UPGRADES`의 차례(0 공격력, 1 체력)다. `match.upgraded(side, 번호)`가 지금 곱하는 값이고, `match.step()`이 틱마다 `battle.arms`와 `battle.vigor`에 옮겨 적는다. 체력은 유닛의 `hp`를 바꾸지 않고 받는 피해를 나눈다. 그래서 전장에 나가 있는 유닛에게도 바로 듣고, 저장한 유닛의 값도 그대로다.
 - **폭탄**: `match.canBomb(side)`가 참일 때, 곧 우리 성벽이 한 토막이라도 뚫렸거나 탑의 체력이 `BOMB_HP` 아래일 때 한 번만 쓸 수 있다. 명령은 `me.bombing`만 켜고, 터지는 것은 다음 `match.step()`이다. 온라인에서는 전장을 함께 쓰는 사본에도 명령을 해 보기 때문이다. `battle.reach(side)`는 지금 쓰면 쓰러질 적의 수다.
-- **골드 상자**: `match.chest`는 상자가 놓인 길(없으면 -1)이다. `match.chestAt`은 상자가 없으면 다음 것이 나타나는 틱, 있으면 자물쇠가 풀리는 틱이다. 풀린 뒤 `CHEST_REACH` 안에 있는 유닛 가운데 가장 가까운 것의 진영이 `CHEST_GOLD`를 얻는다. 어느 길에 나타날지는 판의 시작값에서 정해져서 온라인에서도 같다.
+- **골드 상자**: `match.chest`는 상자가 놓인 길(없으면 -1)이다. `match.chestAt`은 상자가 없으면 다음 것이 나타나는 틱, 있으면 자물쇠가 풀리는 틱이다. 풀린 뒤 `CHEST_REACH` 안에 있는 유닛 가운데 가장 가까운 것의 진영이 `CHEST_GOLD`를 얻는다. 어느 길에 나타날지는 판의 시작값에서 정해져서 온라인에서도 같다. 컴퓨터는 `BOT_LEVELS`의 `fetches`만큼 센 건물을 그 줄로 옮긴다(`Bot.fetch()`, '어려움'만).
 
 ### 종족의 고유 규칙 (`rules/data.js`의 `RACES`)
 
