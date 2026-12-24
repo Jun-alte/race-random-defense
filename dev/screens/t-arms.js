@@ -188,4 +188,27 @@ async function scenario() {
     me().hp = BOMB_HP - 1; await frames(3);
     check('성벽이 그대로여도 탑이 반쯤 무너지면 폭탄이 열린다', me().walls.every((hp) => hp > 0) && flat($('homePerks')) === '폭탄', flat(bomb));
   }
+
+  // ---- 졌을 때의 한마디 ----
+  {
+    const lose = async (name, start, setup) => { // 사정을 꾸미고 진 것으로 한다
+      calm();
+      me().gold = 100; me().walls.fill(0);
+      setup();
+      d.match().winner = 1 - side();
+      await until(() => d.mode() === 'over'); await frames();
+      const text = shown($('resultLesson')) ? flat($('resultLesson')) : '';
+      check(`졌을 때: ${name}`, start ? text.startsWith(start) : !text, text);
+      checkLayout(`졌을 때: ${name}`);
+      press($('again')); await frames(3);
+    };
+    const merged = (ours, theirs) => { d.story().merged = [ours, theirs]; };
+    await lose('쓰지 않은 골드', '골드가 1,300 남아', () => { me().gold = 1300; merged(0, 9); });
+    await lose('합치지 않은 것', '상대는 9번 합쳤고 우리는 4번', () => { merged(4, 9); foe().upgrades = [2, 1]; });
+    await lose('올리지 않은 업그레이드', '상대는 업그레이드를 3번 올렸고 우리는 1번', () => { merged(5, 9); foe().upgrades = [2, 1]; me().upgrades = [1, 0]; });
+    await lose('비행 유닛', '성벽은 남아 있었지만', () => { me().walls.fill(WALL_HP); });
+    await lose('저절로 무너진 탑은 비행 유닛의 탓이 아니다', '폭탄을 쓰지 않았습니다', () => { me().walls.fill(WALL_HP); d.match().tick = LAYOUT.CRUMBLE_FROM + 5; });
+    await lose('쓰지 않은 폭탄', '폭탄을 쓰지 않았습니다', () => {});
+    await lose('딱 맞는 것이 없으면 아무 말도 하지 않는다', '', () => { me().bombed = true; });
+  }
 }

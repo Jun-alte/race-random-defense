@@ -3104,6 +3104,7 @@ class Camera {
 // 결과 화면에서 판을 돌아보는 표와 그래프. story.js가 적어 둔 것과 끝난 판의 상태를 보여 준다.
 
 
+const IDLE_GOLD = 250; // 이만큼 남기고 졌으면 골드를 제때 쓰지 않은 것이다. '보통'과 '어려움'이 진 110판에서는 많아야 236이 남았다
 const GRAPH_STEPS = [20, 50, 100, 200, 300, 500, 1000, 2000, 3000]; // 세로줄의 눈금 간격
 
 const reportNumber = new Intl.NumberFormat('ko-KR');
@@ -3112,14 +3113,16 @@ const clockText = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(
 // 왜 졌는지 짐작하게 하는 사실 하나. 컴퓨터끼리 붙여 보면 이대로 한 쪽이 거의 늘 졌다. 딱 맞는 것이 없으면 빈 글이다
 function reportLesson(match, story, steps, me) {
   const foe = 1 - me;
+  const { gold, walls, bombed } = match.sides[me];
+  if (gold >= IDLE_GOLD) return `골드가 ${reportNumber.format(gold)} 남아 있었습니다. 모아 두지 말고 건물과 업그레이드에 바로 쓰세요.`;
   if (story.merged[foe] >= 4 && story.merged[me] * 2 <= story.merged[foe]) {
     return `상대는 ${story.merged[foe]}번 합쳤고 우리는 ${story.merged[me]}번이었습니다. 같은 건물 3채가 모이면 바로 합쳐 보세요.`;
   }
   if (steps[foe] >= 2 && steps[me] * 2 < steps[foe]) {
     return `상대는 업그레이드를 ${steps[foe]}번 올렸고 우리는 ${steps[me]}번이었습니다. 군대가 커지면 Q와 W를 눌러 보세요.`;
   }
-  if (match.sides[me].walls.every((hp) => hp > WALL_HP / 3)) return '성벽은 남아 있었지만 비행 유닛이 넘어와 탑을 무너뜨렸습니다.';
-  return '';
+  if (match.tick < CRUMBLE_FROM && walls.every((hp) => hp > WALL_HP / 3)) return '성벽은 남아 있었지만 비행 유닛이 넘어와 탑을 무너뜨렸습니다.';
+  return bombed ? '' : '폭탄을 쓰지 않았습니다. 성벽이 뚫린 뒤에 B를 누르면 우리 쪽에 들어온 적이 모두 쓰러집니다.';
 }
 
 class Report {
