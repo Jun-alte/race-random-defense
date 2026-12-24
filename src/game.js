@@ -34,40 +34,35 @@ export class LocalGame {
 // 온라인에서는 조작이 0.2~0.5초 뒤에 적용되므로, 그때까지 같은 골드와 칸을 두 번 쓰지 않게 막는다.
 export class Plan {
   constructor(match, side, sent) {
-    const { gold, cells, upgrades, bombed } = match.sides[side];
+    const { cells } = match.sides[side];
+    const soon = sent.length ? match.trial(side) : match;
     this.match = match;
     this.side = side;
-    this.gold = gold; // 보낸 조작의 값을 뺀 골드
     this.cells = new Set(); // 적용을 기다리는 칸
-    this.hired = new Map(); // 그중 고용만 기다리는 광산 → 보낸 고용의 수
-    this.upgrades = [...upgrades];
-    this.bombed = bombed;
+    this.hiring = new Set(); // 그중 고용만 기다리는 광산
     for (const { action, a, b, kind } of sent) {
-      if (action === 'build') {
-        this.gold -= BUILD_COST[UNITS[a].level];
-        this.cells.add(b);
-      } else if (action === 'merge') {
-        // 어느 것이 재료로 쓰일지 여기서는 알 수 없으므로, 같은 건물을 모두 묶어 둔다
-        cells.forEach((building, cell) => { if (building?.kind === kind) this.cells.add(cell); });
-      } else if (action === 'upgrade') {
-        this.gold -= UPGRADE_COST[this.upgrades[a]++];
-      } else if (action === 'bomb') {
-        this.bombed = true;
-      } else {
-        this.cells.add(a);
-        if (action === 'move') this.cells.add(b);
-        if (action === 'mine') this.gold -= MINE_COST;
-        if (action === 'hire') {
-          this.gold -= MINER_COST;
-          this.hired.set(a, (this.hired.get(a) ?? 0) + 1);
-        }
-      }
+      soon.command(side, action, a, b);
+      if (action === 'move' || action === 'mine' || action === 'hire') this.cells.add(a);
+      if (action === 'move' || action === 'build') this.cells.add(b);
+      if (action === 'hire') this.hiring.add(a);
+      // 재료로 쓰일 수 있는 같은 건물은 모두 묶어 둔다
+      if (action === 'merge') cells.forEach((building, cell) => { if (building?.kind === kind) this.cells.add(cell); });
     }
+    this.soon = soon.sides[side]; // 보낸 조작이 모두 적용된 내 진영
+    const { gold, upgrades, bombed } = this.soon;
+    Object.assign(this, { gold, upgrades, bombed });
   }
 
   // 보낸 고용까지 셈한 광부의 수
   miners(cell) {
-    return this.match.sides[this.side].cells[cell].miners + (this.hired.get(cell) ?? 0);
+    const { cells } = this.hiring.has(cell) ? this.soon : this.match.sides[this.side];
+    return cells[cell].miners;
+  }
+
+  // 이 조작에 모자란 골드. 넉넉하면 0 이하다. 다 올린 업그레이드는 값이 없어서 NaN이고, 모자라지도 넉넉하지도 않다
+  short(action, a) {
+    const costs = { build: BUILD_COST[UNITS[a]?.level], mine: MINE_COST, hire: MINER_COST, upgrade: UPGRADE_COST[this.upgrades[a]] };
+    return costs[action] - this.gold;
   }
 
   // 지금 이 조작을 보내도 되는지. 고용은 앞의 고용이 적용되기를 기다리지 않고 이어서 보낼 수 있다
@@ -76,13 +71,13 @@ export class Plan {
     const empty = (cell) => cells[cell] === null && !this.cells.has(cell);
     const still = (cell) => Boolean(cells[cell]) && !this.cells.has(cell);
     switch (action) {
-      case 'build': return this.gold >= BUILD_COST[UNITS[a].level] && empty(b);
+      case 'build': return this.short(action, a) <= 0 && empty(b);
       case 'move': return still(a) && a !== b && (empty(b) || still(b));
       case 'merge': return still(a) && this.match.canMerge(this.side, a);
-      case 'mine': return this.gold >= MINE_COST && empty(a);
+      case 'mine': return this.short(action) <= 0 && empty(a);
       case 'hire':
-        return (still(a) || this.hired.has(a)) && cells[a].kind === MINE && this.miners(a) < MINERS_PER_MINE && this.gold >= MINER_COST;
-      case 'upgrade': return this.gold >= UPGRADE_COST[this.upgrades[a]]; // 다 올렸으면 값이 없어서 거짓이다
+        return (still(a) || this.hiring.has(a)) && cells[a].kind === MINE && this.miners(a) < MINERS_PER_MINE && this.short(action) <= 0;
+      case 'upgrade': return this.short(action, a) <= 0;
       case 'bomb': return !this.bombed && this.match.canBomb(this.side);
       default: return false;
     }

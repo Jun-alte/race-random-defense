@@ -31,6 +31,15 @@ async function scenario() {
   for (const [i, px] of [0, 8, 14].entries()) await slip(at(1, 3 + 2 * i), px);
   check('누르다가 조금 미끄러져도 지어진다', [3, 5, 7].every((col) => me().cells[at(1, col)]?.kind === bones), count());
   rightClick();
+  const slipCard = async (kind) => {
+    const [x, y] = centre(card(kind));
+    move(x, y); down(x, y); await frames(1);
+    move(x + 9, y); await frames(1);
+    up(x + 9, y); await frames();
+    return d.ui.placing;
+  };
+  const held = [await slipCard(archer), await slipCard(archer)];
+  check('카드를 누르다가 미끄러져도 골라지고, 다시 누르면 내려놓는다', held[0] === archer && held[1] === null, held);
   stand(me(), [[at(2, 5), bones], [at(1, 5), archer]]); await frames();
   const it = me().cells[at(2, 5)];
   for (const height of [0, 1.5, 2.5]) {

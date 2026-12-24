@@ -51,14 +51,6 @@ const duelOrder = (code) => [
 
 export const duelWhole = (value, from, to) => Number.isInteger(value) && value >= from && value <= to;
 
-const duelCopy = (value) => {
-  if (value === null || typeof value !== 'object') return value;
-  if (Array.isArray(value)) return value.map(duelCopy);
-  const copy = Object.create(Object.getPrototypeOf(value));
-  for (const key of Object.keys(value)) copy[key] = duelCopy(value[key]);
-  return copy;
-};
-
 // 판의 상태를 정수 하나로 줄인다. 어디든 다르면 값이 달라진다
 const DUEL_FLOAT = new Float64Array(1);
 const DUEL_BITS = new Int32Array(DUEL_FLOAT.buffer);
@@ -178,12 +170,8 @@ export class Duel {
   // 지금까지 보낸 조작이 모두 적용됐을 때의 판. 내 골드와 칸만 앞서 있다.
   // 내 진영은 내 조작으로만 바뀌므로, 여기서 되는 조작은 적용될 때도 반드시 된다.
   soon() {
-    const { match, me } = this;
-    const soon = Object.create(match, {
-      sides: { value: match.sides.map((side, k) => (k === me ? duelCopy(side) : side)) },
-      battle: { value: Object.create(match.battle, { events: { value: null } }) },
-    });
-    for (const code of [...this.orders[me].values(), this.queue].flat()) soon.command(me, ...duelOrder(code));
+    const soon = this.match.trial(this.me);
+    for (const code of [...this.orders[this.me].values(), this.queue].flat()) soon.command(this.me, ...duelOrder(code));
     return soon;
   }
 

@@ -29,6 +29,16 @@ const cssColor = (color) => `rgb(${color.map((c) => Math.round(c * 255)).join(' 
 
 const priceOf = (kind) => (kind === MINE ? MINE_COST : BUILD_COST[UNITS[kind].level]);
 
+// 단추를 만들어 parent의 끝에 붙인다
+const addButton = (parent, className, html) => {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = className;
+  button.innerHTML = html;
+  parent.append(button);
+  return button;
+};
+
 // 메뉴의 종족 그림에 세우는 3레벨과 전설의 모델. 날개가 넓은 유닛이 끼면 셋이 모두 작게 그려져서 골라 두었다
 const MENU_STARS = ['vampire', 'knight', 'tesla', 'titan', 'mage', 'paladin', 'crystal', 'ancient'];
 
@@ -96,15 +106,15 @@ export class Hud {
   #dealt = ''; // 카드에 적힌 종족
   #peep = null; // 포인터나 초점이 있는 카드. 건물 종류는 카드를 나눠 준 뒤에야 적히므로 보여 줄 때 읽는다
   #rivals = [];
-  #pictures = new Map(); // 모델마다 한 번만 그린다
+  #pictures = new Map(); // 모델과 바탕색마다 한 번만 그린다
   #unpainted = new Map(); // 그래픽 카드를 잃은 동안 그리지 못한 그림 → #paintModels에 건넬 나머지 값
   #infoKey = '';
   #sureUntil = 0; // 이때까지 나가기를 한 번 더 누르면 나간다
-  #refusedUntil = 0; // 이때까지 짓지 못한 까닭을 붉게 보여 준다
+  #refusedUntil = 0; // 이때까지 하지 못한 까닭을 붉게 보여 준다
   #refusal = ''; // 그 까닭. 비어 있으면 보통의 안내 글이 까닭이다
   #refusedCard = true; // 카드를 들고 있을 때만 보여 줄 까닭인지
   aiming = false; // 포인터나 초점이 폭탄 단추에 있는지. 장면이 닿는 곳을 보여 준다
-  #seen = null; // 지난 프레임에 본 성벽
+  #seen = null; // 지난 프레임에 본 판의 모습. 소식은 이것과 견주어 찾는다
   #news = []; // 차례로 띄울 소식
   #report; // 결과 화면의 표와 그래프
   #comma = new Intl.NumberFormat('ko-KR');
@@ -118,12 +128,7 @@ export class Hud {
     const letters = Object.values(CARD_KEYS);
     const most = Math.max(...Object.values(RACES).map(({ kinds }) => kinds.flat().length));
     for (let i = 0; i < most; i++) {
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = 'card';
-      card.innerHTML = `<img alt="" draggable="false"><b></b><em></em><i class="gem"></i><kbd>${letters[i] ?? ''}</kbd><span class="pips"><i></i><i></i><i></i></span>`;
-      at.cards.append(card);
-      this.#cards.push(card);
+      this.#cards.push(addButton(at.cards, 'card', `<img alt="" draggable="false"><b></b><em></em><i class="gem"></i><kbd>${letters[i] ?? ''}</kbd><span class="pips"><i></i><i></i><i></i></span>`));
     }
     at.mine.dataset.kind = MINE;
     at.mineCost.textContent = MINE_COST;
@@ -139,12 +144,8 @@ export class Hud {
       for (const type of ['pointerleave', 'blur']) card.addEventListener(type, () => { this.#peep = null; });
     }
     UPGRADES.forEach((name, i) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'arm';
-      button.innerHTML = `<b>${name}<span></span></b><kbd>${Object.values(ARM_KEYS)[i]}</kbd><small></small><em></em>`;
+      const button = addButton(at.infoEmpty, 'arm', `<b>${name}<span></span></b><kbd>${Object.values(ARM_KEYS)[i]}</kbd><small></small><em></em>`);
       button.addEventListener('click', () => actions.upgrade(i));
-      at.infoEmpty.append(button);
       this.#arms.push(button);
     });
     for (const type of ['pointerenter', 'focus']) at.bomb.addEventListener(type, () => { this.aiming = true; });
@@ -193,11 +194,8 @@ export class Hud {
     const many = Object.keys(RACES).length > 2; // 셋부터는 그림을 위에 얹은 좁은 카드로 만든다
     at.races.classList.toggle('many', many);
     for (const [race, { name, rule, kinds }] of Object.entries(RACES)) {
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = 'race';
+      const card = addButton(at.races, 'race', '<img alt=""><span><b><span></span><i></i></b><small></small><strong></strong></span>');
       card.dataset.race = race;
-      card.innerHTML = '<img alt=""><span><b><span></span><i></i></b><small></small><strong></strong></span>';
       const star = (rank) => rank.find((kind) => MENU_STARS.includes(UNITS[kind].model)) ?? rank[0];
       const lineup = [star(kinds[2]), kinds[0][0], star(kinds[3])].map((kind) => UNITS[kind].model); // 3레벨, 1레벨, 전설
       this.#paint(card.querySelector('img'), paperOf(race), renderer.portrait(lineup, 0, 640, many ? 250 : 360, paperOf(race)));
@@ -206,20 +204,12 @@ export class Hud {
       const last = (name.charCodeAt(name.length - 1) - 0xac00) % 28; // 끝 글자의 받침. 0은 없음, 8은 ㄹ
       card.querySelector('strong').textContent = many ? '시작' : `${name}${last === 0 || last === 8 ? '로' : '으로'} 시작`;
       card.addEventListener('click', () => actions.start(race));
-      at.races.append(card);
 
-      const tab = document.createElement('button');
-      tab.type = 'button';
+      const tab = addButton(at.codexTabs, '', name);
       tab.dataset.race = race;
-      tab.textContent = name;
       tab.addEventListener('click', () => this.#fillCodex(race));
-      at.codexTabs.append(tab);
     }
-    const rules = document.createElement('button');
-    rules.type = 'button';
-    rules.textContent = '규칙';
-    rules.addEventListener('click', () => this.#fillRules());
-    at.codexTabs.append(rules);
+    addButton(at.codexTabs, '', '규칙').addEventListener('click', () => this.#fillRules());
     at.codex.addEventListener('click', (e) => {
       if (e.target === at.codex || e.target === at.codexClose) at.codex.close(); // 바깥의 어두운 곳을 눌러도 닫힌다
     });
@@ -349,8 +339,7 @@ export class Hud {
 
   // 프레임마다 부른다. 바뀐 값만 화면에 쓴다.
   // plan: 보낸 조작까지 셈한 내 진영, waiting: 적용을 기다리는 칸의 화면 위치, stalled: 상대의 신호가 끊겼는지
-  // reach: 지금 폭탄을 쓰면 쓰러질 적의 수. 쓸 수 없을 때는 세지 않고 0이다
-  update({ match, me: side, plan, waiting, stalled, mode, ui, speed, fps, reach }) {
+  update({ match, me: side, plan, waiting, stalled, mode, ui, speed, fps }) {
     const at = this.#at;
     const put = this.#put;
     const { counts } = match.battle;
@@ -395,6 +384,7 @@ export class Hud {
     if (blank) this.#paintKind(blank.firstElementChild, Number(blank.dataset.kind));
 
     this.#showArms(plan);
+    const reach = plan.can('bomb') ? match.battle.reach(side) : 0; // 지금 폭탄을 쓰면 쓰러질 적의 수
     this.#showBomb(plan, reach);
     this.#showInfo(match, side, plan, ui);
     if (match.tick >= LESSON_UNTIL) at.lesson.hidden = true;
@@ -496,7 +486,7 @@ export class Hud {
   }
 
   #paintModels(img, models, theirs, paper) {
-    const key = `${models} ${theirs}`;
+    const key = `${models} ${theirs} ${paper}`;
     this.#unpainted.delete(img);
     if (!this.#pictures.has(key)) {
       if (this.#renderer.lost) { // 지금 그리면 빈 그림이 남는다
@@ -509,7 +499,7 @@ export class Hud {
     this.#paint(img, paper, this.#pictures.get(key));
   }
 
-  // 능력치. power는 건물이 더해 주는 힘(match.power)이다. 치료는 치료하는 유닛에게만 있다
+  // 능력치. power는 건물과 업그레이드가 더해 주는 힘이다. 치료는 치료하는 유닛에게만 있다
   #stats(unit, power = PLAIN) {
     return [
       ['체력', Math.round(unit.hp * power.hp)],
@@ -580,19 +570,20 @@ export class Hud {
     });
   }
 
-  // 폭탄 단추. 우리 성벽이 뚫리기 전에는 잠겨 있다
+  // 폭탄 단추. match.canBomb가 참이 되기 전에는 잠겨 있다
   #showBomb(plan, reach) {
     const { bomb } = this.#at;
     const ready = plan.can('bomb');
-    const text = plan.bombed ? '씀' : ready ? `${reach}명` : '잠김';
+    const effect = '전장의 가운데에서 우리 쪽 끝까지 들어온 적을 모두 쓰러뜨립니다. 한 판에 한 번만 쓸 수 있습니다. (B)';
+    let [text, title, state] = ['잠김', `우리 성벽이 뚫리면 쓸 수 있습니다. ${effect}`, '우리 성벽이 뚫리면 쓸 수 있습니다'];
+    if (plan.bombed) [text, title, state] = ['씀', '폭탄을 이미 썼습니다.', '이미 썼습니다'];
+    else if (ready) [text, title, state] = [`${reach}명`, effect, `지금 쓰면 적 ${reach}명이 쓰러집니다`];
     if (bomb.dataset.state === text) return;
     bomb.dataset.state = text;
     bomb.lastElementChild.textContent = text;
     bomb.disabled = plan.bombed;
     bomb.classList.toggle('idle', !ready || !reach);
-    const effect = '전장의 가운데에서 우리 쪽 끝까지 들어온 적을 모두 쓰러뜨립니다. 한 판에 한 번만 쓸 수 있습니다. (B)';
-    bomb.title = plan.bombed ? '폭탄을 이미 썼습니다.' : ready ? effect : `우리 성벽이 뚫리면 쓸 수 있습니다. ${effect}`;
-    const state = plan.bombed ? '이미 썼습니다' : ready ? `지금 쓰면 적 ${reach}명이 쓰러집니다` : '우리 성벽이 뚫리면 쓸 수 있습니다';
+    bomb.title = title;
     bomb.setAttribute('aria-label', `폭탄, ${state}`);
   }
 
@@ -831,7 +822,7 @@ export class Hud {
       return `광부를 더 고용하세요(${miners}/${places}명). 한 명 값 ${MINER_COST}골드는 ${Math.floor(HIRE_BACK / 60)}분 ${HIRE_BACK % 60}초면 되찾습니다.`;
     }
     if (plan.upgrades.every((level) => !level) && plan.gold >= UPGRADE_COST[0]) {
-      const worth = army.reduce((sum, { kind }) => sum + BUILD_COST[UNITS[kind].level], 0);
+      const worth = army.reduce((sum, { kind }) => sum + priceOf(kind), 0);
       if (worth >= UPGRADE_ADVICE) return '군대가 제법 커졌습니다. Q로 공격력, W로 체력을 올리면 전장에 있는 유닛까지 모두 강해집니다.';
     }
     if (!empty) return '';

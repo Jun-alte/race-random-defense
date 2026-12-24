@@ -4,7 +4,7 @@ import { LocalGame, Plan } from './game.js';
 import { Lobby } from './net/lobby.js';
 import { BOT_LEVELS, Bot, fillBases } from './rules/bot.js';
 import {
-  CELLS, COLS, ELEMENTS, HALF_DEPTH, MINE, MINERS_PER_MINE, MINER_COST, RACES, TICK_RATE, TOWER_HP, UNITS, UNITS_PER_BUILDING,
+  CELLS, COLS, ELEMENTS, HALF_DEPTH, MINE, MINERS_PER_MINE, RACES, TICK_RATE, TOWER_HP, UNITS,
   UPGRADE_COST, WALL_HP,
 } from './rules/data.js';
 import { Match } from './rules/match.js';
@@ -117,7 +117,7 @@ function runDefense() {
     toggleCard,
     pressCard,
     useSelected,
-    upgrade,
+    upgrade: (which) => order('upgrade', which),
     dropBomb,
     changeSpeed: () => {
       speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
@@ -265,11 +265,17 @@ function runDefense() {
   function keepRecord(won) {
     readRecords();
     const key = `${race} ${level}`;
-    const { wins = 0, losses = 0, fastest = Infinity } = records[key] ?? {};
-    const quickest = won && match.tick < fastest;
-    records[key] = { wins: wins + won, losses: losses + !won, ...(wins || won ? { fastest: quickest ? match.tick : fastest } : {}) };
+    const entry = { wins: 0, losses: 0, ...records[key] };
+    const before = entry.fastest; // 아직 이긴 적이 없으면 undefined
+    if (won) {
+      entry.wins++;
+      entry.fastest = Math.min(before ?? Infinity, match.tick);
+    } else {
+      entry.losses++;
+    }
+    records[key] = entry;
     remember(RECORD_KEY, JSON.stringify(records));
-    return { ...records[key], quickest: quickest && wins > 0 };
+    return { ...entry, quickest: won && match.tick < before }; // 처음 이긴 판은 견줄 것이 없어서 거짓이다
   }
 
   // ---- 이어하기 ----
@@ -375,6 +381,9 @@ function runDefense() {
     watched = theirs().cells[foe] ?? null;
   }
 
+  // 고르거나 끌고 있는 것이 있는지
+  const picked = () => ui.placing !== null || ui.selected >= 0 || ui.foe >= 0 || ui.lifted >= 0;
+
   function choose(what) {
     pick(what);
     hud.forgive();
@@ -387,15 +396,28 @@ function runDefense() {
     pick();
   }
 
-  // 조작을 보내고, 보냈는지를 돌려준다. 할 수 없는 것이면 소리와 붉은 안내 글로 알린다. reason은 카드와 상관없는 조작의 까닭이다
-  function order(action, a, b, reason = '') {
+  // 할 수 없는 조작임을 소리와 붉은 안내 글로 알린다. reason은 카드와 상관없는 조작의 까닭이다. 없으면 들고 있는 카드를 짓지 못한 것이다
+  function deny(reason = '') {
+    sound.play('deny');
+    hud.refuse(reason, !reason);
+    return false;
+  }
+
+  // 카드와 상관없는 조작을 하지 못한 까닭. 나머지는 빈 글이다
+  function whyNot(ahead, action, a) {
+    if (action === 'bomb') return ahead.bombed ? '폭탄은 한 판에 한 번만 쓸 수 있습니다.' : '폭탄은 우리 성벽이 뚫린 뒤에 쓸 수 있습니다.';
+    if (action !== 'upgrade' && action !== 'hire') return '';
+    if (action === 'upgrade' && ahead.upgrades[a] === UPGRADE_COST.length) return '이미 끝까지 올렸습니다.';
+    const short = ahead.short(action, a);
+    return short > 0 ? `골드가 ${short} 모자랍니다.` : '앞서 한 조작이 적용되고 있습니다.';
+  }
+
+  // 조작을 보내고, 보냈는지를 돌려준다
+  function order(action, a, b) {
     if (mode !== 'play' || match.winner >= 0) return false;
     const kind = action === 'build' ? a : mine().cells[a]?.kind; // 쓰이는 건물의 종류
-    if (!plan().can(action, a, b) || !game.command(action, a, b)) {
-      sound.play('deny');
-      hud.refuse(reason, !reason);
-      return false;
-    }
+    const ahead = plan();
+    if (!ahead.can(action, a, b) || !game.command(action, a, b)) return deny(whyNot(ahead, action, a));
     sent.push({ action, a, b, kind });
     settle();
     return true;
@@ -416,26 +438,14 @@ function runDefense() {
     if (made && level >= 2) sound.play(level === 3 ? 'legend' : 'rare');
     else sound.play(action === 'build' ? 'place' : action);
     // 그사이에 다른 것을 고르지 않았으면 결과를 보여 준다. 지은 건물은 무엇인지 이미 알고 있다
-    if (action !== 'build' && ui.placing === null && ui.lifted < 0 && ui.selected < 0 && ui.foe < 0) pick({ selected: at });
-  }
-
-  // 진영의 모든 유닛을 한 단계 강하게 한다
-  function upgrade(which) {
-    const { gold, upgrades } = plan();
-    const cost = UPGRADE_COST[upgrades[which]];
-    order('upgrade', which, 0, cost === undefined ? '이미 끝까지 올렸습니다.' : `골드가 ${cost - gold} 모자랍니다.`);
+    if (action !== 'build' && !picked()) pick({ selected: at });
   }
 
   // 한 번뿐이므로, 쓰러뜨릴 적이 없을 때 잘못 누른 것은 쓰지 않는다
   function dropBomb() {
     if (mode !== 'play' || match.winner >= 0) return;
-    const ahead = plan();
-    if (ahead.can('bomb') && !match.battle.reach(game.me)) {
-      sound.play('deny');
-      hud.refuse('아직 우리 쪽으로 들어온 적이 없습니다.', false);
-      return;
-    }
-    order('bomb', 0, 0, ahead.bombed ? '폭탄은 한 판에 한 번만 쓸 수 있습니다.' : '폭탄은 우리 성벽이 뚫린 뒤에 쓸 수 있습니다.');
+    if (plan().can('bomb') && !match.battle.reach(game.me)) deny('아직 우리 쪽으로 들어온 적이 없습니다.');
+    else order('bomb');
   }
 
   function pause() {
@@ -490,9 +500,8 @@ function runDefense() {
       return Object.values(ELEMENTS).filter(({ bit }) => gems & bit).length;
     };
     const guide = new Bot(match, game.me);
-    const rate = (cell) => guide.rate(cell, UNITS_PER_BUILDING[UNITS[mine().cells[cell].kind].level + 1]);
     const cells = [...Array(CELLS).keys()].filter((cell) => ahead.can('merge', cell));
-    return cells.sort((a, b) => kept(b) - kept(a) || rate(b) - rate(a))[0];
+    return cells.sort((a, b) => kept(b) - kept(a) || guide.rateMerge(b) - guide.rateMerge(a))[0];
   }
 
   function mergeAt(cell, from = cell) {
@@ -503,8 +512,7 @@ function runDefense() {
   // 정보 창의 버튼: 광산이면 광부를 뽑고, 아니면 합친다
   function useSelected() {
     const building = mine().cells[ui.selected];
-    const short = MINER_COST - plan().gold;
-    if (building?.kind === MINE) order('hire', ui.selected, 0, short > 0 ? `골드가 ${short} 모자랍니다.` : '앞서 한 조작이 적용되고 있습니다.');
+    if (building?.kind === MINE) order('hire', ui.selected);
     else if (building) mergeAt(ui.selected);
   }
 
@@ -513,9 +521,8 @@ function runDefense() {
     const building = mine().cells[ui.selected];
     if (building?.kind === MINE && plan().miners(ui.selected) < MINERS_PER_MINE) return useSelected();
     const cell = mergeCell();
-    if (cell !== undefined) return mergeAt(cell);
-    sound.play('deny');
-    hud.refuse('합칠 수 있는 건물이 없습니다. 같은 건물 3채를 먼저 지으세요.', false);
+    if (cell === undefined) deny('합칠 수 있는 건물이 없습니다. 같은 건물 3채를 먼저 지으세요.');
+    else mergeAt(cell);
   }
 
   // 상대 건물의 정보를 본다. 보고 있던 건물이나 빈 곳이면 닫는다
@@ -629,8 +636,8 @@ function runDefense() {
       const inField = overField(e);
       const cell = inField ? groundCell(e.clientX, e.clientY) : -1;
       if (done.type === 'card') {
-        if (!done.moved && done.again) pick();
-        if (done.moved && cell >= 0) buildAt(cell, true);
+        if (done.again && (!done.moved || (!inField && slipped(done, e)))) pick();
+        else if (done.moved && cell >= 0) buildAt(cell, true);
       } else if (done.type === 'building') {
         if (done.moved && !slipped(done, e)) dropBuilding(done.cell, cell);
         else if (ui.selected === done.cell && !done.moved) pick();
@@ -676,25 +683,22 @@ function runDefense() {
     } else if (e.code === 'KeyM') {
       toggleCard(MINE);
     } else if (ARM_KEYS[e.code]) {
-      upgrade(Object.keys(ARM_KEYS).indexOf(e.code));
+      order('upgrade', Object.keys(ARM_KEYS).indexOf(e.code));
     } else if (e.code === 'KeyB') {
       dropBomb();
     } else if (e.code === 'KeyE') {
       useKey();
     } else if (e.code === 'Escape') {
       // 고른 것이 있으면 취소하고, 없으면 멈춘다
-      if (ui.placing !== null || ui.selected >= 0 || ui.foe >= 0 || ui.lifted >= 0) cancel();
+      if (picked()) cancel();
       else pause();
     }
   });
 
-  // 그래픽 드라이버가 멈추거나 바뀌면 그림을 그리던 것이 모두 사라진다. 다시 쓸 수 있게 되면 처음부터 새로 만든다
-  canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
-  canvas.addEventListener('webglcontextrestored', () => {
-    Object.assign(renderer, new Renderer(canvas));
+  renderer.onRestore = () => {
     layout();
     hud.repaint();
-  });
+  };
   addEventListener('resize', layout);
   addEventListener('pagehide', save);
   document.addEventListener('visibilitychange', () => {
@@ -772,7 +776,6 @@ function runDefense() {
       match, me: game.me, plan: ahead, mode, ui, speed, fps,
       waiting: [...ahead.cells].map((cell) => onScreen(cell, 1)),
       stalled: game.state === 'wait',
-      reach: ahead.can('bomb') ? match.battle.reach(game.me) : 0,
     });
     sound.update({ match, mode, speed, me: game.me });
     scene.draw(match, camera, {

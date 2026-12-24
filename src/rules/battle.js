@@ -573,9 +573,9 @@ export class Battle {
     }
   }
 
-  // i번 유닛이 side의 폭탄이 닿는 곳에 있는 적인지
-  exposed(i, side) {
-    return this.id[i] !== 0 && this.side[i] !== side && (side === 0 ? this.x[i] : -this.x[i]) <= BOMB_PAST;
+  // i번 유닛이 side의 폭탄이 닿는 곳에 있는 적인지. past는 가운데를 넘어 어디까지 세는지
+  exposed(i, side, past = BOMB_PAST) {
+    return this.id[i] !== 0 && this.side[i] !== side && (side === 0 ? this.x[i] : -this.x[i]) <= past;
   }
 
   // 지금 side가 폭탄을 쓰면 쓰러질 적의 수

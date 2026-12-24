@@ -103,7 +103,17 @@ export class Match {
     return true;
   }
 
-  // 폭탄은 우리 성벽이 뚫린 뒤에 한 번만 쓸 수 있다
+  // side의 조작을 미리 해 볼 수 있는 사본. 조작은 자기 진영만 바꾸므로 그 진영만 베끼고, 전장은 함께 쓴다
+  trial(side) {
+    const sides = [...this.sides];
+    sides[side] = { ...copySide(sides[side]), kinds: new Random(sides[side].kinds.state) };
+    return Object.create(this, {
+      sides: { value: sides },
+      battle: { value: Object.create(this.battle, { events: { value: null } }) },
+    });
+  }
+
+  // 폭탄은 우리 성벽이 뚫렸거나 탑의 체력이 BOMB_HP 아래일 때 한 번만 쓸 수 있다
   canBomb(side) {
     const { bombed, walls, hp } = this.sides[side];
     return !bombed && (walls.some((rest) => rest <= 0) || hp < BOMB_HP);

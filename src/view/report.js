@@ -3,25 +3,21 @@
 import { LEVEL_NAMES, TICK_RATE, WALL_HP } from '../rules/data.js';
 import { STORY_EVERY } from '../story.js';
 
-const GRAPH_WIDE = 360; // 그래프 안의 자리를 재는 단위. 화면에서는 늘어나므로 선의 굵기는 따로 지킨다
-const GRAPH_TALL = 150;
 const GRAPH_STEPS = [20, 50, 100, 200, 300, 500, 1000, 2000, 3000]; // 세로줄의 눈금 간격
 
 const reportNumber = new Intl.NumberFormat('ko-KR');
 export const clockText = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds) % 60).padStart(2, '0')}`;
 
 // 왜 졌는지 짐작하게 하는 사실 하나. 컴퓨터끼리 붙여 보면 이대로 한 쪽이 거의 늘 졌다. 딱 맞는 것이 없으면 빈 글이다
-function reportLesson(match, story, me) {
+function reportLesson(match, story, steps, me) {
   const foe = 1 - me;
-  const [mine, theirs] = [match.sides[me], match.sides[foe]];
-  const steps = [mine, theirs].map(({ upgrades }) => upgrades.reduce((sum, level) => sum + level, 0));
   if (story.merged[foe] >= 4 && story.merged[me] * 2 <= story.merged[foe]) {
     return `상대는 ${story.merged[foe]}번 합쳤고 우리는 ${story.merged[me]}번이었습니다. 같은 건물 3채가 모이면 바로 합쳐 보세요.`;
   }
-  if (steps[1] >= 2 && steps[0] * 2 < steps[1]) {
-    return `상대는 업그레이드를 ${steps[1]}번 올렸고 우리는 ${steps[0]}번이었습니다. 군대가 커지면 Q와 W를 눌러 보세요.`;
+  if (steps[foe] >= 2 && steps[me] * 2 < steps[foe]) {
+    return `상대는 업그레이드를 ${steps[foe]}번 올렸고 우리는 ${steps[me]}번이었습니다. 군대가 커지면 Q와 W를 눌러 보세요.`;
   }
-  if (mine.walls.every((hp) => hp > WALL_HP / 3)) return '성벽은 남아 있었지만 비행 유닛이 넘어와 탑을 무너뜨렸습니다.';
+  if (match.sides[me].walls.every((hp) => hp > WALL_HP / 3)) return '성벽은 남아 있었지만 비행 유닛이 넘어와 탑을 무너뜨렸습니다.';
   return '';
 }
 
@@ -54,7 +50,7 @@ export class Report {
       ['쓰러뜨린 적', story.slain.map((units) => `${reportNumber.format(units)}명`)],
     ].map(([name, texts]) => `<tr><th scope="row">${name}</th>${pair(texts).map((text) => `<td>${text}</td>`).join('')}</tr>`).join('');
 
-    const text = lost ? reportLesson(match, story, me) : '';
+    const text = lost ? reportLesson(match, story, steps, me) : '';
     at.lesson.hidden = !text;
     at.lesson.textContent = text;
 
@@ -64,12 +60,13 @@ export class Report {
     if (!at.graph.hidden) this.#draw();
   }
 
+  // 그래프 안의 자리는 백분율이다. svg의 viewBox도 0부터 100까지다. 화면에서는 늘어나므로 선의 굵기는 따로 지킨다
   #x(i) {
-    return (i / (this.#crowds.length - 1)) * GRAPH_WIDE;
+    return (i / (this.#crowds.length - 1)) * 100;
   }
 
   #y(units) {
-    return GRAPH_TALL - (units / this.#most) * GRAPH_TALL;
+    return 100 - (units / this.#most) * 100;
   }
 
   #draw() {
@@ -79,11 +76,10 @@ export class Report {
     this.#most = Math.ceil(top / step) * step;
     const marks = [];
     for (let units = 0; units <= this.#most; units += step) marks.push(units);
-    const line = (which) => this.#crowds.map((units, i) => `${i ? 'L' : 'M'}${this.#x(i).toFixed(1)} ${this.#y(units[which]).toFixed(1)}`).join('');
-    at.plot.setAttribute('viewBox', `0 0 ${GRAPH_WIDE} ${GRAPH_TALL}`);
-    at.plot.innerHTML = `${marks.map((units) => `<path class="grid" d="M0 ${this.#y(units)}H${GRAPH_WIDE}"/>`).join('')}<path class="foe" d="${line(1)}"/><path class="home" d="${line(0)}"/>`;
+    const line = (which) => this.#crowds.map((units, i) => `${i ? 'L' : 'M'}${this.#x(i).toFixed(2)} ${this.#y(units[which]).toFixed(2)}`).join('');
+    at.plot.innerHTML = `${marks.map((units) => `<path class="grid" d="M0 ${this.#y(units)}H100"/>`).join('')}<path class="foe" d="${line(1)}"/><path class="home" d="${line(0)}"/>`;
     const end = this.#from + (this.#crowds.length - 1) * STORY_EVERY;
-    at.scale.innerHTML = `<div>${marks.map((units) => `<span style="top:${(this.#y(units) / GRAPH_TALL) * 100}%">${reportNumber.format(units)}</span>`).join('')}</div><b>${clockText(this.#from / TICK_RATE)}</b><b>${clockText(end / TICK_RATE)}</b>`;
+    at.scale.innerHTML = `<div>${marks.map((units) => `<span style="top:${this.#y(units)}%">${reportNumber.format(units)}</span>`).join('')}</div><b>${clockText(this.#from / TICK_RATE)}</b><b>${clockText(end / TICK_RATE)}</b>`;
     const [ours, others] = [0, 1].map((which) => Math.max(...this.#crowds.map((units) => units[which])));
     at.plot.setAttribute('aria-label', `전장의 유닛 수. 가장 많을 때 우리 ${ours}명, 상대 ${others}명`);
     this.#point(null);
@@ -98,9 +94,9 @@ export class Report {
     const last = this.#crowds.length - 1;
     const i = Math.max(0, Math.min(last, Math.round(((x - box.left) / box.width) * last)));
     const [ours, others] = this.#crowds[i];
-    spot.style.left = `${(i / last) * 100}%`;
+    spot.style.left = `${this.#x(i)}%`;
     spot.dataset.turn = i > last / 2; // 오른쪽 절반에서는 글을 왼쪽에 적는다
     spot.innerHTML = `<p><b>${clockText((this.#from + i * STORY_EVERY) / TICK_RATE)}</b><span class="key">우리 ${reportNumber.format(ours)}명</span><span class="key foe">상대 ${reportNumber.format(others)}명</span></p>`
-      + `<i class="home" style="top:${(this.#y(ours) / GRAPH_TALL) * 100}%"></i><i class="foe" style="top:${(this.#y(others) / GRAPH_TALL) * 100}%"></i>`;
+      + `<i class="home" style="top:${this.#y(ours)}%"></i><i class="foe" style="top:${this.#y(others)}%"></i>`;
   }
 }

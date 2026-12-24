@@ -182,8 +182,6 @@ export class Scene {
     this.bonus = [0, 0]; // 다음 틱에 유닛이 나온다면 진영마다 더 벌 골드
     this.homes = null; // 지난 프레임에 칸마다 있던 건물
     this.upgrades = null; // 지난 프레임의 진영마다 올린 업그레이드 단계의 합
-    this.chestAt = LONG_AGO; // 지금 놓인 골드 상자가 나타난 때
-    this.chest = -1; // 지난 프레임에 골드 상자가 있던 길
     this.built = new WeakMap(); // 건물 → { at 나타난 때, merged 합성으로 나왔는지 }
   }
 
@@ -504,15 +502,13 @@ export class Scene {
     this.homes = homes;
   }
 
-  // 새로 올린 업그레이드와 새로 나타난 골드 상자를 찾는다. first면 처음 그리는 판이라 이미 있던 것이다
-  noticeMatch(match, first) {
+  // 새로 올린 업그레이드를 찾는다. first면 처음 그리는 판이라 이미 있던 것이다
+  noticeUpgrades(match, first) {
     const upgrades = match.sides.map((me) => me.upgrades.reduce((sum, level) => sum + level, 0));
     upgrades.forEach((sum, side) => {
       if (!first && sum > this.upgrades[side]) this.addUpgrade(match, side);
     });
     this.upgrades = upgrades;
-    if (match.chest >= 0 && this.chest < 0) this.chestAt = first ? LONG_AGO : this.clock;
-    this.chest = match.chest;
   }
 
   // ── 그리기 ──────────────────────────────────
@@ -530,7 +526,7 @@ export class Scene {
     const first = !this.homes; // 판을 처음 그릴 때 이미 있던 건물과 잔해는 그대로 둔다
     this.noticeBreaches(match, first);
     this.noticeBuildings(match, first);
-    this.noticeMatch(match, first);
+    this.noticeUpgrades(match, first);
 
     const [left, right] = [match.sides[me].race, match.sides[1 - me].race]; // 화면의 왼쪽과 오른쪽
     renderer.begin(camera, time, me === 1);
@@ -817,15 +813,15 @@ export class Scene {
   // 유닛에 둘러싸여도 어디 있는지 보이게 금화를 높이 띄우고 둘레를 밝힌다
   drawChest(match, now) {
     if (match.chest < 0) return;
-    const { renderer, clock, time } = this;
+    const { renderer, time } = this;
     const z = laneY(match.chest);
     const open = match.tick >= match.chestAt;
-    const full = open ? 1 : 1 - (match.chestAt - now) / CHEST_WAIT;
-    const age = clock - this.chestAt;
+    const age = now - match.chestAt + CHEST_WAIT; // 나타난 뒤로 흐른 틱
+    const full = Math.min(1, age / CHEST_WAIT);
     renderer.mark('ring', 0, z, 8, 8, ...GOLD_COLOR, 0.95);
     renderer.mark('disc', 0, z, 9 * full, 9 * full, ...GOLD_COLOR, open ? 0.75 + 0.2 * Math.sin(time * 6) : 0.55);
     if (open) renderer.light(0, 0, z, time * 0.8, 2.6, 13, 2.6, 0.42, 0.28, 0.07, 0.8 + 0.15 * Math.sin(time * 6));
-    const y = landingHeight(age) + (open ? 0.25 + 0.2 * Math.sin(time * 6) : 0);
+    const y = landingHeight(age / TICK_RATE) + (open ? 0.25 + 0.2 * Math.sin(time * 6) : 0);
     renderer.model(open ? 'chestOpen' : 'chest', 0, y, z, 0.25, 1.55, 0);
     renderer.model('coin', 0, y + 4.2 + 0.25 * Math.sin(time * 3), z, time * 2.4, 2, 0);
     renderer.mark('glow', 0, z, 10, 10, ...GOLD_COLOR, 0.25 + 0.05 * Math.sin(time * 3));
