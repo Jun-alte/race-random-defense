@@ -1,0 +1,123 @@
+// 뜻하지 않은 일: 미끄러진 손, 끄는 도중에 누른 키, 그림을 잃은 그래픽 카드, 늦게 도착한 조작, 가려진 창
+async function scenario() {
+  const { MINE, MINER_COST, ELEMENTS, UNITS } = LAYOUT;
+  const closeLesson = () => { if (shown($('lessonClose'))) press($('lessonClose')); };
+  const count = () => me().cells.filter(Boolean).length;
+  const tip = () => $('tip').textContent;
+
+  // ---- 자판으로 시작 ----
+  await until(() => window.__lobby); await frames(3);
+  press(rivalInput(1));
+  // 포인터가 카드 자리에 있는 채로 Enter를 누른 경우. 카드에 아직 건물이 정해지지 않았을 때 포인터가 들어온다
+  $('cards').children[0].dispatchEvent(new PointerEvent('pointerenter'));
+  await startAgainst('undead', 'machine');
+  calm(); closeLesson();
+  $('cards').children[0].dispatchEvent(new PointerEvent('pointerenter')); await frames();
+  check('포인터가 카드에 있는 채로 시작해도 정보가 뜬다', $('infoName').textContent === UNITS[kindsOf('undead')[0][0]].name, $('infoName').textContent);
+  $('cards').children[0].dispatchEvent(new PointerEvent('pointerleave'));
+  const started = d.match().tick; await wait(600);
+  check('판이 멈추지 않는다', d.match().tick > started + 5, d.match().tick - started);
+
+  // ---- 미끄러진 클릭 ----
+  const slip = async (cell, px, height = 0) => { // 누른 채로 가로로 px만큼 움직인다
+    const [x, y] = spot(cell, height);
+    move(x - px / 2, y); down(x - px / 2, y); await frames(1);
+    for (const step of [0, px / 2]) { move(x + step, y); await frames(1); }
+    up(x + px / 2, y); await frames();
+  };
+  const [bones, archer, zombie] = kindsOf('undead')[0];
+  me().gold = 2000;
+  key('Digit1');
+  for (const [i, px] of [0, 8, 14].entries()) await slip(at(1, 3 + 2 * i), px);
+  check('누르다가 조금 미끄러져도 지어진다', [3, 5, 7].every((col) => me().cells[at(1, col)]?.kind === bones), count());
+  rightClick();
+  stand(me(), [[at(2, 5), bones], [at(1, 5), archer]]); await frames();
+  const it = me().cells[at(2, 5)];
+  for (const height of [0, 1.5, 2.5]) {
+    rightClick(); await frames(); await slip(at(2, 5), 8, height);
+    check(`건물의 높이 ${height}를 누르다가 미끄러지면 옮기지 않고 고른다`, me().cells[at(2, 5)] === it && d.ui.selected === at(2, 5) && d.ui.lifted === -1, `${me().cells.indexOf(it)}, ${d.ui.selected}`);
+  }
+  rightClick(); await frames();
+  await drag(spot(at(2, 5), 0.5), spot(at(2, 6)));
+  check('바로 옆 칸으로는 옮길 수 있다', me().cells[at(2, 6)] === it, me().cells.indexOf(it));
+  rightClick(); await frames();
+
+  // ---- 끄는 도중에 누른 키 ----
+  {
+    const [x, y] = centre(card(zombie));
+    const [tx, ty] = spot(at(3, 3));
+    const before = count();
+    move(x, y); down(x, y); await frames(1);
+    move((x + tx) / 2, (y + ty) / 2); move(tx, ty); await frames(1);
+    key(keyOf(zombie)); await frames(1);
+    up(tx, ty); await frames();
+    check('카드를 끄는 도중에 같은 키를 눌러 내려놓아도 탈이 없다', d.ui.placing === null && count() === before && window.__errors.length === 0, window.__errors.join(' | '));
+  }
+
+  // ---- E ----
+  stand(me(), [[at(2, 3), MINE]]); me().gold = MINER_COST; await frames();
+  tapCell(at(2, 3), 1); await frames();
+  key('KeyE'); await frames();
+  check('광산을 고르고 E를 누르면 광부를 뽑는다', me().cells[at(2, 3)].miners === 1 && me().gold === 0, me().cells[at(2, 3)].miners);
+  key('KeyE'); await frames();
+  check('골드가 모자라면 얼마나 모자란지 알려 준다', me().cells[at(2, 3)].miners === 1 && tip() === `골드가 ${MINER_COST} 모자랍니다.` && $('tip').dataset.tone === 'bad', tip());
+  rightClick(); key('KeyE'); await frames();
+  check('합칠 것이 없으면 까닭을 알려 준다', tip().startsWith('합칠 수 있는 건물이 없습니다.') && $('tip').dataset.tone === 'bad', tip());
+  checkLayout('합칠 것이 없다는 안내');
+
+  // ---- 그림을 잃었다가 되찾기 ----
+  const ink = () => { // 지금 그린 그림의 가운데가 비어 있지 않은지
+    d.scene.draw(d.match(), d.camera, { time: 1, part: 0, ticks: 0 });
+    const { gl } = d.renderer; const pixels = new Uint8Array(4 * 100);
+    gl.readPixels(gl.drawingBufferWidth / 2, gl.drawingBufferHeight / 2, 10, 10, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    return pixels.filter((_, i) => i % 4 < 3).reduce((a, b) => a + b, 0);
+  };
+  const full = ink();
+  const loss = d.renderer.gl.getExtension('WEBGL_lose_context');
+  loss.loseContext(); await wait(300);
+  const lost = d.renderer.gl.isContextLost();
+  loss.restoreContext(); await wait(500);
+  check('그래픽 카드가 그림을 잃어도 되찾는다', full > 0 && lost && !d.renderer.gl.isContextLost() && Math.abs(ink() - full) < full / 2, `${full} → ${ink()}`);
+
+  // ---- 끌어다 놓은 건물로 합치기 ----
+  await quitToMenu();
+  await startAgainst('spirit', 'machine');
+  calm(); closeLesson();
+  const ember = kindsOf('spirit')[1][0];
+  stand(me(), [[at(0, 0), ember], [at(0, 1), ember], [at(2, 5), ember], [at(4, 8), ember, ELEMENTS.wind.bit]]); await frames();
+  await drag(spot(at(4, 8), 1), spot(at(2, 5)));
+  check('같은 건물이 넷일 때 끌어다 놓은 둘이 먼저 쓰인다', count() === 2 && !me().cells[at(4, 8)] && UNITS[me().cells[at(2, 5)]?.kind]?.level === 2 && Boolean(me().cells[at(2, 5)].gems & ELEMENTS.wind.bit), me().cells.map((b, cell) => (b ? `${cell}:${UNITS[b.kind].name}${b.gems}` : '')).filter(Boolean).join(' '));
+  await quitToMenu();
+
+  // ---- 온라인: 늦게 적용된 조작 ----
+  const settled = () => until(() => d.game().busy === 0, 5000);
+  window.__lobby.set(2, 1); press(rivalInput(3)); await frames();
+  press(race('spirit')); await frames();
+
+  // 상대를 찾는 동안 창이 가려지면 화면은 멈추지만 찾기는 이어진다
+  const real = window.requestAnimationFrame;
+  let parked = null;
+  window.requestAnimationFrame = (job) => { parked = job; return 0; };
+  await wait(600); const looks = window.__lobby.looks; await wait(2000);
+  check('창이 가려져도 상대를 계속 찾는다', window.__lobby.looks >= looks + 3, window.__lobby.looks - looks);
+  window.requestAnimationFrame = real; real(parked); await frames();
+
+  const duel = window.__lobby.pair(0, 8); await frames();
+  duel.bot = { step() {} };
+  closeLesson();
+  const [ember1, frost1] = kindsOf('spirit')[0];
+  me().gold = 1000;
+  stand(me(), [[at(2, 2), MINE], [at(2, 6), MINE], [at(1, 1), ember1], [at(1, 2), ember1], [at(1, 3), ember1], [at(4, 4), frost1]]);
+  stand(foe(), [[at(2, 2), kindsOf('machine')[0][0]]]); await frames();
+  tapCell(at(2, 2), 1); await frames(1);
+  press($('infoAction')); await frames(1);
+  tapCell(at(2, 6), 1); await frames(1);
+  await settled(); await frames();
+  check('늦게 적용된 고용이 그사이에 고른 광산을 빼앗지 않는다', me().cells[at(2, 2)].miners === 1 && d.ui.selected === at(2, 6), d.ui.selected);
+  rightClick(); key('KeyE'); await frames(1);
+  tapFoe(at(2, 2)); await frames(1);
+  const seen = d.ui.foe;
+  await settled(); await frames();
+  check('늦게 적용된 합치기가 보고 있던 상대 건물을 빼앗지 않는다', count() === 4 && seen === at(2, 2) && d.ui.foe === seen && d.ui.selected === -1, `${seen} → ${d.ui.foe}, ${d.ui.selected}`);
+  rightClick(); await frames();
+}

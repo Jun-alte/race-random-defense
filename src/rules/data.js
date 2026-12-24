@@ -60,7 +60,7 @@ export const BOMB_HP = TOWER_HP / 2; // 나는 유닛에게 밀려 성벽이 그
 export const CHEST_FIRST = 40 * TICK_RATE; // 첫 상자가 나타나는 때
 export const CHEST_WAIT = 40 * TICK_RATE; // 잠겨 있는 시간. 그 길에 건물을 지어 유닛을 보낼 수 있을 만큼이다
 export const CHEST_EVERY = 50 * TICK_RATE; // 누가 가져간 뒤 다음 상자가 나타날 때까지
-export const CHEST_GOLD = 40;
+export const CHEST_GOLD = 30;
 export const CHEST_REACH = 3; // 상자에서 이만큼 안에 있어야 연다
 
 export const LEVEL_NAMES = ['1레벨', '2레벨', '3레벨', '전설'];
@@ -70,7 +70,7 @@ export const UNITS_PER_BUILDING = [5, 20, 40, 60];
 // 3레벨부터는 유닛 수가 천천히 늘어서, 능력치가 크게 올라야 합성이 이득이 된다.
 export const LEVEL_POWER = [1, 1.2, 2, 3.5];
 // 종족마다 체력과 공격력에 곱하는 값. 유닛 하나하나를 고치지 않고 종족끼리의 세기를 맞춘다. 0.05만 달라도 승률이 크게 바뀐다.
-const RACE_POWER = { undead: 1.085, machine: 0.955, kingdom: 0.935, spirit: 1.06 };
+const RACE_POWER = { undead: 1.115, machine: 0.945, kingdom: 0.925, spirit: 1.065 };
 
 export const RISE_EVERY = 5; // 언데드: 적이 이만큼 쓰러질 때마다 해골병 하나가 일어난다
 export const RISEN_TICKS = 12 * TICK_RATE; // 일어난 해골병이 싸우는 시간

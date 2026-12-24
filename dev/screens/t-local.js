@@ -299,6 +299,8 @@ async function scenario() {
   {
     const { WALL_HP, WALL, LANE_WIDTH, HALF_DEPTH } = LAYOUT;
     const marks = (id) => [...$(id).children].map((el) => (el.classList.contains('broken') ? 'x' : getComputedStyle(el).getPropertyValue('--rest').trim() || '1')).join();
+    d.match().chest = -1; d.match().chestAt = CRUMBLE_FROM + 600; // 골드 상자의 소식이 끼어들지 않게 한다
+    await frames(3); await until(() => $('tip').dataset.tone === '', 15000);
     const full = [me().hp, foe().hp];
     const seenHp = [];
     for (const rest of [1, 0.999999, 0.5004, 0.012345, 0.009999, 0.00054, 0.000003]) { foe().hp = rest * TOWER_HP; await frames(1); seenHp.push($('foeHp').textContent); }
@@ -362,7 +364,10 @@ async function scenario() {
   check('승패가 난다', ended, `winner ${d.match().winner}, ${(d.match().tick / 20).toFixed(0)}초`);
   check('탑이 무너지는 2초 뒤에 결과가 뜬다', performance.now() - endAt > 1900 && performance.now() - endAt < 2300, Math.round(performance.now() - endAt));
   await frames();
-  check('승리 화면', $('verdict').textContent === '승리' && $('reason').textContent === '상대의 탑이 무너졌습니다.' && $('resultBuilt').textContent === `${me().built}채`, flat($('resultBox')));
+  check('승리 화면', $('verdict').textContent === '승리' && $('reason').textContent === '상대의 탑이 무너졌습니다.', flat($('resultBox')));
+  checkReport('승리', true);
+  check('상대, 걸린 시간, 전적을 적는다', /^쉬움 상대 · \d+:\d\d · 언데드 1승 0패$/.test($('resultNote').textContent) && !shown($('resultLesson')), $('resultNote').textContent);
+  check('이기면 더 센 상대를 권한다', shown($('nextLevel')) && $('nextLevel').textContent === '보통에 도전', $('nextLevel').textContent);
   check('이기는 소리', heard().endsWith('win'));
   check('끝난 판은 저장에서 지운다', localStorage.getItem('defense-save') === null);
   checkLayout('승리');
@@ -370,6 +375,7 @@ async function scenario() {
   check('결과 화면에서는 카드가 골라지지 않는다', d.mode() === 'over' && d.ui.placing === null);
   press($('again')); await frames();
   check('다시 하기', d.mode() === 'play' && d.match().tick < 20 && me().race === 'undead' && $('speed').textContent === '1배');
+  check('새 판의 흐름은 처음부터 적는다', d.story().from === 0 && d.story().crowds.length <= 1 && d.story().merged.join() === '0,0', JSON.stringify(d.story()));
   check('두 번째부터는 규칙을 알려 주지 않는다', !shown($('lesson')));
 
   // ---- 패배 ----
@@ -378,7 +384,13 @@ async function scenario() {
   const lost = await until(() => d.mode() === 'over', 120000);
   await frames();
   check('패배 화면', lost && $('verdict').textContent === '패배' && $('reason').textContent === '우리 탑이 무너졌습니다.', flat($('resultBox')));
+  check('가장 쉬운 상대에게 지면 다른 상대를 권하지 않는다', !shown($('nextLevel')) && /언데드 1승 1패 · 최단 \d+:\d\d$/.test($('resultNote').textContent), $('resultNote').textContent);
   press($('toMenu')); await frames(3);
+  const recordOf = (name) => race(name).querySelector('i').textContent;
+  check('메뉴의 종족 카드에 고른 상대와의 전적이 보인다', recordOf('undead') === '1승 1패' && recordOf('machine') === '', recordOf('undead'));
+  checkLayout('전적이 있는 메뉴');
+  press(rivalInput(1)); await frames();
+  check('상대를 바꾸면 그 상대와의 전적이다', recordOf('undead') === '');
   check('메뉴로', d.mode() === 'menu' && $('result').offsetHeight === 0 && $('savedGame').hidden);
   press(race('machine')); await frames(20);
   check('기계족으로 시작', d.mode() === 'play' && me().race === 'machine');

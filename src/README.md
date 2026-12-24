@@ -45,7 +45,9 @@
 | `src/view/scenery.js` | 땅과 절벽, 낮춘 받침대. 장면에 나오는 모델은 모두 여기의 `buildScenery(name)`으로 만든다 |
 | `src/view/sound.js` | 소리. 음원 파일 없이 WebAudio로 만든다. |
 | `index.html`, `src/main.js`, `src/view/hud.js` | 메뉴, 조작, 글자와 버튼. 건물 카드, 정보 창, 탑과 성벽의 체력 |
+| `src/view/report.js` | 결과 화면의 표, 그래프, 졌을 때의 한마디 |
 | `src/game.js` | `LocalGame`: 컴퓨터와 하는 판을 이끈다. `Plan`: 보낸 조작까지 셈한 내 골드와 칸 |
+| `src/story.js` | `Story`: 판이 흘러온 모습(유닛 수, 합친 횟수, 쓰러뜨린 적 등). 결과 화면이 쓴다. 규칙은 이것을 모른다 |
 | `src/net/lobby.js`, `src/net/duel.js` | 온라인 대전. 상대를 찾고, 조작만 주고받으며 같은 판을 함께 계산한다. |
 | `dev/*` | 시험 페이지와 도구 |
 | `dev/screens/*` | 화면 시험. `dev/screens/check.ps1`이 규칙 시험까지 모두 돌린다 |
@@ -116,7 +118,8 @@ scene.draw(match, camera, { time, part, ticks, look, me = 0 })
 
 ```js
 match.power(side, cell)      // 그 건물에서 나오는 유닛이 더 받는 힘 { hp, atk, haste, chill }. 앞의 셋은 곱하는 값, chill은 맞은 적을 느리게 하는지
-match.materials(side, cell)  // canMerge가 참일 때만 부른다. 그 칸에서 합성할 때 쓰는 다른 재료 둘과 남을 속성 { cells: 칸 번호들, gems: 새 건물에 남을 속성 }
+match.materials(side, cell, first)  // canMerge가 참일 때만 부른다. 그 칸에서 합성할 때 쓰는 다른 재료 둘과 남을 속성 { cells: 칸 번호들, gems: 새 건물에 남을 속성 }
+                             // first는 가장 먼저 쓸 재료의 칸이다. 같은 건물이 넷 이상일 때, 끌어다 놓은 건물이 쓰이게 한다. 빼면 칸 번호가 작은 것부터 쓴다
 ELEMENTS                     // { fire: { bit, name: '불', gem: 'gemFire', effect: '공격력 +12%' }, ice, wind, earth }
 UNITS[kind].element          // 'fire' | 'ice' | 'wind' | 'earth' | null. 정령족 건물의 타고난 속성. 자기 유닛은 강하게 하지 않고, 합성하면 새 건물에 남는다
 UNITS[kind].heal             // 공격할 때마다 둘레의 아군이 되찾는 체력. 치료하지 않으면 0. 한 유닛은 HEAL_EVERY(1초)에 한 번만 치료받는다
@@ -132,7 +135,7 @@ game.match                  // Match
 game.me                     // 내 진영 번호 (혼자 하는 판은 0)
 game.command(action, a, b)  // 내 조작. LocalGame은 바로 적용하고 됐는지를 돌려준다.
                             // Duel은 상대에게 보내고, 보냈으면 true. 0.2~0.5초 뒤 양쪽에서 같은 틱에 적용된다
-                            // 'build' 건물 종류·칸, 'move' 칸·칸, 'merge' 칸, 'mine' 칸, 'hire' 칸, 'upgrade' 번호, 'bomb'
+                            // 'build' 건물 종류·칸, 'move' 칸·칸, 'merge' 칸·먼저 쓸 재료의 칸, 'mine' 칸, 'hire' 칸, 'upgrade' 번호, 'bomb'
                             // 새 조작을 만들면 net/duel.js의 DUEL_ACTIONS 맨 끝에도 적는다
 game.busy                   // 보냈지만 아직 적용되지 않은 내 조작의 수 (LocalGame은 늘 0)
 game.advance(want, each)    // 최대 want틱을 계산하고 실제로 계산한 틱 수를 돌려준다. 한 틱마다 each()를 부른다
@@ -147,15 +150,19 @@ game.close()                // 판을 떠난다
 - 골드가 모자란 카드도 고를 수 있다. 칸을 누르면 얼마가 모자라는지 알려 주고 카드는 그대로 둔다.
 - 카드에 마우스를 올리면 고르지 않아도 정보가 보인다. 카드의 점은 기지에 있는 같은 건물의 수다.
 - 카드를 들고 내 건물을 누르면 카드를 내려놓고 그 건물을 고른다. 상대 건물을 누르면 그 건물의 정보가 보인다(`ui.foe`).
-- E는 합칠 수 있는 건물을 합친다. 건물을 끌면 옮긴다.
+- E는 광부를 더 뽑을 수 있는 광산을 골라 두었으면 광부를 뽑고, 아니면 합칠 수 있는 건물을 합친다. 합칠 것이 여럿이면 속성이 많이 남는 곳, 그다음은 컴퓨터가 고르는 곳(`Bot.rate`)이다. 칸 번호대로 고르면 센 건물이 모두 맨 윗줄에 모인다.
+- 건물을 끌면 옮기고, 같은 건물 위에 놓으면 합친다. 누른 채로 조금 미끄러진 것(20픽셀, 작은 창에서는 칸의 절반)은 끈 것이 아니라 누른 것으로 본다.
 - Q와 W(`ARM_KEYS`)는 업그레이드, B는 폭탄이다. 업그레이드 단추는 정보 창이 비어 있을 때 그 자리에 보인다. 고른 카드로 하나를 지은 뒤에는(`ui.proven`) 카드를 들고 있어도 정보 창을 비워서 단추가 보이게 한다.
 - 폭탄은 한 번뿐이라, 쓰러뜨릴 적이 없으면(`battle.reach`가 0) 눌러도 쓰지 않는다. 폭탄 단추를 가리키면 닿는 곳이 전장에 보인다.
 - 조작은 모두 `game.command`로 보내고, 할 수 있는지는 `Plan`에 묻는다. 온라인에서는 적용될 때까지 그 칸에 기다리는 표시가 뜨고, 소리는 적용된 뒤에 난다.
-- 성벽이 무너진 것, 폭탄을 쓸 수 있게 된 것, 상대의 업그레이드, 새로 놓인 골드 상자, `CRUMBLE_FROM`이 다가오고 지난 것은 화면이 앞 프레임의 상태와 견주어 알아낸다. 사건을 쓰지 않으므로 이어하기와 온라인에서도 똑같다. 폭탄에 쓰러진 수와 상자를 연 진영만 `hud.hear`가 틱마다 사건에서 읽는다. 그래서 사건을 비우는 `scene.absorb`보다 먼저 부른다.
+- 성벽이 곧 무너질 것과 무너진 것, 탑이 다친 것, 폭탄을 쓸 수 있게 된 것, 상대의 업그레이드와 전설 건물, 새로 놓인 골드 상자, `CRUMBLE_FROM`이 다가오고 지난 것은 화면이 앞 프레임의 상태와 견주어 알아낸다. 사건을 쓰지 않으므로 이어하기와 온라인에서도 똑같다. 폭탄에 쓰러진 수와 상자를 연 진영만 `hud.hear`가 틱마다 사건에서 읽는다. 그래서 사건을 비우는 `scene.absorb`보다 먼저 부른다.
 
 ### 화면을 그리는 때와 새 판이 올라올 때 (`main.js`)
 
 - 모니터가 빠르면 건너뛰며 그린다. 보고 있을 때는 1초에 120장면(`ENOUGH_FPS`), 다른 창을 쓰는 동안에는 60장면(`AWAY_FPS`), 멈춰 두었을 때는 30장면(`STILL_FPS`) 아래로는 내려가지 않는다. 게임의 시간은 그대로 흐른다.
+- 창이 가려지면 브라우저가 그림을 멈추고 `setInterval`도 1분에 한 번으로 줄인다. 온라인에서는 상대가 기다리므로, 상대를 찾기 시작할 때부터 줄지 않는 Worker의 시계로 판의 계산과 상대 찾기를 이어 간다(`keepPulse`). Worker는 Blob으로 만들고, 막아 둔 곳에서는 `setInterval`만 쓴다.
+- 그래픽 드라이버가 멈추면 WebGL의 그림이 모두 사라진다. 되살아나면 렌더러를 새로 만든다(`webglcontextrestored`).
+- 컴퓨터와 한 판의 전적은 종족과 난이도마다 `defense-record`에 쌓는다.
 - 판은 브라우저의 `defense-save`에 저장한다. claude.ai에 새 판을 올리면 열려 있던 페이지가 저절로 새로 열리는데, 그때 컴퓨터와 하던 판이 있으면 멈춘 채로 다시 연다(`window.claude.hot`).
 
 ### Lobby (`net/lobby.js`)
@@ -176,6 +183,8 @@ new Bot(match, side, BOT_LEVELS[k])    // Bot은 상태를 갖지 않는다. 판
 match.save()                // JSON으로 바꿀 수 있는 객체. 이어하기에 쓴다
 Match.restore(data)         // 저장한 판을 되살린다. 그사이 숫자가 바뀌었으면 남은 판은 지금 숫자로 이어 간다. 형식이 맞지 않으면 null
                             // 저장하는 값의 종류를 바꾸면 match.js의 SAVE_SHAPE를 올린다. 유닛 이름을 바꾸면 그 유닛이 있는 판은 이어할 수 없다
+RULES_VERSION               // version.js. 규칙의 숫자로 만든 값이다. 이것이 다른 창끼리는 온라인에서 짝이 되지 않는다
+                            // 숫자는 그대로 두고 battle.js나 match.js의 계산만 바꿨으면 version.js의 RULES_EDITION을 올린다
 ```
 
 ### Sound (`view/sound.js`)

@@ -179,6 +179,8 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
 #clock { display: flex; align-items: baseline; gap: 16px; }
 #countdown { display: inline-block; min-width: 1.25em; margin-left: 2px; font-size: 24px; line-height: 1; text-align: right; }
 :is(#elapsed, #crowd) { color: var(--felt-text); }
+#homeCrowd { color: #7fb0ff; }
+#foeCrowd { color: #ff8d83; }
 #countBar { position: absolute; inset: 0 0 auto; height: 3px; background: var(--gold); transform-origin: 0 50%; }
 
 /* 기지와 전장 사이의 절벽에 뜨는 글. 높이는 Hud.placeNote가 정한다 */
@@ -231,7 +233,8 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
 .race:hover { translate: 0 -4px; }
 .race img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .race > span { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px 14px; }
-.race b { font-size: 24px; line-height: 1.2; }
+.race b { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-size: 24px; line-height: 26px; }
+.race i { color: var(--ink-low); font-size: 13px; font-style: normal; font-weight: 600; line-height: 17px; font-variant-numeric: tabular-nums; }
 .race small { font-size: 14px; line-height: 1.4; color: var(--ink-low); }
 .race strong { display: grid; place-items: center; min-height: 44px; margin-top: auto; border-radius: 9px; background: var(--gold); box-shadow: inset 0 -3px 0 var(--gold-low); font-size: 16px; }
 /* 종족이 셋 이상이면 그림을 위에 얹은 좁은 카드로 한 줄에 놓는다. 높이는 설명이 가장 긴 종족에 맞춘다 */
@@ -258,12 +261,43 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
 #seek .ring { width: 52px; height: 52px; margin: 18px auto 14px; border-color: var(--gold-low); border-width: 7px; }
 #seekHere { font-weight: 700; }
 #seekHere + p { margin: 4px 0 22px; color: var(--ink-low); font-size: 14px; text-wrap: balance; }
-#result h2 { font-size: 56px; color: var(--home); }
+#resultBox { width: min(660px, calc(100vw - 32px)); max-height: calc(100vh - 24px); padding: 20px 26px 22px; overflow-y: auto; }
+#result h2 { font-size: 50px; color: var(--home); }
+#reason { font-weight: 700; }
+#resultNote { color: var(--ink-low); font-size: 14px; }
+#resultLesson { margin-top: 12px; padding: 9px 14px; border-radius: 10px; background: var(--ink); color: var(--paper); font-size: 14px; font-weight: 600; text-wrap: balance; }
 [data-ending=lose] #verdict { color: var(--foe); }
 [data-ending=broken] #verdict { color: var(--ink-low); }
-#result dl { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 20px 0 22px; padding: 14px 4px; border-radius: 12px; background: var(--paper-low); }
-#result dt { font-size: 13px; color: var(--ink-low); }
-#result dd { font-size: 20px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* 판을 돌아보는 표와 그래프. 진영의 색은 이름 옆의 짧은 줄에만 쓰고 글자는 늘 먹색이다 */
+#story { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 26px; margin: 16px 0 20px; text-align: left; }
+#story:has(#graph[hidden]) { grid-template-columns: minmax(0, 320px); justify-content: center; }
+#versus { border-collapse: collapse; font-size: 14px; line-height: 23px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#versus th { padding: 0; color: var(--ink-low); font-weight: 500; }
+#versus td { padding: 0; font-weight: 800; }
+#versus :is(td, thead th) { text-align: right; }
+#versus thead th { font-weight: 700; }
+.key::before { content: ""; display: inline-block; width: 14px; height: 3px; margin-right: 5px; border-radius: 2px; background: var(--home); vertical-align: 4px; }
+.key.foe::before { background: var(--foe); }
+#graph { display: grid; grid-template: 31px minmax(0, 1fr) 20px / 34px minmax(0, 1fr); color: var(--ink-low); font-size: 13px; line-height: 23px; font-variant-numeric: tabular-nums; }
+#graph figcaption { grid-column: 1 / -1; display: flex; gap: 12px; }
+#graph figcaption span:first-child { flex: 1; }
+#plotBox { grid-area: 2 / 2; position: relative; }
+#plot { position: absolute; width: 100%; height: 100%; overflow: visible; }
+#plot path { fill: none; vector-effect: non-scaling-stroke; }
+#plot .grid { stroke: #ddd3bb; stroke-width: 1; }
+#plot :is(.home, .foe) { stroke: var(--home); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+#plot .foe { stroke: var(--foe); }
+#plotScale { grid-area: 2 / 1 / 4 / 3; display: grid; grid-template: minmax(0, 1fr) 20px / 34px 1fr 1fr; pointer-events: none; }
+#plotScale div { grid-area: 1 / 1; position: relative; }
+#plotScale span { position: absolute; right: 8px; translate: 0 -50%; }
+#plotScale b { grid-row: 2; font-weight: 500; }
+#plotScale b:first-of-type { grid-column: 2; }
+#plotScale b:last-of-type { grid-column: 3; text-align: right; }
+#plotSpot { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--ink-low); pointer-events: none; }
+#plotSpot p { position: absolute; top: 0; left: 8px; display: grid; width: max-content; padding: 4px 10px; border-radius: 8px; background: var(--ink); color: var(--paper); line-height: 19px; white-space: nowrap; }
+#plotSpot[data-turn=true] p { left: auto; right: 8px; }
+#plotSpot i { position: absolute; left: -5px; width: 11px; height: 11px; margin-top: -5.5px; border: 2px solid var(--paper); border-radius: 50%; background: var(--home); }
+#plotSpot i.foe { background: var(--foe); }
 #broken { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; background: var(--felt); font-size: 18px; text-align: center; }
 
 /* 유닛 도감 */
@@ -386,6 +420,8 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
   #cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   #races, #races.many { grid-auto-flow: row; grid-template-columns: 1fr; }
   .race { height: auto; }
+  #story { grid-template-columns: minmax(0, 1fr); }
+  #graph { height: 170px; }
   #rivalPicks label { padding: 0 13px; }
   #codexList section { grid-template-columns: 1fr; }
   kbd, #crowd { display: none; }
@@ -455,7 +491,7 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
   <section id="clock" aria-label="시간">
     <p>다음 유닛<b id="countdown"></b>초</p>
     <time id="elapsed" title="경과 시간"></time>
-    <span id="crowd"></span>
+    <span id="crowd" title="전장에 있는 우리 유닛과 상대 유닛의 수">유닛 <b id="homeCrowd"></b> 대 <b id="foeCrowd"></b></span>
   </section>
   <section id="foe" class="base" aria-label="상대 진영">
     <b><span id="foePerks" class="perks"></span><span class="whose">상대 탑 · </span><span id="foeRace"></span></b>
@@ -514,13 +550,20 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
   <div id="resultBox" role="dialog" aria-labelledby="verdict" tabindex="-1">
     <h2 id="verdict"></h2>
     <p id="reason"></p>
-    <dl>
-      <div><dt>상대</dt><dd id="resultRival"></dd></div>
-      <div><dt>걸린 시간</dt><dd id="resultTime"></dd></div>
-      <div><dt>지은 건물</dt><dd id="resultBuilt"></dd></div>
-      <div><dt>최고 레벨</dt><dd id="resultLevel"></dd></div>
-    </dl>
-    <nav><button id="toMenu" type="button">메뉴로</button><button id="again" class="main" type="button">다시 하기</button></nav>
+    <p id="resultNote"></p>
+    <p id="resultLesson"></p>
+    <div id="story">
+      <table id="versus">
+        <thead><tr><td></td><th scope="col" class="key">우리</th><th scope="col" class="key foe">상대</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <figure id="graph">
+        <figcaption><span>전장의 유닛 수</span><span class="key">우리</span><span class="key foe">상대</span></figcaption>
+        <div id="plotBox"><svg id="plot" role="img" preserveAspectRatio="none"></svg><div id="plotSpot" hidden></div></div>
+        <div id="plotScale"></div>
+      </figure>
+    </div>
+    <nav><button id="toMenu" type="button">메뉴로</button><button id="again" class="main" type="button">다시 하기</button><button id="nextLevel" type="button"></button></nav>
   </div>
 </section>
 
@@ -607,7 +650,7 @@ const BOMB_HP = TOWER_HP / 2; // 나는 유닛에게 밀려 성벽이 그대로�
 const CHEST_FIRST = 40 * TICK_RATE; // 첫 상자가 나타나는 때
 const CHEST_WAIT = 40 * TICK_RATE; // 잠겨 있는 시간. 그 길에 건물을 지어 유닛을 보낼 수 있을 만큼이다
 const CHEST_EVERY = 50 * TICK_RATE; // 누가 가져간 뒤 다음 상자가 나타날 때까지
-const CHEST_GOLD = 40;
+const CHEST_GOLD = 30;
 const CHEST_REACH = 3; // 상자에서 이만큼 안에 있어야 연다
 
 const LEVEL_NAMES = ['1레벨', '2레벨', '3레벨', '전설'];
@@ -617,7 +660,7 @@ const UNITS_PER_BUILDING = [5, 20, 40, 60];
 // 3레벨부터는 유닛 수가 천천히 늘어서, 능력치가 크게 올라야 합성이 이득이 된다.
 const LEVEL_POWER = [1, 1.2, 2, 3.5];
 // 종족마다 체력과 공격력에 곱하는 값. 유닛 하나하나를 고치지 않고 종족끼리의 세기를 맞춘다. 0.05만 달라도 승률이 크게 바뀐다.
-const RACE_POWER = { undead: 1.085, machine: 0.955, kingdom: 0.935, spirit: 1.06 };
+const RACE_POWER = { undead: 1.115, machine: 0.945, kingdom: 0.925, spirit: 1.065 };
 
 const RISE_EVERY = 5; // 언데드: 적이 이만큼 쓰러질 때마다 해골병 하나가 일어난다
 const RISEN_TICKS = 12 * TICK_RATE; // 일어난 해골병이 싸우는 시간
@@ -897,11 +940,15 @@ class Plan {
   }
 }
 
-// 규칙의 숫자가 하나라도 다르면 달라지는 번호.
+// 규칙이 조금이라도 다르면 달라지는 번호.
 // 버전이 다른 페이지끼리 대전하지 않게 막는다. 두 화면의 계산이 어긋나기 때문이다.
 
 
+// data.js의 숫자는 그대로 두고 계산하는 방법(battle.js, match.js)만 바꿨으면 하나 올린다
+const RULES_EDITION = 2;
+
 const RULES_VERSION = Array.from(JSON.stringify([
+  RULES_EDITION,
   BOMB_HP, BOMB_PAST, BUILD_COST, CHEST_EVERY, CHEST_FIRST, CHEST_GOLD, CHEST_REACH, CHEST_WAIT, CHILL_SPEED,
   CHILL_TICKS, COLS, CRUMBLE_FROM, CRUMBLE_TIME, EDGE, ELEMENTS, FIRST_SPAWN, FLYER_SIEGE, GATE_HALF, HALF_DEPTH,
   HEAL_EVERY, HEAL_RANGE, LINK_BONUS, MINERS_PER_MINE, MINER_COST, MINER_PERIOD, MINE_COST, MOST_PAY, RACES,
@@ -1652,9 +1699,9 @@ class Match {
         if (!me.cells[a] || me.cells[b] === undefined || a === b) return false;
         [me.cells[a], me.cells[b]] = [me.cells[b], me.cells[a]];
         break;
-      case 'merge': // 결과는 a칸에 놓인다
+      case 'merge': // 결과는 a칸에 놓인다. 끌어다 합쳤으면 b칸의 건물부터 재료로 쓴다
         if (!this.canMerge(side, a)) return false;
-        this.merge(side, a);
+        this.merge(side, a, b);
         this.battle.events?.push({ kind: 'merge', side, cell: a });
         break;
       case 'mine': // a칸에 광산을 짓는다
@@ -1702,21 +1749,21 @@ class Match {
     return this.copies(side, building.kind) >= 3;
   }
 
-  // 이 칸에서 합성할 때 함께 쓰는 재료 둘과, 새 건물에 남을 속성
-  materials(side, cell) {
+  // 이 칸에서 합성할 때 함께 쓰는 재료 둘과, 새 건물에 남을 속성. first칸에 같은 건물이 있으면 그것부터 쓴다
+  materials(side, cell, first = cell) {
     const me = this.sides[side];
     const { kind } = me.cells[cell];
-    const cells = [];
-    for (let c = 0; c < CELLS && cells.length < 2; c++) if (c !== cell && me.cells[c]?.kind === kind) cells.push(c);
+    const cells = first !== cell && me.cells[first]?.kind === kind ? [first] : [];
+    for (let c = 0; c < CELLS && cells.length < 2; c++) if (c !== cell && c !== first && me.cells[c]?.kind === kind) cells.push(c);
     let gems = me.cells[cell].gems | (ELEMENTS[UNITS[kind].element]?.bit ?? 0);
     for (const c of cells) gems |= me.cells[c].gems;
     return { cells, gems };
   }
 
   // 한 레벨 위의 건물 가운데 하나가 무작위로 나온다
-  merge(side, cell) {
+  merge(side, cell, first) {
     const me = this.sides[side];
-    const { cells, gems } = this.materials(side, cell);
+    const { cells, gems } = this.materials(side, cell, first);
     const kinds = RACES[me.race].kinds[UNITS[me.cells[cell].kind].level + 1];
     for (const c of cells) me.cells[c] = null;
     me.cells[cell] = newBuilding(kinds[me.kinds.int(kinds.length)], gems);
@@ -2799,6 +2846,49 @@ class Bot {
   }
 }
 
+// 판이 어떻게 흘러갔는지 적어 둔다. 결과 화면이 이것으로 양쪽을 견주어 보여 준다. 규칙은 이것을 모른다.
+// 모든 짝은 [0번 진영, 1번 진영]이다. 이어하기에 함께 저장하므로 JSON으로 바꿀 수 있는 값만 둔다.
+
+
+// 전장의 유닛 수를 적는 간격. 유닛이 나오는 간격과 같아야 늘 같은 때를 견주게 되어 선이 톱니처럼 흔들리지 않는다
+const STORY_EVERY = SPAWN_EVERY;
+
+class Story {
+  constructor(match, kept = {}) {
+    this.from = match.tick - (match.tick % STORY_EVERY); // 적기 시작한 때
+    this.crowds = []; // 그때부터 STORY_EVERY마다 전장에 있던 유닛 수
+    this.slain = [0, 0]; // 쓰러뜨린 적. 일어난 해골병은 세지 않는다
+    this.merged = [0, 0]; // 합친 횟수
+    this.best = [0, 0]; // 가진 적이 있는 가장 높은 레벨
+    this.miners = [0, 0]; // 가장 많았을 때의 광부
+    this.chests = [0, 0]; // 가져간 골드 상자
+    Object.assign(this, kept);
+  }
+
+  // 틱마다, 사건이 지워지기 전에 부른다
+  note(match) {
+    if (match.tick % STORY_EVERY === 0 || !this.crowds.length) this.crowds.push([...match.battle.counts]);
+    if (match.tick % TICK_RATE === 0) {
+      match.sides.forEach(({ cells }, side) => {
+        for (const b of cells) this.best[side] = Math.max(this.best[side], UNITS[b?.kind]?.level ?? 0);
+        this.miners[side] = Math.max(this.miners[side], match.miners(side));
+      });
+    }
+    for (const { kind, side, type } of match.battle.events ?? []) {
+      if (kind === 'die' && type !== RISEN) this.slain[1 - side]++;
+      else if (kind === 'merge') this.merged[side]++;
+      else if (kind === 'chest') this.chests[side]++;
+    }
+  }
+
+  // 진영마다 지금까지 내보낸 유닛: 쓰러진 유닛과 아직 서 있는 유닛
+  sent({ battle }) {
+    const sent = [this.slain[1], this.slain[0]];
+    for (let i = 0; i < battle.top; i++) if (battle.id[i] && battle.type[i] !== RISEN) sent[battle.side[i]]++;
+    return sent;
+  }
+}
+
 // 기지가 보이는 자리. 규칙은 칸 번호만 알고, 칸이 화면 어디에 있는지는 여기서만 정한다.
 // 전장(높이 0)의 뒤쪽, 화면에서는 위쪽에 언덕이 있고 두 기지가 그 위에 나란히 놓인다.
 
@@ -2984,6 +3074,111 @@ class Camera {
   }
 }
 
+// 결과 화면에서 판을 돌아보는 표와 그래프. story.js가 적어 둔 것과 끝난 판의 상태를 보여 준다.
+
+
+const GRAPH_WIDE = 360; // 그래프 안의 자리를 재는 단위. 화면에서는 늘어나므로 선의 굵기는 따로 지킨다
+const GRAPH_TALL = 150;
+const GRAPH_STEPS = [20, 50, 100, 200, 300, 500, 1000, 2000, 3000]; // 세로줄의 눈금 간격
+
+const reportNumber = new Intl.NumberFormat('ko-KR');
+const clockText = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds) % 60).padStart(2, '0')}`;
+
+// 왜 졌는지 짐작하게 하는 사실 하나. 컴퓨터끼리 붙여 보면 이대로 한 쪽이 거의 늘 졌다. 딱 맞는 것이 없으면 빈 글이다
+function reportLesson(match, story, me) {
+  const foe = 1 - me;
+  const [mine, theirs] = [match.sides[me], match.sides[foe]];
+  const steps = [mine, theirs].map(({ upgrades }) => upgrades.reduce((sum, level) => sum + level, 0));
+  if (story.merged[foe] >= 4 && story.merged[me] * 2 <= story.merged[foe]) {
+    return `상대는 ${story.merged[foe]}번 합쳤고 우리는 ${story.merged[me]}번이었습니다. 같은 건물 3채가 모이면 바로 합쳐 보세요.`;
+  }
+  if (steps[1] >= 2 && steps[0] * 2 < steps[1]) {
+    return `상대는 업그레이드를 ${steps[1]}번 올렸고 우리는 ${steps[0]}번이었습니다. 군대가 커지면 Q와 W를 눌러 보세요.`;
+  }
+  if (mine.walls.every((hp) => hp > WALL_HP / 3)) return '성벽은 남아 있었지만 비행 유닛이 넘어와 탑을 무너뜨렸습니다.';
+  return '';
+}
+
+class Report {
+  #at;
+  #crowds = []; // [우리, 상대]
+  #from = 0;
+  #most = 1; // 그래프 맨 위의 유닛 수
+
+  // at: { versus 표, graph 그래프 전체, plot svg, scale 눈금 글자, spot 가리킨 때의 글, lesson 한 줄 }
+  constructor(at) {
+    this.#at = at;
+    at.graph.addEventListener('pointermove', (e) => this.#point(e.clientX));
+    at.graph.addEventListener('pointerleave', () => this.#point(null));
+  }
+
+  show(match, story, me, lost) {
+    const at = this.#at;
+    const foe = 1 - me;
+    const pair = (list) => [list[me], list[foe]];
+    const steps = match.sides.map(({ upgrades }) => upgrades.reduce((sum, level) => sum + level, 0));
+    at.versus.tBodies[0].innerHTML = [
+      ['지은 건물', match.sides.map(({ built }) => `${built}채`)],
+      ['합친 횟수', story.merged.map((times) => `${times}번`)],
+      ['최고 레벨', story.best.map((level) => LEVEL_NAMES[level])],
+      ['업그레이드', steps.map((times) => `${times}번`)],
+      ['광부', story.miners.map((miners) => `${miners}명`)],
+      ['골드 상자', story.chests.map((chests) => `${chests}개`)],
+      ['내보낸 유닛', story.sent(match).map((units) => `${reportNumber.format(units)}명`)],
+      ['쓰러뜨린 적', story.slain.map((units) => `${reportNumber.format(units)}명`)],
+    ].map(([name, texts]) => `<tr><th scope="row">${name}</th>${pair(texts).map((text) => `<td>${text}</td>`).join('')}</tr>`).join('');
+
+    const text = lost ? reportLesson(match, story, me) : '';
+    at.lesson.hidden = !text;
+    at.lesson.textContent = text;
+
+    this.#crowds = story.crowds.map(pair);
+    this.#from = story.from;
+    at.graph.hidden = this.#crowds.length < 3; // 점이 둘뿐이면 흐름이라고 할 것이 없다
+    if (!at.graph.hidden) this.#draw();
+  }
+
+  #x(i) {
+    return (i / (this.#crowds.length - 1)) * GRAPH_WIDE;
+  }
+
+  #y(units) {
+    return GRAPH_TALL - (units / this.#most) * GRAPH_TALL;
+  }
+
+  #draw() {
+    const at = this.#at;
+    const top = Math.max(1, ...this.#crowds.flat());
+    const step = GRAPH_STEPS.find((size) => top / size <= 4) ?? GRAPH_STEPS.at(-1);
+    this.#most = Math.ceil(top / step) * step;
+    const marks = [];
+    for (let units = 0; units <= this.#most; units += step) marks.push(units);
+    const line = (which) => this.#crowds.map((units, i) => `${i ? 'L' : 'M'}${this.#x(i).toFixed(1)} ${this.#y(units[which]).toFixed(1)}`).join('');
+    at.plot.setAttribute('viewBox', `0 0 ${GRAPH_WIDE} ${GRAPH_TALL}`);
+    at.plot.innerHTML = `${marks.map((units) => `<path class="grid" d="M0 ${this.#y(units)}H${GRAPH_WIDE}"/>`).join('')}<path class="foe" d="${line(1)}"/><path class="home" d="${line(0)}"/>`;
+    const end = this.#from + (this.#crowds.length - 1) * STORY_EVERY;
+    at.scale.innerHTML = `<div>${marks.map((units) => `<span style="top:${(this.#y(units) / GRAPH_TALL) * 100}%">${reportNumber.format(units)}</span>`).join('')}</div><b>${clockText(this.#from / TICK_RATE)}</b><b>${clockText(end / TICK_RATE)}</b>`;
+    const [ours, others] = [0, 1].map((which) => Math.max(...this.#crowds.map((units) => units[which])));
+    at.plot.setAttribute('aria-label', `전장의 유닛 수. 가장 많을 때 우리 ${ours}명, 상대 ${others}명`);
+    this.#point(null);
+  }
+
+  // 가리킨 때의 유닛 수를 적는다. null이면 거둔다
+  #point(x) {
+    const { plot, spot } = this.#at;
+    spot.hidden = x === null;
+    if (x === null) return;
+    const box = plot.getBoundingClientRect();
+    const last = this.#crowds.length - 1;
+    const i = Math.max(0, Math.min(last, Math.round(((x - box.left) / box.width) * last)));
+    const [ours, others] = this.#crowds[i];
+    spot.style.left = `${(i / last) * 100}%`;
+    spot.dataset.turn = i > last / 2; // 오른쪽 절반에서는 글을 왼쪽에 적는다
+    spot.innerHTML = `<p><b>${clockText((this.#from + i * STORY_EVERY) / TICK_RATE)}</b><span class="key">우리 ${reportNumber.format(ours)}명</span><span class="key foe">상대 ${reportNumber.format(others)}명</span></p>`
+      + `<i class="home" style="top:${(this.#y(ours) / GRAPH_TALL) * 100}%"></i><i class="foe" style="top:${(this.#y(others) / GRAPH_TALL) * 100}%"></i>`;
+  }
+}
+
 // 글자와 버튼. 판의 상태를 읽어서 보여 주기만 하고, 누른 것은 actions로 알린다.
 
 
@@ -3019,6 +3214,9 @@ const RULE_ADVICE = {
 };
 const LESSON_UNTIL = FIRST_SPAWN + 5 * TICK_RATE; // 유닛이 싸우는 자리까지 오기 전에 규칙 안내를 치운다
 const PEEK_UNTIL = 180 * TICK_RATE; // 상대 건물을 눌러 볼 수 있다고 알려 주는 동안
+const HIRE_UNTIL = 180 * TICK_RATE; // 이보다 늦게 고용한 광부는 판이 끝나기 전에 제값을 다 벌기 어렵다
+const HIRE_BACK = (MINER_COST * MINER_PERIOD) / TICK_RATE; // 광부 한 명이 제값을 버는 데 걸리는 시간 (초)
+const TOWER_ALARMS = [0.99, 0.5, 0.25]; // 우리 탑의 체력이 이 아래로 내려갈 때마다 알린다
 const BOMB_ADVICE = 40; // 적이 이만큼 들어왔으면 폭탄을 권한다
 const CRUMBLE_NOTICE = 60 * TICK_RATE; // 탑이 저절로 무너지기 시작하는 것을 이만큼 앞서 알린다
 const UPGRADE_ADVICE = 500; // 건물에 쓴 골드가 이만큼이면 업그레이드를 권한다. 이보다 이르면 건물을 짓는 편이 낫다
@@ -3058,7 +3256,7 @@ class Hud {
   #cards = []; // 내 종족의 건물 카드. 레벨 순서다
   #arms = []; // 업그레이드 단추. UPGRADES의 차례다
   #dealt = ''; // 카드에 적힌 종족
-  #peep = null; // 포인터나 초점이 있는 카드의 건물 종류
+  #peep = null; // 포인터나 초점이 있는 카드. 건물 종류는 카드를 나눠 준 뒤에야 적히므로 보여 줄 때 읽는다
   #rivals = [];
   #pictures = new Map(); // 건물 종류마다 한 번만 그린다
   #infoKey = '';
@@ -3069,12 +3267,14 @@ class Hud {
   aiming = false; // 포인터나 초점이 폭탄 단추에 있는지. 장면이 닿는 곳을 보여 준다
   #seen = null; // 지난 프레임에 본 성벽
   #news = []; // 차례로 띄울 소식
+  #report; // 결과 화면의 표와 그래프
   #comma = new Intl.NumberFormat('ko-KR');
 
   constructor(renderer, actions) {
     this.#renderer = renderer;
     const at = this.#at;
     for (const el of document.querySelectorAll('[id]')) at[el.id] = el;
+    this.#report = new Report({ versus: at.versus, graph: at.graph, plot: at.plot, scale: at.plotScale, spot: at.plotSpot, lesson: at.resultLesson });
 
     const letters = Object.values(CARD_KEYS);
     const most = Math.max(...Object.values(RACES).map(({ kinds }) => kinds.flat().length));
@@ -3096,7 +3296,7 @@ class Hud {
       card.addEventListener('click', (e) => {
         if (e.detail === 0) actions.toggleCard(kind()); // 키보드로 누른 경우. 마우스는 pointerdown에서 처리한다.
       });
-      for (const type of ['pointerenter', 'focus']) card.addEventListener(type, () => { this.#peep = kind(); });
+      for (const type of ['pointerenter', 'focus']) card.addEventListener(type, () => { this.#peep = card; });
       for (const type of ['pointerleave', 'blur']) card.addEventListener(type, () => { this.#peep = null; });
     }
     UPGRADES.forEach((name, i) => {
@@ -3122,6 +3322,7 @@ class Hud {
       [[at.resume], actions.resume],
       [[at.restart], actions.restart],
       [[at.again], actions.again],
+      [[at.nextLevel], () => actions.changeLevel(Number(at.nextLevel.dataset.level))],
       [[at.quit, at.toMenu], actions.openMenu],
       [[at.showMenu], actions.showMenu],
       [[at.watch], actions.watch],
@@ -3156,11 +3357,11 @@ class Hud {
       card.type = 'button';
       card.className = 'race';
       card.dataset.race = race;
-      card.innerHTML = '<img alt=""><span><b></b><small></small><strong></strong></span>';
+      card.innerHTML = '<img alt=""><span><b><span></span><i></i></b><small></small><strong></strong></span>';
       const star = (rank) => rank.find((kind) => MENU_STARS.includes(UNITS[kind].model)) ?? rank[0];
       const lineup = [star(kinds[2]), kinds[0][0], star(kinds[3])].map((kind) => UNITS[kind].model); // 3레벨, 1레벨, 전설
       this.#paint(card.querySelector('img'), paperOf(race), renderer.portrait(lineup, 0, 640, many ? 250 : 360, paperOf(race)));
-      card.querySelector('b').textContent = name;
+      card.querySelector('b span').textContent = name;
       card.querySelector('small').textContent = rule;
       const last = (name.charCodeAt(name.length - 1) - 0xac00) % 28; // 끝 글자의 받침. 0은 없음, 8은 ㄹ
       card.querySelector('strong').textContent = many ? '시작' : `${name}${last === 0 || last === 8 ? '로' : '으로'} 시작`;
@@ -3235,14 +3436,19 @@ class Hud {
   showSaved(saved) {
     const { savedGame } = this.#at;
     savedGame.hidden = !saved;
-    if (saved) savedGame.textContent = `이어하기 (${RACES[saved.race].name}, ${this.#clock(saved.seconds)})`;
+    if (saved) savedGame.textContent = `이어하기 (${RACES[saved.race].name}, ${clockText(saved.seconds)})`;
   }
 
   // 상대 고르개와 기다리는 화면
   // ready: 온라인을 쓸 수 있는지(undefined면 알아보는 중), linked: 지금 이어져 있는지
   // here: 이 페이지를 연 다른 창의 수, waiting: 그 가운데 상대를 기다리는 창의 수
-  showRivals({ chosen, ready, linked, here, waiting }) {
+  // records: 종족마다 고른 상대와의 전적. 붙은 적이 없으면 undefined
+  showRivals({ chosen, ready, linked, here, waiting, records }) {
     const at = this.#at;
+    for (const card of at.races.children) {
+      const record = records[card.dataset.race];
+      this.#put(card.querySelector('i'), record ? `${record.wins}승 ${record.losses}패` : '');
+    }
     this.#rivals.forEach((label, i) => { label.firstElementChild.checked = i === chosen; });
     const online = this.#rivals.at(-1);
     online.firstElementChild.disabled = !ready;
@@ -3257,14 +3463,24 @@ class Hud {
     this.#put(at.seekHere, linked ? company : '연결하는 중입니다.');
   }
 
-  showResult({ ending, rival, seconds, built, best }) {
+  // rival: 난이도의 번호. 온라인이면 BOT_LEVELS에 없는 번호다, story: 판의 흐름(story.js)
+  // record: 이 종족으로 이 난이도와 붙은 전적 { wins, losses, fastest 가장 빨리 이긴 틱 수, quickest 이번 판이 그 판인지 }. 온라인이면 null
+  showResult({ ending, rival, match, me, story, record }) {
     const at = this.#at;
     at.result.dataset.ending = ending;
     [at.verdict.textContent, at.reason.textContent] = ENDINGS[ending];
-    at.resultRival.textContent = BOT_LEVELS[rival]?.name ?? '온라인';
-    at.resultTime.textContent = this.#clock(seconds);
-    at.resultBuilt.textContent = `${built}채`;
-    at.resultLevel.textContent = LEVEL_NAMES[best];
+    const notes = [`${BOT_LEVELS[rival]?.name ?? '온라인'} 상대`, clockText(match.tick / TICK_RATE)];
+    if (record) notes.push(`${RACES[match.sides[me].race].name} ${record.wins}승 ${record.losses}패`);
+    if (record?.quickest) notes.push('가장 빠른 승리');
+    else if (record?.fastest && record.fastest !== match.tick) notes.push(`최단 ${clockText(record.fastest / TICK_RATE)}`);
+    at.resultNote.textContent = notes.join(' · ');
+    this.#report.show(match, story, me, ending === 'lose');
+    // 졌으면 쉬운 상대를, 이겼으면 센 상대를 권한다
+    const next = ending === 'lose' ? rival - 1 : rival + 1;
+    at.nextLevel.hidden = !record || !BOT_LEVELS[next];
+    if (at.nextLevel.hidden) return;
+    at.nextLevel.dataset.level = next;
+    at.nextLevel.textContent = `${BOT_LEVELS[next].name}${ending === 'lose' ? '으로 하기' : '에 도전'}`;
   }
 
   // 하려던 것을 하지 못했다. 안내 글을 잠깐 붉게 띄운다. card면 들고 있는 카드를 짓지 못한 것이라, 카드를 내려놓으면 함께 사라진다
@@ -3274,15 +3490,20 @@ class Hud {
     this.#refusedUntil = performance.now() + 1500;
   }
 
+  // 다른 것을 골랐으므로 붉은 안내 글을 거둔다
+  forgive() {
+    this.#refusedUntil = 0;
+  }
+
   // 프레임마다 부른다. 바뀐 값만 화면에 쓴다.
   // plan: 보낸 조작까지 셈한 내 진영, waiting: 적용을 기다리는 칸의 화면 위치, stalled: 상대의 신호가 끊겼는지
   // reach: 지금 폭탄을 쓰면 쓰러질 적의 수
   update({ match, me: side, plan, waiting, stalled, mode, ui, speed, fps, reach }) {
     const at = this.#at;
     const put = this.#put;
-    const [left, right] = match.battle.counts;
-    const crowd = `유닛 ${this.#comma.format(left + right)}명 · ${fps}fps`;
-    put(at.meter, `${match.sides.map(({ race }) => RACES[race].name).join(' 대 ')} · ${crowd}`);
+    const { counts } = match.battle;
+    const names = match.sides.map(({ race }) => RACES[race].name).join(' 대 ');
+    put(at.meter, `${names} · 유닛 ${this.#comma.format(counts[0] + counts[1])}명 · ${fps}fps`);
     at.band.hidden = !stalled || mode !== 'play';
     this.#showWaiting(mode === 'play' ? waiting : []);
     if (mode !== 'play' && mode !== 'pause') return;
@@ -3295,8 +3516,9 @@ class Hud {
     const wait = match.spawnAt - match.tick;
     put(at.countdown, String(Math.ceil(wait / TICK_RATE)));
     this.#stretch(at.countBar, 1 - wait / SPAWN_EVERY);
-    put(at.elapsed, this.#clock(match.tick / TICK_RATE));
-    put(at.crowd, crowd);
+    put(at.elapsed, clockText(match.tick / TICK_RATE));
+    put(at.homeCrowd, this.#comma.format(counts[side]));
+    put(at.foeCrowd, this.#comma.format(counts[1 - side]));
     put(at.speed, `${speed}배`);
     const sure = performance.now() < this.#sureUntil;
     put(at.leave, sure ? '정말 나가기' : '나가기');
@@ -3307,7 +3529,7 @@ class Hud {
     const extra = match.income(side) - SPAWN_INCOME; // 왕국군이 살아 있는 유닛만큼 더 버는 몫
     put(at.payIncome, extra ? `+${extra}` : '');
     const miners = match.miners(side);
-    put(at.mineIncome, miners ? `광부 ${miners}명 +${miners}` : '광부 없음');
+    put(at.mineIncome, miners ? `광부 ${miners}명 +${Math.round((miners * SPAWN_EVERY) / MINER_PERIOD)}` : '광부 없음'); // 위에 적힌 20초마다의 수입과 견줄 수 있게 한다
 
     if (this.#dealt !== me.race) this.#deal(me.race);
     const copies = new Map();
@@ -3327,7 +3549,7 @@ class Hud {
     this.#follow(match, side);
     const refused = (ui.placing !== null || !this.#refusedCard) && performance.now() < this.#refusedUntil;
     const news = refused || stalled ? undefined : this.#headline();
-    const text = news?.text ?? ((refused && this.#refusal) || this.#advice(match, side, plan, ui, reach));
+    const text = news?.text ?? ((refused && this.#refusal) || this.#advice(match, side, plan, ui, reach, refused));
     put(at.tip, stalled ? '' : text);
     const tone = refused ? 'bad' : news?.tone ?? '';
     if (at.tip.dataset.tone !== tone) at.tip.dataset.tone = tone;
@@ -3386,11 +3608,6 @@ class Hud {
     const rest = ratio * 100;
     if (rest >= 1) return `${Math.floor(rest)}%`;
     return rest > 0 ? `${Math.max(1, Math.floor(rest * 10)) / 10}%` : '0%';
-  }
-
-  #clock(seconds) {
-    const whole = Math.floor(seconds);
-    return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
   }
 
   // 그림의 배경색을 요소에도 칠한다. 칸의 비율이 달라도 그림이 잘리지 않고 이어져 보인다.
@@ -3511,16 +3728,21 @@ class Hud {
     }
   }
 
-  // 새로 무너진 성벽 토막, 쓸 수 있게 된 폭탄, 상대의 업그레이드, 새로 나타난 골드 상자, 탑이 저절로 무너지는 때를 소식으로 모은다.
-  // 처음 보는 판이면(이어하기) 그 전에 있던 일은 알리지 않는다
+  // 새로 무너진 성벽 토막, 쓸 수 있게 된 폭탄, 상대의 업그레이드와 전설 건물, 새로 나타난 골드 상자, 우리 탑의 위험, 탑이 저절로 무너지는 때를
+  // 소식으로 모은다. 처음 보는 판이면(이어하기) 그 전에 있던 일은 알리지 않는다
   #follow(match, side) {
     const stands = match.sides.map(({ walls }) => walls.map((hp) => hp > 0));
     const armed = [0, 1].map((owner) => match.canBomb(owner));
     const late = match.tick >= CRUMBLE_FROM ? 2 : match.tick >= CRUMBLE_FROM - CRUMBLE_NOTICE ? 1 : 0; // 1은 곧 무너진다, 2는 무너진다
     const before = this.#seen;
     const { chest } = match;
-    const { upgrades } = match.sides[1 - side];
-    this.#seen = { match, stands, armed, late, chest, upgrades: [...upgrades] };
+    const [me, foe] = [match.sides[side], match.sides[1 - side]];
+    const { upgrades } = foe;
+    const weak = me.walls.findIndex((hp) => hp > 0 && hp < WALL_HP / 3); // 무너지기 직전인 우리 성벽
+    const hurt = late === 2 ? 0 : TOWER_ALARMS.filter((part) => me.hp < part * TOWER_HP).length; // 저절로 무너질 때는 이것으로 알리지 않는다
+    const legends = new Set(foe.cells.filter((b) => UNITS[b?.kind]?.level === LEVEL_NAMES.length - 1));
+    const warned = (before?.match === match && before.warned) || weak >= 0;
+    this.#seen = { match, stands, armed, late, chest, upgrades: [...upgrades], warned, hurt, legends };
     if (before?.match !== match) {
       this.#news = [];
       return;
@@ -3530,6 +3752,8 @@ class Hud {
       const [tone, whose] = owner === side ? ['bad', '우리'] : ['good', '상대'];
       this.#news.push({ tone, text: `${LANE_NAMES[row]}의 ${whose} 성벽이 무너졌습니다.` });
     }));
+    // 성벽은 잇달아 약해지므로 처음 한 번만 알린다. 길마다 알리면 붉은 글이 끊이지 않는다
+    if (warned && !before.warned) this.#news.push({ tone: 'bad', text: `${LANE_NAMES[weak]}의 우리 성벽이 곧 무너집니다.` });
     if (armed[side] && !before.armed[side]) {
       this.#news.push({ tone: 'good', text: '이제 폭탄을 쓸 수 있습니다. B를 누르면 가운데를 넘어온 적이 모두 쓰러집니다. 한 판에 한 번뿐입니다.' });
     }
@@ -3539,9 +3763,19 @@ class Hud {
     upgrades.forEach((level, i) => {
       if (level > before.upgrades[i]) this.#news.push({ tone: 'warn', text: `상대가 ${UPGRADES[i]}을 ${level}단계로 올렸습니다.` });
     });
+    for (const legend of legends) {
+      if (before.legends.has(legend)) continue;
+      const { name, building } = UNITS[legend.kind];
+      const lane = LANE_NAMES[Math.floor(foe.cells.indexOf(legend) / COLS)];
+      this.#news.push({ tone: 'warn', text: `상대의 전설 건물: ${building}. ${lane}로 ${name} ${UNITS_PER_BUILDING[LEVEL_NAMES.length - 1]}명이 나옵니다.` });
+    }
     if (chest >= 0 && before.chest < 0) {
       const text = `${LANE_NAMES[chest]} 한가운데에 골드 상자가 나타났습니다. ${CHEST_WAIT / TICK_RATE}초 뒤 자물쇠가 풀릴 때 가장 가까이 있는 쪽이 ${CHEST_GOLD}골드를 얻습니다.`;
       this.#news.push({ tone: 'warn', text });
+    }
+    if (hurt > before.hurt) {
+      const over = stands[side].every(Boolean) ? '비행 유닛이 성벽을 넘어와 우리 탑을 때리고 있습니다.' : '상대가 우리 탑을 때리고 있습니다.';
+      this.#alarm([over, '우리 탑이 절반밖에 남지 않았습니다.', '우리 탑이 곧 무너집니다.'][hurt - 1]);
     }
     if (late > before.late) {
       const text = late === 1
@@ -3549,6 +3783,12 @@ class Hud {
         : `${CRUMBLE_FROM / TICK_RATE / 60}분이 지나 양쪽 탑이 조금씩 무너집니다.`;
       this.#news.push({ tone: 'warn', text });
     }
+  }
+
+  // 가장 급한 소식. 밀려 있는 것보다 먼저 띄우고, 보이던 소식은 나중에 다시 나오지 않게 버린다
+  #alarm(text) {
+    if (this.#news[0]?.since !== undefined) this.#news.shift();
+    this.#news.unshift({ tone: 'bad', text });
   }
 
   // 지금 띄울 소식. 없으면 undefined. 밀려 있으면 빨리 넘긴다
@@ -3602,7 +3842,7 @@ class Hud {
   // 가리키는 카드, 지으려고 고른 건물, 고른 내 건물, 보고 있는 상대 건물 가운데 하나의 정보
   #showInfo(match, side, plan, ui) {
     const at = this.#at;
-    const card = this.#peep ?? (ui.proven ? null : ui.placing);
+    const card = this.#peep ? Number(this.#peep.dataset.kind) : ui.proven ? null : ui.placing;
     const theirs = card === null && ui.foe >= 0;
     const owner = theirs ? 1 - side : side;
     const cell = card !== null ? -1 : theirs ? ui.foe : ui.selected;
@@ -3641,7 +3881,7 @@ class Hud {
       at.infoFrom.textContent = placed ? `광부 ${miners}/${MINERS_PER_MINE}명` : `광부를 ${MINERS_PER_MINE}명까지 고용합니다.`;
       at.infoHint.textContent = `광부 한 명이 ${MINER_PERIOD / TICK_RATE}초마다 골드 1을 캡니다.`;
       at.infoPower.textContent = '';
-      at.infoAction.innerHTML = miners >= MINERS_PER_MINE ? '광부가 다 찼습니다' : `광부 고용 <i class="coin"></i>${MINER_COST}`;
+      at.infoAction.innerHTML = miners >= MINERS_PER_MINE ? '광부가 다 찼습니다' : `<span>광부 고용 <kbd>E</kbd></span><span><i class="coin"></i>${MINER_COST}</span>`;
       at.infoAction.disabled = !hireable;
       at.infoStats.innerHTML = '';
     } else {
@@ -3667,12 +3907,13 @@ class Hud {
     }
   }
 
-  // 지금 하면 좋은 일 한 줄
-  #advice(match, side, plan, ui, reach) {
+  // 지금 하면 좋은 일 한 줄. refused면 방금 카드를 짓지 못했으므로 그 까닭이 먼저다
+  #advice(match, side, plan, ui, reach, refused) {
     const me = match.sides[side];
     const army = me.cells.filter((b) => b && b.kind !== MINE);
     const mines = me.cells.filter((b) => b?.kind === MINE).length;
     const empty = ui.placing === null; // 지으려고 든 것이 없는지
+    const ready = me.cells.some((b, cell) => plan.can('merge', cell)); // 합칠 것이 있으면 카드를 들고 있어도 그것부터 알려 준다
     if (match.winner >= 0) return '';
     if (ui.lifted >= 0) return '옮길 칸에 놓으세요. 건물이 있는 칸이면 자리를 맞바꿉니다.';
     if (plan.can('bomb') && reach >= BOMB_ADVICE) {
@@ -3681,23 +3922,27 @@ class Hud {
     if (!empty) {
       const short = priceOf(ui.placing) - plan.gold;
       if (!me.cells.includes(null)) return '빈칸이 없습니다. 같은 건물 3채를 합치면 자리가 납니다.';
-      if (short > 0) return `골드가 ${this.#comma.format(short)} 모자랍니다. 카드를 고른 채로 기다려도 됩니다.`;
+      if (short > 0 && (refused || !ready)) return `골드가 ${this.#comma.format(short)} 모자랍니다. 카드를 고른 채로 기다려도 됩니다.`;
       if (ui.placing === MINE) return '광산을 지을 빈칸을 누르세요.';
-      if (army.length < 3) {
+      if (!ready && army.length < 3) {
         return [
           '왼쪽 위 내 기지의 빈칸을 누르면 지어집니다. 이어서 여러 채를 지을 수 있습니다.',
           '위 줄의 유닛은 위쪽 길로, 아래 줄의 유닛은 아래쪽 길로 나갑니다.',
           '가운데에 가까운 칸의 유닛이 먼저 나가 앞장섭니다.',
         ][army.length];
       }
-      if (UNITS[ui.placing].level < LEVEL_NAMES.length - 1 && match.copies(side, ui.placing) === 2) {
+      if (!ready && UNITS[ui.placing].level < LEVEL_NAMES.length - 1 && match.copies(side, ui.placing) === 2) {
         return '하나 더 지으면 3채가 되어 합칠 수 있습니다.';
       }
     }
-    if (me.cells.some((b, cell) => plan.can('merge', cell))) {
+    if (ready) {
       if (!RACES[me.race].gems) return '같은 건물 3채가 모였습니다. E를 누르거나 건물을 눌러 합치세요.';
       if (plan.can('merge', ui.selected)) return '합치기 버튼에 보이는 속성이 새 건물에 남습니다. E를 누르면 합칩니다.';
       return '같은 건물 3채가 모였습니다. 건물을 누르면 합쳤을 때 남을 속성이 보입니다.';
+    }
+    const [miners, places] = [match.miners(side), mines * MINERS_PER_MINE];
+    if (miners && miners < places && plan.gold >= MINER_COST && match.tick < HIRE_UNTIL) {
+      return `광부를 더 고용하세요(${miners}/${places}명). 한 명 값 ${MINER_COST}골드는 ${Math.floor(HIRE_BACK / 60)}분 ${HIRE_BACK % 60}초면 되찾습니다.`;
     }
     if (plan.upgrades.every((level) => !level) && plan.gold >= UPGRADE_COST[0]) {
       const worth = army.reduce((sum, { kind }) => sum + BUILD_COST[UNITS[kind].level], 0);
@@ -3709,7 +3954,7 @@ class Hud {
       return `건물을 더 지으세요. ${SPAWN_EVERY / TICK_RATE}초마다 모든 건물에서 유닛이 나옵니다.`;
     }
     if (!mines && army.length >= 3 && plan.gold >= MINE_COST) return '광산을 지으면 골드를 따로 벌 수 있습니다. M을 누르고 빈칸을 고르세요.';
-    if (mines && !match.miners(side)) {
+    if (mines && !miners) {
       const looking = me.cells[ui.selected]?.kind === MINE;
       return looking ? `광부를 고용하세요. 광산 하나에 ${MINERS_PER_MINE}명까지 일합니다.` : '광산을 누르고 광부를 고용하세요.';
     }
@@ -8105,7 +8350,7 @@ const SOUND_KEY = 'defense-muted';
 const SOUND_VOICES = 24; // 동시에 나는 소리는 이보다 많지 않다
 const SOUND_SHARE = { ui: SOUND_VOICES, war: 12, bed: 7 }; // 단추 소리가 낄 자리를 늘 남긴다
 const SOUND_LEVELS = { // 화면 상태마다 [싸움, 배경]의 크기
-  menu: [0.12, 0.2], watch: [0.32, 0.35], play: [0.4, 0.4], pause: [0.08, 0.14], over: [0.16, 0.2],
+  menu: [0.12, 0.2], seek: [0.12, 0.2], watch: [0.32, 0.35], play: [0.4, 0.4], pause: [0.08, 0.14], over: [0.16, 0.2],
 };
 const SOUND_TUNES = { start: 1.2, win: 2.6, lose: 2.7 }; // 가락이 나오는 동안(초) 배경은 쉰다
 
@@ -8631,6 +8876,7 @@ function runDefense() {
   const RIVAL_KEY = 'defense-rival';
   const SAVE_KEY = 'defense-save';
   const KNOWN_KEY = 'defense-taught';
+  const RECORD_KEY = 'defense-record';
 
   const canvas = document.getElementById('view');
   let renderer;
@@ -8659,10 +8905,11 @@ function runDefense() {
   let onShow = []; // 메뉴 뒤에서 싸우는 두 종족
   let level = NORMAL; // 지금 겨루는 컴퓨터의 난이도
   let speed = 1;
+  let pace = 1; // 컴퓨터와 하는 판에서 고른 배속. 다음 판도 이 빠르기로 시작한다
   let debt = 0; // 아직 계산하지 않은 시간 (틱, 1보다 작다)
   let resting = false; // 상대를 기다리느라 다음 틱을 계산하지 못했는지
   let clock = 0; // 화면에 그린 시각 (틱, 소수)
-  let best = 0; // 이번 판에서 가진 가장 높은 레벨
+  let story; // 이번 판이 흘러온 모습
   let ending = ''; // win, lose, left 상대가 나감, broken 계산이 어긋남. 아직 안 끝났으면 빈 글
   let endsAt = 0; // 결과를 보여 줄 때
   let press = null; // 누르고 있는 포인터가 하려는 일
@@ -8688,6 +8935,10 @@ function runDefense() {
   let saveAt = 0;
 
   const known = new Set(recall(KNOWN_KEY)?.split(',')); // 고유 규칙을 알려 준 종족
+  let records = {}; // '종족 난이도' → { wins, losses, fastest 가장 빨리 이긴 판의 틱 수 }
+  try {
+    records = { ...JSON.parse(recall(RECORD_KEY)) };
+  } catch { /* 읽을 수 없는 전적은 버린다 */ }
   let rival = Number(recall(RIVAL_KEY) ?? NORMAL); // 상대 고르개에서 마지막으로 고른 번호
   let room; // claude.ai가 이어 주는 방. 쓸 수 없으면 null, 아직 모르면 undefined
   let lobby = null;
@@ -8695,6 +8946,10 @@ function runDefense() {
   const hud = new Hud(renderer, {
     start: startMatch,
     again: () => (online ? seek() : startLocal(level)),
+    changeLevel(next) {
+      chooseRival(next);
+      startLocal(next);
+    },
     restart: () => startLocal(level),
     resumeSaved,
     chooseRival,
@@ -8711,7 +8966,10 @@ function runDefense() {
     useSelected,
     upgrade,
     dropBomb,
-    changeSpeed: () => { speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]; },
+    changeSpeed: () => {
+      speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
+      pace = speed;
+    },
   });
 
   // ---- 판의 시작과 끝 ----
@@ -8736,18 +8994,19 @@ function runDefense() {
     hud.placeNote(((2 - above - below) / 4) * innerHeight);
   }
 
-  function begin(next, nextMode, highest = 0) {
+  // told: 이어하는 판이면 그때까지의 흐름
+  function begin(next, nextMode, told) {
     game?.close();
     game = next;
     match = game.match;
     match.battle.events = [];
     online = !(game instanceof LocalGame);
     sent = [];
-    speed = 1;
+    speed = nextMode === 'play' && !online ? pace : 1;
     debt = 0;
     resting = false;
     clock = match.tick;
-    best = highest;
+    story = new Story(match, told);
     ending = '';
     saveAt = performance.now() + saveEvery;
     camera.zoom = 1;
@@ -8825,8 +9084,6 @@ function runDefense() {
 
   // 승패를 가린다. 결과 창은 탑이 무너지는 모습을 보여 준 다음에 띄운다.
   function judge(now) {
-    const { cells, built } = mine();
-    for (const building of cells) best = Math.max(best, UNITS[building?.kind]?.level ?? 0);
     if (!ending) {
       if (match.winner >= 0) ending = match.winner === game.me ? 'win' : 'lose';
       else if (game.state === 'left') {
@@ -8838,9 +9095,19 @@ function runDefense() {
       if (!online) forget();
     }
     if (now < endsAt) return;
-    hud.showResult({ ending, rival: online ? ONLINE : level, seconds: match.tick / TICK_RATE, built, best });
+    hud.showResult({ ending, rival: online ? ONLINE : level, match, me: game.me, story, record: online ? null : keepRecord(ending === 'win') });
     setMode('over');
     if (ending !== 'broken') sound.play(ending === 'lose' ? 'lose' : 'win');
+  }
+
+  // 컴퓨터와 한 판의 전적을 종족과 난이도마다 쌓고, 이번 짝의 것을 돌려준다
+  function keepRecord(won) {
+    const key = `${race} ${level}`;
+    const { wins = 0, losses = 0, fastest = Infinity } = records[key] ?? {};
+    const quickest = won && match.tick < fastest;
+    records[key] = { wins: wins + won, losses: losses + !won, ...(wins || won ? { fastest: quickest ? match.tick : fastest } : {}) };
+    remember(RECORD_KEY, JSON.stringify(records));
+    return { ...records[key], quickest: quickest && wins > 0 };
   }
 
   // ---- 이어하기 ----
@@ -8849,7 +9116,7 @@ function runDefense() {
   function save() {
     if (online || ending || (mode !== 'play' && mode !== 'pause')) return;
     const from = performance.now();
-    saved = JSON.stringify({ race, level, best, match: match.save() });
+    saved = JSON.stringify({ race, level, story, match: match.save() });
     remember(SAVE_KEY, saved);
     const to = performance.now();
     if (to - from > 5) saveEvery = Math.min(60000, saveEvery * 2); // 화면이 끊기지 않게 드물게 저장한다
@@ -8874,7 +9141,7 @@ function runDefense() {
 
   function resumeSaved() {
     ({ race, level } = kept);
-    begin(new LocalGame(kept.match, new Bot(kept.match, 1, BOT_LEVELS[level])), 'play', kept.best);
+    begin(new LocalGame(kept.match, new Bot(kept.match, 1, BOT_LEVELS[level])), 'play', kept.story);
   }
 
   // ---- 상대 고르기와 온라인 ----
@@ -8891,6 +9158,7 @@ function runDefense() {
       linked: Boolean(room?.connected()),
       here: lobby?.here ?? 0,
       waiting: lobby?.waiting ?? 0,
+      records: Object.fromEntries(Object.keys(RACES).map((name) => [name, records[`${name} ${opponent()}`]])),
     });
   }
 
@@ -8918,6 +9186,7 @@ function runDefense() {
 
   function seek() {
     if (mode !== 'menu') openMenu(); // 결과 화면에서 다시 찾을 때도 메뉴의 전투를 뒤에 깐다
+    keepPulse();
     setMode('seek');
     lobby.seek(race);
   }
@@ -8945,6 +9214,7 @@ function runDefense() {
 
   function choose(what) {
     pick(what);
+    hud.forgive();
     sound.play('pick');
   }
 
@@ -8983,7 +9253,7 @@ function runDefense() {
     if (made && level >= 2) sound.play(level === 3 ? 'legend' : 'rare');
     else sound.play(action === 'build' ? 'place' : action);
     // 그사이에 다른 것을 고르지 않았으면 결과를 보여 준다. 지은 건물은 무엇인지 이미 알고 있다
-    if (action !== 'build' && ui.placing === null && ui.lifted < 0) pick({ selected: at });
+    if (action !== 'build' && ui.placing === null && ui.lifted < 0 && ui.selected < 0 && ui.foe < 0) pick({ selected: at });
   }
 
   // 진영의 모든 유닛을 한 단계 강하게 한다
@@ -9038,6 +9308,7 @@ function runDefense() {
   // 끌어다 지은 것은 하나로 끝내고, 광산은 바로 광부를 고용할 수 있게 지은 것을 골라 둔다.
   function buildAt(cell, dragged) {
     const { placing } = ui;
+    if (placing === null) return; // 끄는 동안 자판으로 카드를 내려놓았다
     const once = dragged || placing === MINE;
     if (once) pick();
     const done = placing === MINE ? order('mine', cell) : order('build', placing, cell);
@@ -9046,7 +9317,8 @@ function runDefense() {
     if (mine().cells[cell] && !done) hud.refuse('빈칸에만 지을 수 있습니다.');
   }
 
-  // E로 합칠 칸. 고른 건물이 먼저고, 없으면 속성이 가장 많이 남는 곳이다. 합칠 것이 없으면 undefined
+  // E로 합칠 칸. 고른 건물이 먼저고, 없으면 속성이 가장 많이 남는 곳이다. 그것도 같으면 컴퓨터처럼 유닛이 적게 나가는 줄에 합친다.
+  // 칸 번호대로 고르면 센 건물이 모두 맨 윗줄에 모여서 아래쪽 길이 뚫린다. 합칠 것이 없으면 undefined
   function mergeCell() {
     const ahead = plan();
     if (ahead.can('merge', ui.selected)) return ui.selected;
@@ -9054,20 +9326,32 @@ function runDefense() {
       const { gems } = match.materials(game.me, cell);
       return Object.values(ELEMENTS).filter(({ bit }) => gems & bit).length;
     };
+    const guide = new Bot(match, game.me);
+    const rate = (cell) => guide.rate(cell, UNITS_PER_BUILDING[UNITS[mine().cells[cell].kind].level + 1]);
     const cells = [...Array(CELLS).keys()].filter((cell) => ahead.can('merge', cell));
-    return cells.sort((a, b) => kept(b) - kept(a))[0];
+    return cells.sort((a, b) => kept(b) - kept(a) || rate(b) - rate(a))[0];
   }
 
-  function mergeAt(cell) {
+  function mergeAt(cell, from = cell) {
     pick();
-    order('merge', cell);
+    order('merge', cell, from);
   }
 
   // 정보 창의 버튼: 광산이면 광부를 뽑고, 아니면 합친다
   function useSelected() {
     const building = mine().cells[ui.selected];
-    if (building?.kind === MINE) order('hire', ui.selected);
+    if (building?.kind === MINE) order('hire', ui.selected, 0, `골드가 ${MINER_COST - plan().gold} 모자랍니다.`);
     else if (building) mergeAt(ui.selected);
+  }
+
+  // E: 광부를 더 뽑을 수 있는 광산을 골라 두었으면 광부를 뽑고, 아니면 합친다
+  function useKey() {
+    const building = mine().cells[ui.selected];
+    if (building?.kind === MINE && building.miners < MINERS_PER_MINE) return useSelected();
+    const cell = mergeCell();
+    if (cell !== undefined) return mergeAt(cell);
+    sound.play('deny');
+    hud.refuse('합칠 수 있는 건물이 없습니다. 같은 건물 3채를 먼저 지으세요.', false);
   }
 
   // 상대 건물의 정보를 본다. 보고 있던 건물이나 빈 곳이면 닫는다
@@ -9081,7 +9365,7 @@ function runDefense() {
     const { cells } = mine();
     pick();
     if (to < 0 || to === from) return;
-    if (cells[to] && cells[to].kind === cells[from]?.kind && match.canMerge(game.me, to)) mergeAt(to);
+    if (cells[to] && cells[to].kind === cells[from]?.kind && match.canMerge(game.me, to)) mergeAt(to, from);
     else order('move', from, to);
   }
 
@@ -9165,6 +9449,14 @@ function runDefense() {
     point(e);
   });
 
+  // 누른 채로 조금 미끄러졌을 뿐인지. 옮기거나 끌려고 한 것이 아니므로 누른 것으로 본다.
+  // 작은 창에서는 칸도 작으므로, 옆 칸으로 옮기는 것까지 막지 않게 칸의 절반까지만 봐준다
+  function slipped(from, e) {
+    const [one, next] = [onScreen(0, 0), onScreen(COLS, 0)]; // 위아래로 붙은 두 칸
+    const most = Math.min(20, Math.hypot(next.x - one.x, next.y - one.y) / 2);
+    return Math.hypot(e.clientX - from.x, e.clientY - from.y) < most;
+  }
+
   addEventListener('pointerup', (e) => {
     const done = press;
     if (!done || e.button !== 0) return;
@@ -9176,11 +9468,14 @@ function runDefense() {
         if (!done.moved && done.again) pick();
         if (done.moved && cell >= 0) buildAt(cell, true);
       } else if (done.type === 'building') {
-        if (done.moved) dropBuilding(done.cell, cell);
-        else if (ui.selected === done.cell) pick();
+        if (done.moved && !slipped(done, e)) dropBuilding(done.cell, cell);
+        else if (ui.selected === done.cell && !done.moved) pick();
         else choose({ selected: done.cell });
-      } else if (!done.moved && inField) {
+      } else if (inField) {
         const open = openCell(e.clientX, e.clientY);
+        // 확대하지 않았으면 끌어도 화면이 움직이지 않는다. 그때는 눌렀던 빈칸 안에서 떼기만 하면 그 칸을 누른 것이다
+        const held = camera.zoom === 1 && (slipped(done, e) || (open >= 0 && open === openCell(done.x, done.y)));
+        if (done.moved && !held) return point(e);
         const foe = buildingCell(e.clientX, e.clientY, 1 - game.me);
         if (open >= 0) buildAt(open, false);
         else if (foe >= 0 || ui.placing === null) peek(foe); // 카드를 들고 빈 땅을 눌러도 카드는 그대로 둔다
@@ -9221,9 +9516,7 @@ function runDefense() {
     } else if (e.code === 'KeyB') {
       dropBomb();
     } else if (e.code === 'KeyE') {
-      const cell = mergeCell();
-      if (cell === undefined) sound.play('deny');
-      else mergeAt(cell);
+      useKey();
     } else if (e.code === 'Escape') {
       // 고른 것이 있으면 취소하고, 없으면 멈춘다
       if (ui.placing !== null || ui.selected >= 0 || ui.foe >= 0 || ui.lifted >= 0) cancel();
@@ -9231,6 +9524,12 @@ function runDefense() {
     }
   });
 
+  // 그래픽 드라이버가 멈추거나 바뀌면 그림을 그리던 것이 모두 사라진다. 다시 쓸 수 있게 되면 처음부터 새로 만든다
+  canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
+  canvas.addEventListener('webglcontextrestored', () => {
+    Object.assign(renderer, new Renderer(canvas));
+    layout();
+  });
   addEventListener('resize', layout);
   addEventListener('pagehide', save);
   document.addEventListener('visibilitychange', () => {
@@ -9265,6 +9564,7 @@ function runDefense() {
 
   function onTick() {
     settle();
+    if (mode === 'play') story.note(match);
     hud.hear(match, game.me);
     sound.absorb(match);
     scene.absorb(match);
@@ -9327,17 +9627,32 @@ function runDefense() {
     });
   }
 
-  // 창이 가려지면 requestAnimationFrame이 멈춘다. 온라인에서는 상대가 기다리지 않게 계산만 이어 간다.
-  setInterval(() => {
+  // 창이 가려지면 requestAnimationFrame이 멈춘다. 온라인에서는 상대가 기다리지 않게 계산만 이어 가고, 상대를 찾는 일도 멈추지 않는다.
+  function pulse() {
     const now = performance.now();
-    if (!online || now - lastFrame < 400) return;
+    if (now - lastFrame < 400) return;
+    if (mode === 'seek') lobby.look();
+    if (!online) return;
     pass(Math.min(5, (now - lastFrame) / 1000), 5 * TICK_RATE);
     lastFrame = now;
-  }, 500);
+  }
+
+  // 오래 가려진 창에서는 브라우저가 setInterval을 1분에 한 번으로 줄여서 판이 끊긴다. 따로 도는 Worker의 시계는 줄이지 않으므로 함께 쓴다
+  let pacer = null;
+  function keepPulse() {
+    if (pacer) return;
+    setInterval(pulse, 500);
+    try {
+      pacer = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 500);'], { type: 'text/javascript' })));
+      pacer.onmessage = pulse;
+    } catch {
+      pacer = 'none'; // Worker를 막아 둔 곳
+    }
+  }
 
   // 시험할 때 콘솔에서 상태를 본다
   window.defense = {
-    game: () => game, match: () => match, mode: () => mode, ui, camera, renderer, scene, sound, start: startMatch,
+    game: () => game, match: () => match, mode: () => mode, story: () => story, ui, camera, renderer, scene, sound, start: startMatch,
   };
 
   hud.showSound(sound.muted);

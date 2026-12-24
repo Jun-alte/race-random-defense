@@ -8,7 +8,7 @@ const SOUND_KEY = 'defense-muted';
 const SOUND_VOICES = 24; // 동시에 나는 소리는 이보다 많지 않다
 const SOUND_SHARE = { ui: SOUND_VOICES, war: 12, bed: 7 }; // 단추 소리가 낄 자리를 늘 남긴다
 const SOUND_LEVELS = { // 화면 상태마다 [싸움, 배경]의 크기
-  menu: [0.12, 0.2], watch: [0.32, 0.35], play: [0.4, 0.4], pause: [0.08, 0.14], over: [0.16, 0.2],
+  menu: [0.12, 0.2], seek: [0.12, 0.2], watch: [0.32, 0.35], play: [0.4, 0.4], pause: [0.08, 0.14], over: [0.16, 0.2],
 };
 const SOUND_TUNES = { start: 1.2, win: 2.6, lose: 2.7 }; // 가락이 나오는 동안(초) 배경은 쉰다
 

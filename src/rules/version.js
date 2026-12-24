@@ -1,4 +1,4 @@
-// 규칙의 숫자가 하나라도 다르면 달라지는 번호.
+// 규칙이 조금이라도 다르면 달라지는 번호.
 // 버전이 다른 페이지끼리 대전하지 않게 막는다. 두 화면의 계산이 어긋나기 때문이다.
 
 import {
@@ -10,7 +10,11 @@ import {
   WALL, WALL_HP, WALL_THICK,
 } from './data.js';
 
+// data.js의 숫자는 그대로 두고 계산하는 방법(battle.js, match.js)만 바꿨으면 하나 올린다
+const RULES_EDITION = 2;
+
 export const RULES_VERSION = Array.from(JSON.stringify([
+  RULES_EDITION,
   BOMB_HP, BOMB_PAST, BUILD_COST, CHEST_EVERY, CHEST_FIRST, CHEST_GOLD, CHEST_REACH, CHEST_WAIT, CHILL_SPEED,
   CHILL_TICKS, COLS, CRUMBLE_FROM, CRUMBLE_TIME, EDGE, ELEMENTS, FIRST_SPAWN, FLYER_SIEGE, GATE_HALF, HALF_DEPTH,
   HEAL_EVERY, HEAL_RANGE, LINK_BONUS, MINERS_PER_MINE, MINER_COST, MINER_PERIOD, MINE_COST, MOST_PAY, RACES,

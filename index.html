@@ -179,6 +179,8 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
 #clock { display: flex; align-items: baseline; gap: 16px; }
 #countdown { display: inline-block; min-width: 1.25em; margin-left: 2px; font-size: 24px; line-height: 1; text-align: right; }
 :is(#elapsed, #crowd) { color: var(--felt-text); }
+#homeCrowd { color: #7fb0ff; }
+#foeCrowd { color: #ff8d83; }
 #countBar { position: absolute; inset: 0 0 auto; height: 3px; background: var(--gold); transform-origin: 0 50%; }
 
 /* 기지와 전장 사이의 절벽에 뜨는 글. 높이는 Hud.placeNote가 정한다 */
@@ -231,7 +233,8 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
 .race:hover { translate: 0 -4px; }
 .race img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .race > span { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px 14px; }
-.race b { font-size: 24px; line-height: 1.2; }
+.race b { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-size: 24px; line-height: 26px; }
+.race i { color: var(--ink-low); font-size: 13px; font-style: normal; font-weight: 600; line-height: 17px; font-variant-numeric: tabular-nums; }
 .race small { font-size: 14px; line-height: 1.4; color: var(--ink-low); }
 .race strong { display: grid; place-items: center; min-height: 44px; margin-top: auto; border-radius: 9px; background: var(--gold); box-shadow: inset 0 -3px 0 var(--gold-low); font-size: 16px; }
 /* 종족이 셋 이상이면 그림을 위에 얹은 좁은 카드로 한 줄에 놓는다. 높이는 설명이 가장 긴 종족에 맞춘다 */
@@ -258,12 +261,43 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
 #seek .ring { width: 52px; height: 52px; margin: 18px auto 14px; border-color: var(--gold-low); border-width: 7px; }
 #seekHere { font-weight: 700; }
 #seekHere + p { margin: 4px 0 22px; color: var(--ink-low); font-size: 14px; text-wrap: balance; }
-#result h2 { font-size: 56px; color: var(--home); }
+#resultBox { width: min(660px, calc(100vw - 32px)); max-height: calc(100vh - 24px); padding: 20px 26px 22px; overflow-y: auto; }
+#result h2 { font-size: 50px; color: var(--home); }
+#reason { font-weight: 700; }
+#resultNote { color: var(--ink-low); font-size: 14px; }
+#resultLesson { margin-top: 12px; padding: 9px 14px; border-radius: 10px; background: var(--ink); color: var(--paper); font-size: 14px; font-weight: 600; text-wrap: balance; }
 [data-ending=lose] #verdict { color: var(--foe); }
 [data-ending=broken] #verdict { color: var(--ink-low); }
-#result dl { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 20px 0 22px; padding: 14px 4px; border-radius: 12px; background: var(--paper-low); }
-#result dt { font-size: 13px; color: var(--ink-low); }
-#result dd { font-size: 20px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* 판을 돌아보는 표와 그래프. 진영의 색은 이름 옆의 짧은 줄에만 쓰고 글자는 늘 먹색이다 */
+#story { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 26px; margin: 16px 0 20px; text-align: left; }
+#story:has(#graph[hidden]) { grid-template-columns: minmax(0, 320px); justify-content: center; }
+#versus { border-collapse: collapse; font-size: 14px; line-height: 23px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#versus th { padding: 0; color: var(--ink-low); font-weight: 500; }
+#versus td { padding: 0; font-weight: 800; }
+#versus :is(td, thead th) { text-align: right; }
+#versus thead th { font-weight: 700; }
+.key::before { content: ""; display: inline-block; width: 14px; height: 3px; margin-right: 5px; border-radius: 2px; background: var(--home); vertical-align: 4px; }
+.key.foe::before { background: var(--foe); }
+#graph { display: grid; grid-template: 31px minmax(0, 1fr) 20px / 34px minmax(0, 1fr); color: var(--ink-low); font-size: 13px; line-height: 23px; font-variant-numeric: tabular-nums; }
+#graph figcaption { grid-column: 1 / -1; display: flex; gap: 12px; }
+#graph figcaption span:first-child { flex: 1; }
+#plotBox { grid-area: 2 / 2; position: relative; }
+#plot { position: absolute; width: 100%; height: 100%; overflow: visible; }
+#plot path { fill: none; vector-effect: non-scaling-stroke; }
+#plot .grid { stroke: #ddd3bb; stroke-width: 1; }
+#plot :is(.home, .foe) { stroke: var(--home); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+#plot .foe { stroke: var(--foe); }
+#plotScale { grid-area: 2 / 1 / 4 / 3; display: grid; grid-template: minmax(0, 1fr) 20px / 34px 1fr 1fr; pointer-events: none; }
+#plotScale div { grid-area: 1 / 1; position: relative; }
+#plotScale span { position: absolute; right: 8px; translate: 0 -50%; }
+#plotScale b { grid-row: 2; font-weight: 500; }
+#plotScale b:first-of-type { grid-column: 2; }
+#plotScale b:last-of-type { grid-column: 3; text-align: right; }
+#plotSpot { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--ink-low); pointer-events: none; }
+#plotSpot p { position: absolute; top: 0; left: 8px; display: grid; width: max-content; padding: 4px 10px; border-radius: 8px; background: var(--ink); color: var(--paper); line-height: 19px; white-space: nowrap; }
+#plotSpot[data-turn=true] p { left: auto; right: 8px; }
+#plotSpot i { position: absolute; left: -5px; width: 11px; height: 11px; margin-top: -5.5px; border: 2px solid var(--paper); border-radius: 50%; background: var(--home); }
+#plotSpot i.foe { background: var(--foe); }
 #broken { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; background: var(--felt); font-size: 18px; text-align: center; }
 
 /* 유닛 도감 */
@@ -386,6 +420,8 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
   #cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   #races, #races.many { grid-auto-flow: row; grid-template-columns: 1fr; }
   .race { height: auto; }
+  #story { grid-template-columns: minmax(0, 1fr); }
+  #graph { height: 170px; }
   #rivalPicks label { padding: 0 13px; }
   #codexList section { grid-template-columns: 1fr; }
   kbd, #crowd { display: none; }
@@ -455,7 +491,7 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
   <section id="clock" aria-label="시간">
     <p>다음 유닛<b id="countdown"></b>초</p>
     <time id="elapsed" title="경과 시간"></time>
-    <span id="crowd"></span>
+    <span id="crowd" title="전장에 있는 우리 유닛과 상대 유닛의 수">유닛 <b id="homeCrowd"></b> 대 <b id="foeCrowd"></b></span>
   </section>
   <section id="foe" class="base" aria-label="상대 진영">
     <b><span id="foePerks" class="perks"></span><span class="whose">상대 탑 · </span><span id="foeRace"></span></b>
@@ -514,13 +550,20 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
   <div id="resultBox" role="dialog" aria-labelledby="verdict" tabindex="-1">
     <h2 id="verdict"></h2>
     <p id="reason"></p>
-    <dl>
-      <div><dt>상대</dt><dd id="resultRival"></dd></div>
-      <div><dt>걸린 시간</dt><dd id="resultTime"></dd></div>
-      <div><dt>지은 건물</dt><dd id="resultBuilt"></dd></div>
-      <div><dt>최고 레벨</dt><dd id="resultLevel"></dd></div>
-    </dl>
-    <nav><button id="toMenu" type="button">메뉴로</button><button id="again" class="main" type="button">다시 하기</button></nav>
+    <p id="resultNote"></p>
+    <p id="resultLesson"></p>
+    <div id="story">
+      <table id="versus">
+        <thead><tr><td></td><th scope="col" class="key">우리</th><th scope="col" class="key foe">상대</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <figure id="graph">
+        <figcaption><span>전장의 유닛 수</span><span class="key">우리</span><span class="key foe">상대</span></figcaption>
+        <div id="plotBox"><svg id="plot" role="img" preserveAspectRatio="none"></svg><div id="plotSpot" hidden></div></div>
+        <div id="plotScale"></div>
+      </figure>
+    </div>
+    <nav><button id="toMenu" type="button">메뉴로</button><button id="again" class="main" type="button">다시 하기</button><button id="nextLevel" type="button"></button></nav>
   </div>
 </section>
 

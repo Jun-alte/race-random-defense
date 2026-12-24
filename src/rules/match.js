@@ -70,9 +70,9 @@ export class Match {
         if (!me.cells[a] || me.cells[b] === undefined || a === b) return false;
         [me.cells[a], me.cells[b]] = [me.cells[b], me.cells[a]];
         break;
-      case 'merge': // 결과는 a칸에 놓인다
+      case 'merge': // 결과는 a칸에 놓인다. 끌어다 합쳤으면 b칸의 건물부터 재료로 쓴다
         if (!this.canMerge(side, a)) return false;
-        this.merge(side, a);
+        this.merge(side, a, b);
         this.battle.events?.push({ kind: 'merge', side, cell: a });
         break;
       case 'mine': // a칸에 광산을 짓는다
@@ -120,21 +120,21 @@ export class Match {
     return this.copies(side, building.kind) >= 3;
   }
 
-  // 이 칸에서 합성할 때 함께 쓰는 재료 둘과, 새 건물에 남을 속성
-  materials(side, cell) {
+  // 이 칸에서 합성할 때 함께 쓰는 재료 둘과, 새 건물에 남을 속성. first칸에 같은 건물이 있으면 그것부터 쓴다
+  materials(side, cell, first = cell) {
     const me = this.sides[side];
     const { kind } = me.cells[cell];
-    const cells = [];
-    for (let c = 0; c < CELLS && cells.length < 2; c++) if (c !== cell && me.cells[c]?.kind === kind) cells.push(c);
+    const cells = first !== cell && me.cells[first]?.kind === kind ? [first] : [];
+    for (let c = 0; c < CELLS && cells.length < 2; c++) if (c !== cell && c !== first && me.cells[c]?.kind === kind) cells.push(c);
     let gems = me.cells[cell].gems | (ELEMENTS[UNITS[kind].element]?.bit ?? 0);
     for (const c of cells) gems |= me.cells[c].gems;
     return { cells, gems };
   }
 
   // 한 레벨 위의 건물 가운데 하나가 무작위로 나온다
-  merge(side, cell) {
+  merge(side, cell, first) {
     const me = this.sides[side];
-    const { cells, gems } = this.materials(side, cell);
+    const { cells, gems } = this.materials(side, cell, first);
     const kinds = RACES[me.race].kinds[UNITS[me.cells[cell].kind].level + 1];
     for (const c of cells) me.cells[c] = null;
     me.cells[cell] = newBuilding(kinds[me.kinds.int(kinds.length)], gems);

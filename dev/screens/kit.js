@@ -186,6 +186,29 @@ const startAgainst = async (mine, foes) => {
   Math.random = real;
   await frames(3);
 };
+// 결과 화면의 표와 그래프가 끝난 판과 맞는지. leapt면 시험이 시각을 건너뛰어서 점의 수가 걸린 시간과 맞지 않는다
+function checkReport(name, leapt = false) {
+  const story = d.story();
+  const units = (side) => { const { id, side: sides, type, top } = d.match().battle; let n = 0; for (let i = 0; i < top; i++) if (id[i] && sides[i] === side && type[i] !== LAYOUT.RISEN) n++; return n; };
+  const pair = (list) => [list[side()], list[1 - side()]];
+  const row = (title, texts) => flat($('versus')).includes(`${title} ${texts.join(' ')}`);
+  const steps = d.match().sides.map(({ upgrades }) => upgrades.reduce((a, b) => a + b));
+  const wide = (n) => `${n.toLocaleString('ko-KR')}명`;
+  check(`${name}: 결과의 표가 판과 맞는다`, row('지은 건물', pair(d.match().sides.map(({ built }) => `${built}채`)))
+    && row('합친 횟수', pair(story.merged.map((n) => `${n}번`))) && row('업그레이드', pair(steps.map((n) => `${n}번`)))
+    && row('골드 상자', pair(story.chests.map((n) => `${n}개`))) && row('쓰러뜨린 적', pair(story.slain.map(wide)))
+    && row('내보낸 유닛', pair([0, 1].map((s) => wide(units(s) + story.slain[1 - s])))), flat($('versus')));
+  const points = story.crowds.length;
+  check(`${name}: 유닛 수의 그래프가 있다`, points < 3 ? !shown($('graph')) : shown($('graph')) && $('plot').querySelectorAll('.home, .foe').length === 2 && (leapt || Math.abs(points - 1 - (d.match().tick - story.from) / LAYOUT.SPAWN_EVERY) <= 1), `점 ${points}개, ${flat($('plotScale'))}`);
+  if (points < 3) return;
+  const box = $('plot').getBoundingClientRect();
+  fire($('graph'), 'pointermove', box.right - 1, box.top + 5);
+  const said = flat($('plotSpot'));
+  const inside = $('plotSpot').querySelector('p').getBoundingClientRect();
+  check(`${name}: 그래프를 가리키면 그때의 유닛 수가 뜬다`, shown($('plotSpot')) && said.endsWith(pair(story.crowds.at(-1)).map((n, i) => `${['우리', '상대'][i]} ${wide(n)}`).join(' ')) && inside.left >= box.left && inside.right <= box.right, said);
+  fire($('graph'), 'pointerleave', box.right + 40, box.top);
+  check(`${name}: 벗어나면 사라진다`, !shown($('plotSpot')));
+}
 const quitToMenu = async () => { rightClick(); key('Escape'); await frames(); press($('quit')); await frames(3); };
 
 // 상대 기지는 진영과 상관없이 늘 화면 오른쪽이다

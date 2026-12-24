@@ -10,10 +10,12 @@ $share = 'for(const el of document.querySelectorAll("claude-share"))el.hidden=fa
 $busy = 'const busy=(name,gold=170)=>{const k=kindsOf(name);stand(me(),[[at(2,0),k[0][0],8],[at(2,1),k[0][0],4],[at(3,1),k[0][0]],[at(1,0),k[1][1],3],[at(1,1),k[1][2],8],[at(1,2),k[2][0],15],[at(2,2),k[0][1]],[at(3,0),k[0][2]],[at(3,2),k[0][2],1],[at(4,3),LAYOUT.MINE,0,3]]);me().built=12;me().gold=gold;return k};'
 $foes = 'const enemy=(name)=>{const k=kindsOf(name);stand(foe(),[[at(2,0),k[0][0],1],[at(2,1),k[2][2],15],[at(1,2),k[1][1],3],[at(3,1),k[0][2]],[at(4,0),LAYOUT.MINE,0,3],[at(0,3),k[0][3]]]);return k};'
 $quiet = 'if(d.game().bot)d.game().bot=null;'
+$whole = 'const whole=(slow)=>{const m=d.match(),bot=d.game().bot,ours=new bot.constructor(m,side());for(let i=0;m.winner<0;i++){if(i%slow===0)ours.step();bot.step();m.step();d.story().note(m);m.battle.events.length=0;}};'
 $states = @{
   menu = @('', '')
   cover = @('late-undead', "const css=document.createElement('style');css.textContent='#tray,#status,#tip,#lesson,#meter,#sound{display:none!important}#cover{position:fixed;left:0;right:0;bottom:0;padding:15px 0 19px;background:var(--felt);font-size:72px;font-weight:800;line-height:1.1;letter-spacing:-.03em;text-align:center}';document.head.append(css);const t=document.createElement('footer');t.id='cover';t.textContent='\uC885\uC871 \uB79C\uB364 \uB514\uD39C\uC2A4';document.body.append(t);Object.defineProperty(document.getElementById('status'),'offsetHeight',{value:t.offsetHeight});dispatchEvent(new Event('resize'));await frames(4);")
   saved = @('', "$share press(race('undead'));await frames(20);press(card(kindsOf('undead')[0][0]));for(const c of [at(2,0),at(1,0),at(3,0),at(2,1)]){tapCell(c);await frames(1);}d.match().tick=7440;d.match().spawnAt=7600;rightClick();key('Escape');await frames(2);press(`$('quit'));")
+  records = @('', "if(!localStorage.getItem('defense-record')){localStorage.setItem('defense-record',JSON.stringify({'undead 1':{wins:12,losses:10,fastest:7940},'machine 1':{wins:0,losses:3},'spirit 1':{wins:2,losses:1,fastest:9000}}));location.reload();}")
   online = @('', "$share window.__lobby.set(3,1);press(rivalInput(3));")
   seek = @('', "$share window.__lobby.set(3,0);press(rivalInput(3));press(race('undead'));")
   codex = @('', 'press($("menuCodex"));')
@@ -24,6 +26,9 @@ $states = @{
   late = @('late-undead', '')
   win = @('late-undead', 'd.match().winner=0;await wait(1200);')
   winBox = @('undead', 'd.match().winner=0;')
+  # Two bots play a whole match before the picture; ours is slower in the lost one.
+  won = @('undead', "$whole whole(1);d.match().winner=side();")
+  lost = @('kingdom', "$whole whole(9);await wait(2300);const p=`$('plot').getBoundingClientRect();move(p.left+p.width*.6,p.top+60);")
   undead = @('undead', "$busy $quiet press(`$('lessonClose'));const k=busy('undead');await frames(20);press(card(k[0][2]));move(...spot(at(2,4)));")
   machine = @('machine', "$busy $quiet press(`$('lessonClose'));const k=busy('machine',90);await frames(20);tapCell(at(2,1),1);")
   kingdom = @('kingdom', "$busy $quiet press(`$('lessonClose'));const k=busy('kingdom',1170);for(let i=0;i<260;i++)d.match().battle.spawn(k[0][i%3],side(),-38+Math.floor(i/20)*1.7,-13+(i%20)*1.3);await frames(20);move(...centre(card(k[2][2])));")
