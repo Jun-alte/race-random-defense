@@ -23,7 +23,7 @@ Enter-Slot
 $folder = Join-Path $env:TEMP ('hudtest-' + [Guid]::NewGuid().ToString('N'))
 $browser = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
 $url = ([Uri]$copy).AbsoluteUri
-$text = & $browser '--headless=new' "--user-data-dir=$folder" '--no-first-run' '--disable-extensions' '--hide-scrollbars' '--force-device-scale-factor=1' "--window-size=$width,$height" "--virtual-time-budget=$Wait" '--dump-dom' $url | Out-String
+$text = & $browser '--headless=new' '--do-not-de-elevate' "--user-data-dir=$folder" '--no-first-run' '--disable-extensions' '--hide-scrollbars' '--force-device-scale-factor=1' "--window-size=$width,$height" "--virtual-time-budget=$Wait" '--dump-dom' $url | Out-String
 Remove-Item $folder -Recurse -Force -ErrorAction SilentlyContinue
 $found = [regex]::Match($text, '(?s)<pre id="testlog"[^>]*>@@BEGIN\s*(.*?)@@END')
 if ($found.Success) {

@@ -33,7 +33,7 @@ for ($k = 0; $k -lt $specs.Count -and -not $From; $k++) {
   [IO.File]::WriteAllText("$name.html", $page, $utf8)
   while (@($running | Where-Object { -not $_.HasExited }).Count -ge $Max) { Start-Sleep -Milliseconds 100 }
   $running += Start-Process $chrome -PassThru -RedirectStandardOutput "$name.txt" -RedirectStandardError "$name.log" -ArgumentList @(
-    '--headless=new', "--user-data-dir=$name", '--no-first-run', '--disable-extensions', '--disable-gpu',
+    '--headless=new', '--do-not-de-elevate', "--user-data-dir=$name", '--no-first-run', '--disable-extensions', '--disable-gpu',
     '--virtual-time-budget=1000', '--dump-dom', "$(([Uri]"$name.html").AbsoluteUri)#$hash")
 }
 $limit = [Diagnostics.Stopwatch]::StartNew()
