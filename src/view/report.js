@@ -3,7 +3,7 @@
 import { CRUMBLE_FROM, LEVEL_NAMES, TICK_RATE, WALL_HP } from '../rules/data.js';
 import { STORY_EVERY } from '../story.js';
 
-const IDLE_GOLD = 250; // 이만큼 남기고 졌으면 골드를 제때 쓰지 않은 것이다. '보통'과 '어려움'이 진 110판에서는 많아야 236이 남았다
+export const IDLE_GOLD = 250; // 이만큼 남기고 졌으면 골드를 제때 쓰지 않은 것이다. '보통'과 '어려움'이 진 110판에서는 많아야 236이 남았다
 const GRAPH_STEPS = [20, 50, 100, 200, 300, 500, 1000, 2000, 3000]; // 세로줄의 눈금 간격
 
 const reportNumber = new Intl.NumberFormat('ko-KR');

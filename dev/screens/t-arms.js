@@ -211,4 +211,21 @@ async function scenario() {
     await lose('쓰지 않은 폭탄', '폭탄을 쓰지 않았습니다', () => {});
     await lose('딱 맞는 것이 없으면 아무 말도 하지 않는다', '', () => { me().bombed = true; });
   }
+
+  // ---- 쌓아 둔 골드 ----
+  {
+    const idle = () => tip().startsWith('적의 유닛이 더 많습니다');
+    const [one, two, three] = kindsOf('machine')[0];
+    calm();
+    stand(me(), [[at(2, 0), one], [at(2, 1), two], [at(1, 0), three]]);
+    me().built = 3; me().gold = 400; muster(guard, 1, 5, 20); await frames();
+    check('골드를 쌓아 둔 채 유닛이 적으면 쓰라고 한다', idle(), tip());
+    checkLayout('쌓아 둔 골드');
+    press(card(one)); await frames();
+    check('카드를 들면 그 말을 거둔다', !idle(), tip());
+    rightClick(); me().gold = 100; await frames();
+    check('골드가 적으면 말하지 않는다', !idle(), tip());
+    me().gold = 400; clear(); await frames();
+    check('밀리지 않으면 말하지 않는다', !idle(), tip());
+  }
 }

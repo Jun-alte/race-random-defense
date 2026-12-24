@@ -7,7 +7,7 @@ import {
   MINER_COST, MINER_PERIOD, MINE_COST, RACES, ROWS, SPAWN_EVERY, SPAWN_INCOME, TICK_RATE, TOWER_HP, UNITS, UNITS_PER_BUILDING,
   UPGRADES, UPGRADE_COST, UPGRADE_POWER, WALL_HP,
 } from '../rules/data.js';
-import { Report, clockText } from './report.js';
+import { IDLE_GOLD, Report, clockText } from './report.js';
 
 // 건물 카드를 고르는 키. 자판의 자리(code)와 카드에 적는 글자다
 export const CARD_KEYS = {
@@ -829,6 +829,9 @@ export class Hud {
     if (!me.built) return '위에서 지을 건물을 고르세요. 비싼 건물일수록 강한 유닛이 많이 나옵니다.';
     if (army.length < 3 && plan.gold >= BUILD_COST[0]) {
       return `건물을 더 지으세요. ${SPAWN_EVERY / TICK_RATE}초마다 모든 건물에서 유닛이 나옵니다.`;
+    }
+    if (plan.gold >= IDLE_GOLD && match.battle.counts[side] < match.battle.counts[1 - side]) {
+      return '적의 유닛이 더 많습니다. 쌓아 둔 골드로 건물을 더 짓거나 업그레이드하세요.';
     }
     if (!mines && army.length >= 3 && plan.gold >= MINE_COST) return '광산을 지으면 골드를 따로 벌 수 있습니다. M을 누르고 빈칸을 고르세요.';
     if (mines && !miners) {

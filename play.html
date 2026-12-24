@@ -4029,6 +4029,9 @@ class Hud {
     if (army.length < 3 && plan.gold >= BUILD_COST[0]) {
       return `건물을 더 지으세요. ${SPAWN_EVERY / TICK_RATE}초마다 모든 건물에서 유닛이 나옵니다.`;
     }
+    if (plan.gold >= IDLE_GOLD && match.battle.counts[side] < match.battle.counts[1 - side]) {
+      return '적의 유닛이 더 많습니다. 쌓아 둔 골드로 건물을 더 짓거나 업그레이드하세요.';
+    }
     if (!mines && army.length >= 3 && plan.gold >= MINE_COST) return '광산을 지으면 골드를 따로 벌 수 있습니다. M을 누르고 빈칸을 고르세요.';
     if (mines && !miners) {
       const looking = me.cells[ui.selected]?.kind === MINE;
