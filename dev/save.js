@@ -2,8 +2,9 @@
 // #0 ~ #3이면 종족 짝 하나만, #rest면 나머지 시험만 한다. 나눠서 함께 돌리면 빨리 끝난다.
 
 import { Bot, fillBases } from '../src/rules/bot.js';
+import { BUILD_COST, TOWER_HP, UNITS } from '../src/rules/data.js';
 import { Match } from '../src/rules/match.js';
-import { OLD_SAVE } from './old-save.js';
+import { HAND_SAVE, OLD_SAVE } from './old-save.js';
 
 {
   const out = document.getElementById('out');
@@ -67,24 +68,38 @@ import { OLD_SAVE } from './old-save.js';
     flipped.names.reverse();
     flipped.battle.units.type = plain.battle.units.type.map((type, i) => (plain.battle.units.id[i] ? flip(type) : 0));
     for (const shot of flipped.battle.shots) shot.type = flip(shot.type);
-    for (const me of flipped.sides) {
-      me.hand = me.hand.map(flip);
-      for (const b of me.cells) if (b) b.kind = flip(b.kind);
-    }
-    for (const data of [flipped, plain]) for (const me of data.sides) me.hp = 5e5; // 끝나지 않는 판의 무한은 JSON에 담을 수 없다
+    for (const me of flipped.sides) for (const b of me.cells) if (b) b.kind = flip(b.kind);
+    // 끝나지 않는 판의 무한은 JSON에 담을 수 없다
+    for (const data of [flipped, plain]) for (const me of data.sides) Object.assign(me, { hp: 1e5, walls: me.walls.map(() => 1e4) });
     say(`유닛의 번호가 바뀌어도 똑같은지: ${JSON.stringify(Match.restore(flipped)?.save()) === JSON.stringify(plain)}`);
 
-    const old = Match.restore(OLD_SAVE);
-    const rest = play(old);
-    const from = `${old.battle.counts.join(' 대 ')}명, 성벽 ${old.sides.map(({ hp }) => Math.round(hp)).join(' 대 ')}`;
-    while (old.winner < 0 && old.tick < 40000) rest();
-    say(`앞서 올린 판의 저장(틱 ${OLD_SAVE.tick}, ${from}): 틱 ${old.tick}에 ${old.winner}번 진영이 이겼다`);
+    // 무작위로 소환하던 판의 저장. 보관함에 있던 건물은 골드가 되고, 성벽의 체력은 탑이 이어받고, 나머지는 그대로다
+    for (const [title, data] of [['두 종족 판', OLD_SAVE], ['보관함이 있던 판', HAND_SAVE]]) {
+      const old = Match.restore(data);
+      if (!old) {
+        say(`${title}의 저장: 되살리지 못했다`);
+        continue;
+      }
+      // 두 종족 판은 언데드와 기계족뿐이라 번호의 순서가 지금과 같다
+      const cost = (kind) => BUILD_COST[(data.names ? UNITS.find(({ name }) => name === data.names[kind]) : UNITS[kind]).level];
+      const right = old.sides.every((me, side) => {
+        const { gold, hand, summons, cells, hp } = data.sides[side];
+        return me.gold === gold + hand.reduce((sum, kind) => sum + cost(kind), 0) && me.built === summons && !('hand' in me)
+          && me.cells.filter(Boolean).length === cells.filter(Boolean).length && Math.abs(me.hp / TOWER_HP - hp / 800000) < 1e-6;
+      });
+      const gold = data.sides.map((me, side) => `${me.gold}과 ${me.hand.length}채 → ${old.sides[side].gold}`).join(' · ');
+      const from = `${old.battle.counts.join(' 대 ')}명, 골드 ${gold}, 탑 ${old.sides.map(({ hp }) => Math.round(hp)).join(' 대 ')}`;
+      const rest = play(old);
+      while (old.winner < 0 && old.tick < 40000) rest();
+      say(`${title}의 저장(틱 ${data.tick}, ${from}): 옮긴 값이 ${right ? '맞다' : '틀리다'}. 틱 ${old.tick}에 ${old.winner}번 진영이 이겼다`);
+    }
 
     const fresh = new Match(1, ['undead', 'machine']).save();
     const odd = [
-      null, undefined, 3, {}, { ...fresh, shape: 0 }, { ...fresh, battle: null }, { ...fresh, sides: null },
-      { ...fresh, names: [], sides: fresh.sides.map((me) => ({ ...me, hand: [0] })) },
+      null, undefined, 3, {}, { ...fresh, shape: 0 }, { ...fresh, shape: 1 }, { ...fresh, battle: null }, { ...fresh, sides: null },
+      { ...fresh, names: [], sides: fresh.sides.map((me) => ({ ...me, cells: me.cells.map(() => ({ kind: 0, queue: 0, miners: 0, gems: 0 })) })) },
       { ...fresh, sides: fresh.sides.map((me) => ({ ...me, cells: me.cells.slice(0, 24) })) },
+      { ...HAND_SAVE, sides: HAND_SAVE.sides.map((me) => ({ ...me, hand: [999] })) },
     ];
     say(`되살릴 수 없는 저장이 모두 null인지: ${odd.every((data) => Match.restore(data) === null)}`);
   }

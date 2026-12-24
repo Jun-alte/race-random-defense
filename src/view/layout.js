@@ -1,9 +1,9 @@
 // 기지가 보이는 자리. 규칙은 칸 번호만 알고, 칸이 화면 어디에 있는지는 여기서만 정한다.
 // 전장(높이 0)의 뒤쪽, 화면에서는 위쪽에 언덕이 있고 두 기지가 그 위에 나란히 놓인다.
 
-import { COLS, HALF_DEPTH, ROWS, WALL } from '../rules/data.js';
+import { COLS, EDGE, HALF_DEPTH, ROWS } from '../rules/data.js';
 
-export const HALF_WIDTH = WALL + 7.5; // 가운데에서 화면에 보이는 좌우 끝까지
+export const HALF_WIDTH = EDGE + 2.5; // 가운데에서 화면에 보이는 좌우 끝까지
 export const CLIFF = -HALF_DEPTH - 1.5; // 절벽의 y. 이보다 뒤는 언덕 위다
 export const BASE_HEIGHT = 5; // 언덕의 높이
 

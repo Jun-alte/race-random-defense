@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>종족 랜덤 디펜스</title>
-<meta name="claude:search" content="종족을 골라 컴퓨터나 같은 링크를 연 사람과 겨루는 3D 웹 디펜스 게임이다. 건물을 무작위로 소환해 칸에 놓고, 같은 건물 3채를 합쳐 레벨을 올리고, 광산에서 골드를 벌어 수백 명의 군대로 상대 기지를 무너뜨린다. 초록 게임 테이블 위에서 로우폴리 장난감 병사들이 싸우는 모습이고, 캐슬 파이트와 랜덤 디펜스를 섞은 방식이다.">
+<meta name="claude:search" content="종족을 골라 컴퓨터나 같은 링크를 연 사람과 겨루는 3D 웹 디펜스 게임이다. 종족마다 열두 가지인 건물 가운데 원하는 것을 골라 기지에 짓고, 같은 건물 3채를 합쳐 레벨을 올리고, 광산에서 골드를 벌어 수백 명의 군대로 상대의 성벽과 탑을 무너뜨린다. 초록 게임 테이블 위에서 로우폴리 장난감 병사들이 싸우는 모습이고, 캐슬 파이트와 랜덤 디펜스를 섞은 방식이다.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 :root {
@@ -41,39 +41,42 @@ body:not([data-online]) #leave,
 body[data-online] :is(#speed, #stop) { display: none; }
 
 /* 위: 기지를 다루는 것. 바로 아래에 내 기지가 보인다 */
-#tray { position: fixed; inset: 0 0 auto; display: grid; grid-template: "purse actions hand info system" / 144px 150px auto minmax(0, 1fr) 106px; gap: 8px 16px; align-items: center; padding: 8px 16px; background: var(--felt); }
-#purse { grid-area: purse; color: var(--felt-text); font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-#purse p:first-child { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; color: var(--paper); font-size: 32px; line-height: 1.1; }
-#payIncome { color: var(--gold); font-weight: 700; }
+#tray { position: fixed; inset: 0 0 auto; display: grid; grid-template: "purse cards info system" / 128px minmax(0, max(838px, 48vw)) minmax(344px, 1fr) 100px; gap: 8px 12px; align-items: center; padding: 8px 12px; background: var(--felt); }
+#purse { grid-area: purse; color: var(--felt-text); font-size: 13px; line-height: 17px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#purse p:first-child { display: flex; align-items: center; gap: 8px; color: var(--paper); font-size: 30px; line-height: 32px; }
+#payIncome { margin-left: 5px; color: var(--gold); font-weight: 700; }
 .coin { flex: none; display: inline-block; width: .8em; height: .8em; border-radius: 50%; background: var(--gold); box-shadow: inset 0 0 0 .13em var(--gold-low); }
 
-#actions { grid-area: actions; display: grid; gap: 6px; }
-#actions button { display: flex; align-items: center; gap: 7px; padding: 0 12px; font-weight: 700; white-space: nowrap; }
-#actions span { display: flex; align-items: center; gap: 5px; margin-left: auto; font-variant-numeric: tabular-nums; }
-#summon { min-height: 50px; background: var(--gold); color: var(--ink); font-size: 18px; box-shadow: inset 0 -4px 0 var(--gold-low); }
-#summon .coin { background: #fff1c2; }
-#summon:active:enabled { box-shadow: inset 0 -1px 0 var(--gold-low); }
-#mine[aria-pressed=true] { box-shadow: 0 0 0 3px var(--gold); }
-#actions button:disabled { background: var(--felt-off); color: #8ba598; box-shadow: none; }
-#actions button:disabled .coin { background: #6f8a7d; box-shadow: none; }
-
-#hand { grid-area: hand; display: flex; gap: 8px; }
-.card { position: relative; flex: 0 1 84px; width: 84px; height: 100px; padding: 0; background: var(--paper); color: var(--ink); overflow: hidden; touch-action: none; transition: translate .12s; }
-.card img { display: block; width: 100%; height: 74px; object-fit: contain; }
-.card b { display: block; font-size: 13px; line-height: 26px; white-space: nowrap; }
-.card kbd { position: absolute; top: 3px; left: 7px; opacity: .8; }
-.card em { position: absolute; right: 4px; bottom: 29px; }
-.card em[data-level="0"] { display: none; }
-.card span { position: absolute; top: 4px; right: 4px; }
-.card[aria-pressed=true] { translate: 0 4px; box-shadow: 0 0 0 4px var(--gold); }
-.card:disabled { background: none; border: 2px dashed var(--felt-high); color: var(--felt-text); }
-.card:disabled :is(img, em, b, span) { display: none; }
-.card.waiting { opacity: .4; animation: breathe .8s infinite; }
-.card.waiting:disabled { border-color: var(--gold); }
+/* 건물 카드. 레벨 차례로 놓는다. 같은 레벨은 바탕과 값의 색이 같다. 광산도 같은 모양이다 */
+#cards { grid-area: cards; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.card { --face: 32px; position: relative; display: grid; grid-template: 1fr 1fr / var(--face) minmax(0, 1fr); column-gap: 3px; width: 100%; height: 48px; padding: 0 1px 0 0; border-radius: 8px; background: var(--paper); color: var(--ink); font-size: 13px; text-align: left; white-space: nowrap; overflow: hidden; touch-action: none; }
+.card[data-level="1"] { background: #dbeed6; }
+.card[data-level="2"] { background: #e5daf6; }
+.card[data-level="3"] { background: #fbe2a0; }
+.card img { grid-row: 1 / 3; display: block; width: 100%; height: 48px; object-fit: contain; }
+.card b { align-self: end; line-height: 21px; letter-spacing: -.04em; }
+.card em { align-self: start; justify-self: start; display: flex; align-items: center; gap: 3px; padding: 0 5px; font-variant-numeric: tabular-nums; }
+.card em small { display: none; font-size: 13px; }
+.card kbd { position: absolute; padding: 0 4px; border-radius: 0 0 6px; background: rgb(255 255 255 / .7); line-height: 15px; opacity: 1; }
+.card .gem { position: absolute; top: 3px; left: calc(var(--face) - 13px); width: 11px; height: 11px; padding: 0; border-radius: 50%; }
+.card:hover { box-shadow: 0 0 0 2px var(--paper); }
+.card[aria-pressed=true] { z-index: 1; box-shadow: 0 0 0 3px var(--gold); }
+.card.poor::after { content: ""; position: absolute; inset: 0; background: rgb(23 56 45 / .48); } /* 골드가 모자라다. 그래도 고를 수 있다 */
+/* 기지에 있는 같은 건물의 수. 둘이면 하나만 더 지으면 합칠 수 있어서 금색이다. 전설은 합치지 않으므로 빈 점이 없다 */
+.pips { position: absolute; bottom: 2px; left: 0; display: flex; justify-content: center; gap: 2px; width: var(--face); }
+.pips i { width: 8px; height: 8px; border: 1px solid var(--ink); border-radius: 50%; background: #fff; }
+[data-copies="0"] .pips { display: none; }
+[data-level="3"] .pips i { opacity: 0; }
+:is([data-copies="1"] .pips i:nth-child(1), [data-copies="2"] .pips i:nth-child(-n+2), [data-copies="3"] .pips i) { background: var(--ink); opacity: 1; }
+:is([data-copies="2"] .pips i:nth-child(-n+2), [data-copies="3"] .pips i) { background: var(--gold); }
+#mine { grid-template-columns: var(--face) auto minmax(0, 1fr); height: 47px; margin-top: 4px; }
+#mine em { align-self: end; margin: 0 0 1px 3px; }
+#mineIncome { grid-column: 2 / 4; font-size: 13px; line-height: 18px; }
 em[data-level] { padding: 0 6px; border-radius: 6px; background: var(--ink-low); color: #fff; font-size: 13px; font-style: normal; font-weight: 700; line-height: 19px; white-space: nowrap; }
 em[data-level="1"] { background: #1f7a55; }
 em[data-level="2"] { background: #7346b8; }
 em[data-level="3"] { background: var(--gold); color: var(--ink); }
+em[data-level="3"] .coin { background: #fff1c2; }
 
 /* 정령족의 속성. 색은 models-spirit.js의 불, 얼음, 바람, 땅과 맞춘다 */
 .gem { flex: none; display: inline-block; padding: 0 5px; border-radius: 6px; box-shadow: inset 0 0 0 1px rgb(29 38 33 / .35); color: var(--ink); font-size: 13px; font-style: normal; font-weight: 700; line-height: 18px; white-space: nowrap; }
@@ -84,23 +87,24 @@ em[data-level="3"] { background: var(--gold); color: var(--ink); }
 .traits { display: flex; flex-wrap: wrap; gap: 5px 14px; }
 .trait { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
 .trait small { font-size: 13px; }
-:is(#payIncome, #infoElement, #infoGems, #infoLane, .traits):empty { display: none; }
+:is(#payIncome, #infoElement, #infoGems, #infoNote, .traits):empty { display: none; }
 
 #info, #infoEmpty { grid-area: info; justify-self: center; }
-#info { display: grid; grid-template-columns: 88px minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%; max-width: 600px; height: 100px; padding-right: 10px; border-radius: 10px; background: var(--paper); color: var(--ink); overflow: hidden; }
-#info img { display: block; width: 100%; height: 100px; object-fit: contain; }
-#info h2 { display: flex; align-items: center; gap: 7px; font-size: 17px; line-height: 1.3; white-space: nowrap; }
+#info { display: grid; grid-template-columns: minmax(0, 1fr) 142px; gap: 8px; align-items: center; width: 100%; max-width: 620px; height: 100px; padding: 0 8px 0 12px; border-radius: 10px; background: var(--paper); color: var(--ink); overflow: hidden; }
+#info img { display: none; width: 100%; height: 100px; object-fit: contain; }
+#info h2 { display: flex; align-items: center; gap: 4px; font-size: 16px; line-height: 1.3; white-space: nowrap; }
 #info p { color: var(--ink-low); font-size: 13px; line-height: 1.35; }
 #infoFrom { white-space: nowrap; }
+#infoFrom b { color: #1b5fc7; }
 #infoGems { display: flex; align-items: center; gap: 3px; white-space: nowrap; }
 #infoGems span { margin-right: 3px; }
 #info #infoPower { color: #1b5fc7; font-weight: 700; }
-#infoFoe { padding: 0 6px; border-radius: 6px; background: #c9362c; color: #fff; font-size: 13px; font-style: normal; font-weight: 700; line-height: 19px; }
-#infoLane { display: grid; place-items: center; min-height: 44px; }
-#info #infoLane { color: var(--ink); font-size: 14px; font-weight: 700; }
-#infoSide { display: grid; gap: 5px; width: 152px; }
+#infoFoe { padding: 0 5px; border-radius: 6px; background: #c9362c; color: #fff; font-size: 13px; font-style: normal; font-weight: 700; line-height: 19px; }
+#infoNote { display: grid; place-items: center; min-height: 40px; text-align: center; text-wrap: balance; }
+#info #infoNote { color: var(--ink); font-weight: 700; }
+#infoSide { display: grid; gap: 5px; }
 #infoSide:has(dl > :nth-child(5)) { gap: 3px; line-height: 1.25; } /* 치료하는 유닛은 능력치가 세 줄이다 */
-#infoStats, #codex dl { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; font-size: 13px; }
+#infoStats, #codex dl { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; font-size: 13px; }
 :is(#infoStats, #codex dl) div { display: flex; justify-content: space-between; }
 :is(#infoStats, #codex dl) dt { color: var(--ink-low); }
 :is(#infoStats, #codex dl) dd { font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -117,20 +121,26 @@ em[data-level="3"] { background: var(--gold); color: var(--ink); }
 #system button { padding: 0; font-weight: 700; white-space: nowrap; }
 #stop, #leave { grid-column: 1 / -1; grid-row: 2; }
 #leave[data-sure=true] { background: var(--foe); }
-#sound { position: fixed; top: 8px; right: 16px; display: grid; place-items: center; width: 51px; min-height: 48px; padding: 0; }
+#sound { position: fixed; top: 8px; right: 12px; display: grid; place-items: center; width: 48px; min-height: 48px; padding: 0; }
 #sound[data-muted=true] .on, #sound[data-muted=false] .off { display: none; }
 #meter { position: fixed; top: 22px; right: 64px; padding: 3px 10px; border-radius: 8px; background: var(--felt); color: var(--felt-text); font-size: 13px; font-variant-numeric: tabular-nums; pointer-events: none; }
 body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12px; right: 12px; width: 44px; min-height: 44px; background: var(--felt); }
 
-/* 아래: 전장의 상태. 왼쪽이 내 성벽, 오른쪽이 상대 성벽이다 */
-#status { position: fixed; inset: auto 0 0; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 28px; align-items: center; min-height: 40px; padding: 3px 16px 0; background: var(--felt); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.base { display: flex; align-items: center; gap: 12px; }
-.base span { min-width: 2.6em; font-weight: 800; }
-.bar { flex: 1; height: 14px; border-radius: 7px; background: var(--felt-low); overflow: hidden; }
-.bar i { display: block; height: 100%; background: var(--home); transform-origin: 0 50%; transition: transform .2s; }
-#foe { flex-direction: row-reverse; }
-#foe span { text-align: right; }
-#foe .bar i { background: var(--foe); transform-origin: 100% 50%; }
+/* 아래: 전장의 상태. 왼쪽이 우리, 오른쪽이 상대다. 성벽은 길마다 한 토막이고, 전장에서처럼 맨 위 길부터 쌓는다 */
+#status { position: fixed; inset: auto 0 0; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 24px; align-items: center; min-height: 45px; padding: 3px 12px 0; background: var(--felt); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.base { --side: var(--home); display: grid; grid-template: "race bar hp walls" / auto minmax(0, 1fr) auto auto; gap: 2px 12px; align-items: center; }
+#foe { --side: var(--foe); grid-template: "walls hp bar race" / auto auto minmax(0, 1fr) auto; }
+.base > b { grid-area: race; }
+.base > span { grid-area: hp; min-width: 2.7em; font-weight: 800; }
+#foe > span { text-align: right; }
+.bar { grid-area: bar; height: 16px; border-radius: 8px; background: var(--felt-low); overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--side); transform-origin: 0 50%; transition: transform .2s; }
+#foe .bar i { transform-origin: 100% 50%; }
+.walls { grid-area: walls; display: flex; align-items: center; gap: 6px; color: var(--felt-text); font-size: 13px; }
+.walls div { display: grid; gap: 2px; }
+.walls i { width: 30px; height: 6px; border-radius: 2px; background: linear-gradient(90deg, var(--side) calc(var(--rest, 1) * 100%), var(--felt-low) 0); }
+#foe .walls i { rotate: 180deg; }
+.walls .broken { background: none; box-shadow: inset 0 0 0 1px #6f8a7d; }
 #clock { display: flex; align-items: baseline; gap: 16px; }
 #countdown { display: inline-block; min-width: 1.25em; margin-left: 2px; font-size: 24px; line-height: 1; text-align: right; }
 :is(#elapsed, #crowd) { color: var(--felt-text); }
@@ -139,6 +149,9 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
 /* 기지와 전장 사이의 절벽에 뜨는 글. 높이는 Hud.placeNote가 정한다 */
 #tip, #band { position: fixed; top: var(--cliff, 50%); left: 50%; translate: -50% -50%; width: max-content; max-width: calc(100vw - 24px); padding: 6px 16px; border-radius: 17px; background: var(--ink); text-align: center; pointer-events: none; }
 #tip:empty { display: none; }
+#tip[data-tone=good] { background: #2059c4; }
+#tip[data-tone=bad] { background: #c9362c; }
+#tip[data-tone=warn] { background: var(--gold); color: var(--ink); font-weight: 700; }
 #band { background: var(--gold); color: var(--ink); font-weight: 700; }
 
 /* 처음 해 보는 종족의 고유 규칙. 안내 글 바로 아래, 유닛이 나오기 전의 빈 전장 위에 뜬다 */
@@ -148,13 +161,13 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
 #lesson button { padding: 0 18px; background: var(--paper-low); font-weight: 700; }
 #lessonRule { font-weight: 700; }
 #lessonAdvice { color: var(--ink-low); }
+#lessonGoal { padding-top: 8px; border-top: 2px solid var(--paper-low); }
 
-/* 보낸 조작이 적용되기를 기다리는 칸과 카드 */
+/* 보낸 조작이 적용되기를 기다리는 칸 */
 #marks { position: fixed; inset: 0; pointer-events: none; }
 #marks i, .ring { display: block; width: 34px; height: 34px; border: 5px dotted var(--gold); border-radius: 50%; animation: turn 2.4s linear infinite; }
 #marks i { position: absolute; top: -17px; left: -17px; }
 @keyframes turn { to { rotate: 1turn; } }
-@keyframes breathe { 50% { opacity: .75; } }
 
 /* 시작 메뉴 */
 #menu { position: fixed; inset: auto 0 0; display: grid; grid-template: "intro rivals" auto "intro races" auto / clamp(264px, 22%, 340px) minmax(0, 1fr); gap: 12px 18px; max-height: 100%; padding: 14px 16px 16px; background: var(--felt); overflow-y: auto; }
@@ -239,21 +252,34 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
 #codexList img { grid-row: 1 / 3; display: block; width: 100%; height: 100%; object-fit: contain; }
 #codexList article div { padding: 8px 12px 0; }
 #codexList h4 { display: flex; align-items: center; gap: 7px; font-size: 17px; line-height: 1.3; }
-#codexList article div p { margin-bottom: 4px; color: var(--ink-low); font-size: 13px; }
+#codexList article div p { display: flex; gap: 8px; margin-bottom: 4px; color: var(--ink-low); font-size: 13px; }
+#codexList article div p span { color: var(--ink); font-weight: 700; }
+.flies { display: inline-block; padding: 0 6px; border-radius: 6px; background: #2b77b8; color: #fff; font-style: normal; font-weight: 700; }
 #codexList article div div { padding: 0; }
 #codexList article > p { padding: 4px 12px 9px; font-size: 13px; line-height: 1.35; }
 
-/* 좁은 화면: 정보 창은 그림을 빼고, 더 좁으면 둘째 줄로 내려간다. 높이는 늘 비워 두어 화면이 움직이지 않게 한다 */
-@media (min-width: 1260px) and (max-width: 1399px) {
-  #tray { grid-template-columns: 134px 150px auto minmax(0, 1fr) 106px; column-gap: 14px; }
-  .card { flex-basis: 80px; }
-  #hand { gap: 7px; }
-  #info { grid-template-columns: minmax(0, 1fr) auto; padding-left: 14px; }
-  #info img, #infoGems span, #infoFoe:not([hidden]) ~ #infoElement { display: none; }
+/* 화면이 넓으면 카드와 정보 창에 더 보여 주고, 좁으면 정보 창이 둘째 줄로 내려간다. 정보 창의 자리는 늘 비워 두어 화면이 움직이지 않게 한다 */
+@media (min-width: 1400px) {
+  .card { --face: 44px; column-gap: 6px; padding-right: 4px; font-size: 14px; }
+  .card b { letter-spacing: normal; }
+  #mine { --face: 36px; column-gap: 4px; }
+}
+@media (min-width: 1470px) {
+  .card em small { display: inline; }
+}
+@media (min-width: 1560px) {
+  #info { grid-template-columns: 64px minmax(0, 1fr) 156px; padding-left: 0; }
+  #info img { display: block; }
+  #info h2 { font-size: 17px; }
+}
+@media (min-width: 1700px) {
+  #info { grid-template-columns: 88px minmax(0, 1fr) 156px; gap: 12px; }
+}
+@media (max-width: 1699px) {
+  #infoGems span, #infoFoe:not([hidden]) ~ #infoElement { display: none; }
 }
 @media (max-width: 1259px) {
-  #tray { grid-template: "purse actions hand system" "info info info info" 100px / 144px 150px minmax(0, 1fr) 106px; }
-  #hand { justify-content: center; }
+  #tray { grid-template: "purse cards system" "info info info" 100px / 128px minmax(0, 1fr) 100px; }
   #tip, #band { padding: 3px 14px; }
   #codexRule { order: 1; flex-basis: 100%; }
   #codexClose { margin-left: auto; }
@@ -267,22 +293,23 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
   .many .race small { grid-area: 2 / 1 / 3 / -1; }
 }
 @media (max-width: 939px) {
-  #tray { grid-template: "purse actions system" "hand hand hand" "info info info" 100px / minmax(0, 1fr) auto auto; gap: 8px 12px; }
-  #purse { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; align-items: center; }
-  #purse p { line-height: 1.25; } /* 왕국군은 세 줄이다. 그래도 버튼보다 높아지지 않게 한다 */
-  #purse p:first-child { grid-row: 1 / span 3; margin: 0; font-size: 28px; }
+  #tray { grid-template: "purse system" "cards cards" "info info" 100px / minmax(0, 1fr) auto; }
+  #purse { display: grid; grid-template-columns: auto minmax(0, 1fr) 140px; gap: 0 14px; align-items: center; }
+  #purse p:first-child { font-size: 28px; }
+  #mine { margin: 0; }
   #lesson { gap: 4px; padding: 6px 16px 12px; }
   #lesson header { margin-right: -10px; }
-  #actions { grid-auto-flow: column; }
-  #actions button { min-height: 50px; }
   #system { grid-template: 50px / 54px 60px 51px; }
   #stop { grid-area: 1 / 2; }
   #leave { grid-area: 1 / 1 / 2 / 3; }
-  #sound { min-height: 50px; }
-  #status { gap: 14px; min-height: 50px; padding-inline: 12px; }
-  .base { flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; }
-  .base span { min-width: 0; }
-  .bar { order: 1; flex: 0 0 100%; height: 11px; }
+  #sound { width: 51px; min-height: 50px; }
+  #status { gap: 12px; min-height: 50px; }
+  .base { grid-template: "race hp walls" "bar bar walls" / minmax(0, 1fr) auto auto; gap: 2px 8px; }
+  #foe { grid-template: "walls hp race" "walls bar bar" / auto auto minmax(0, 1fr); }
+  .base > span { min-width: 0; }
+  .base > b span:first-child, .walls span { display: none; }
+  #foe > b { text-align: right; }
+  .bar { height: 11px; }
   #clock { display: grid; justify-items: center; gap: 0 10px; grid-template-columns: auto auto; }
   #clock p { grid-column: 1 / -1; }
   :is(#elapsed, #crowd) { font-size: 13px; }
@@ -296,14 +323,14 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
   .race { grid-template-columns: 38% minmax(0, 1fr); }
 }
 @media (max-width: 679px) {
-  #tray { grid-template: "purse system" "actions actions" "hand hand" "info info" 100px / minmax(0, 1fr) auto; }
-  #actions { grid-auto-columns: 1fr; }
+  #purse { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  #purse p:nth-child(2) { display: none; }
+  #cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   #races, #races.many { grid-auto-flow: row; grid-template-columns: 1fr; }
   .race { height: auto; }
   #rivalPicks label { padding: 0 13px; }
   #codexList section { grid-template-columns: 1fr; }
-  #info { grid-template-columns: minmax(0, 1fr) auto; padding-left: 14px; }
-  #info img, kbd, #crowd { display: none; }
+  kbd, #crowd { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
@@ -317,16 +344,13 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
 <header id="tray">
   <section id="purse" aria-label="골드">
     <p><i class="coin"></i><b id="gold"></b></p>
-    <p id="spawnIncome"></p>
-    <p id="payIncome"></p>
-    <p id="mineIncome"></p>
+    <p><span id="spawnIncome"></span><span id="payIncome" title="살아 있는 유닛이 많아서 더 버는 골드"></span></p>
+    <button id="mine" class="card" type="button" aria-pressed="false">
+      <img alt="" draggable="false"><b>광산</b><em data-level="0"><i class="coin"></i><span id="mineCost"></span></em><small id="mineIncome"></small><kbd>M</kbd>
+    </button>
   </section>
-  <section id="actions" aria-label="짓기">
-    <button id="summon" type="button">소환 <kbd>Space</kbd><span><i class="coin"></i><b id="summonCost"></b></span></button>
-    <button id="mine" type="button" aria-pressed="false">광산 <kbd>M</kbd><span><i class="coin"></i><b id="mineCost"></b></span></button>
-  </section>
-  <section id="hand" aria-label="보관함"></section>
-  <section id="info" aria-label="고른 건물" hidden>
+  <section id="cards" aria-label="지을 건물"></section>
+  <section id="info" aria-label="건물 정보" hidden>
     <img id="infoImage" alt="">
     <div>
       <h2><span id="infoName"></span><em id="infoFoe" hidden>상대</em><em id="infoLevel"></em><span id="infoElement"></span></h2>
@@ -337,11 +361,11 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
     </div>
     <div id="infoSide">
       <dl id="infoStats"></dl>
-      <p id="infoLane"></p>
+      <p id="infoNote"></p>
       <button id="infoAction" type="button"></button>
     </div>
   </section>
-  <p id="infoEmpty">카드나 건물을 누르면 여기에 능력치가 나옵니다.</p>
+  <p id="infoEmpty">카드에 마우스를 올리거나 건물을 누르면 여기에 능력치가 나옵니다.</p>
   <section id="system" aria-label="판">
     <button id="speed" type="button" aria-label="게임 속도 바꾸기"></button>
     <button id="stop" type="button">멈춤</button>
@@ -357,30 +381,33 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
   <p id="lessonRule"></p>
   <p id="lessonGems" class="traits"></p>
   <p id="lessonAdvice"></p>
+  <p id="lessonGoal"><b>이기는 방법</b> 상대의 탑을 먼저 무너뜨리세요. 탑 앞의 성벽은 길마다 따로 무너집니다. 비행 유닛은 성벽을 넘어가는 대신 탑에 피해를 덜 줍니다.</p>
 </section>
 
 <footer id="status">
-  <section id="home" class="base" aria-label="내 성벽">
-    <b id="homeRace"></b>
+  <section id="home" class="base" aria-label="우리 진영">
+    <b><span>우리 탑 · </span><span id="homeRace"></span></b>
     <div class="bar"><i id="homeBar"></i></div>
     <span id="homeHp"></span>
+    <div class="walls"><span>성벽</span><div id="homeWalls" role="img"></div></div>
   </section>
   <section id="clock" aria-label="시간">
     <p>다음 유닛<b id="countdown"></b>초</p>
     <time id="elapsed" title="경과 시간"></time>
     <span id="crowd"></span>
   </section>
-  <section id="foe" class="base" aria-label="상대 성벽">
-    <b id="foeRace"></b>
+  <section id="foe" class="base" aria-label="상대 진영">
+    <b><span>상대 탑 · </span><span id="foeRace"></span></b>
     <div class="bar"><i id="foeBar"></i></div>
     <span id="foeHp"></span>
+    <div class="walls"><div id="foeWalls" role="img"></div><span>성벽</span></div>
   </section>
   <i id="countBar"></i>
 </footer>
 <main id="menu">
   <div id="intro">
     <h1>종족 랜덤 디펜스</h1>
-    <p>위쪽 기지에 건물을 지으면, 아래 전장으로 유닛이 쏟아져 나가 상대 성벽을 무너뜨립니다.</p>
+    <p>원하는 건물을 골라 위쪽 기지에 지으면, 아래 전장으로 유닛이 쏟아져 나갑니다. 상대의 탑을 먼저 무너뜨리면 이깁니다.</p>
     <nav>
       <button id="savedGame" type="button" hidden></button>
       <button id="menuCodex" type="button">유닛 도감</button>
@@ -429,7 +456,7 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
     <dl>
       <div><dt>상대</dt><dd id="resultRival"></dd></div>
       <div><dt>걸린 시간</dt><dd id="resultTime"></dd></div>
-      <div><dt>소환</dt><dd id="resultSummons"></dd></div>
+      <div><dt>지은 건물</dt><dd id="resultBuilt"></dd></div>
       <div><dt>최고 레벨</dt><dd id="resultLevel"></dd></div>
     </dl>
     <nav><button id="toMenu" type="button">메뉴로</button><button id="again" class="main" type="button">다시 하기</button></nav>

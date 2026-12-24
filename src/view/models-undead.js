@@ -30,7 +30,7 @@ const GRAVE_GHOST = 0xd8def6;
 const UNDEAD_CLOSED = [0, 0, 0];
 
 // 해골 머리. y는 턱 밑, z는 머리 가운데다.
-function boneSkull(s, y, z, size = 1, { eye = BONE_HOLLOW, glow = false } = {}) {
+export function boneSkull(s, y, z, size = 1, { eye = BONE_HOLLOW, glow = false } = {}) {
   s.box(0, y, z + 0.05 * size, 0.42 * size, 0.2 * size, 0.44 * size, BONE_SHADE); // 턱
   s.box(0, y + 0.16 * size, z, 0.68 * size, 0.48 * size, 0.64 * size, BONE_LIGHT, { top: 0.82 });
   return eyes(s, y + 0.21 * size, z + 0.31 * size, eye, { gap: 0.15 * size, size: 0.17 * size, glow });
@@ -338,22 +338,6 @@ export const UNDEAD_MODELS = {
   undead1: (s) => graveBase(s, 1),
   undead2: (s) => graveBase(s, 2),
   undead3: (s) => graveBase(s, 3),
-
-  // 성벽 한 토막. 양쪽 진영이 돌려 쓸 수 있게 앞뒤(x) 모양이 같다.
-  wallUndead(s) {
-    s.box(0, 0, 0, 1.16, 0.34, 4.2, GRAVE_STONE_DEEP);
-    s.box(0, 0.3, -1.38, 0.96, 1.2, 1.36, GRAVE_STONE, { top: 0.94 });
-    s.box(0, 0.3, 0, 1, 1.36, 1.4, 0xb8b0c6, { top: 0.94 });
-    s.box(0, 0.3, 1.38, 0.96, 1.14, 1.36, GRAVE_STONE, { top: 0.94 });
-    s.box(0, 0.72, 0, 1.08, 0.44, 4.08, GRAVE_DYE, { team: 1 });
-    for (const [z, h] of [[-1.72, 1.1], [-1.02, 0.86], [1.02, 0.86], [1.72, 1.1]]) {
-      s.prism(5, 0, 1.38, z, 0.46, h, 0.46, BONE_LIGHT, { top: 0 });
-    }
-    s.box(0, 1.6, 0, 0.72, 0.62, 0.7, BONE_LIGHT, { top: 0.8 }); // 해골
-    for (const d of [-1, 1]) {
-      for (const z of [-0.17, 0.17]) s.box(d * 0.34, 1.72, z, 0.1, 0.2, 0.2, GRAVE_FLAME, { glow: true });
-    }
-  },
 
   deadTree(s) {
     const bark = 0x9b8397;

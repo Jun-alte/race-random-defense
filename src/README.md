@@ -2,7 +2,7 @@
 
 ## 환경
 
-- 이 PC에는 Node, Python, git이 없다. PowerShell 5.1과 브라우저만 쓴다.
+- 이 PC에는 Node와 Python이 없다. PowerShell 5.1과 브라우저만 쓴다.
 - 외부 라이브러리, 이미지, 모델 파일, 네트워크를 쓰지 않는다. 모든 것을 코드로 만든다.
 - 빌드: `powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1 [페이지] [결과]`
   - 기본은 `index.html` → `play.html`. 시험 페이지는 `dev/이름.html` → `dev/out/이름.html`로 만든다.
@@ -20,10 +20,11 @@
 - 규칙의 (x, y)는 화면의 (x, 0, z = y)다. 위는 +y, 카메라는 +z 쪽 위에서 내려다본다.
 - 0번 진영은 왼쪽, 1번 진영은 오른쪽이다. 내가 1번 진영이면 좌우를 뒤집어(x → −x) 보여 준다. 그래서 내 기지는 늘 왼쪽에 파란색으로 보인다.
 - **기지와 전장은 따로 떨어져 있다.** 전장은 화면 아래쪽(높이 0), 두 기지는 화면 위쪽의 언덕(높이 `BASE_HEIGHT`) 위에 나란히 있고, 그 사이는 절벽이다.
-  - 전장: 두 성벽(x = ±`WALL`) 사이, y는 ±`HALF_DEPTH`. 앞뒤로 다섯 길(`laneY(row)`)로 나뉘고, 길마다 성문이 하나씩 있다. 유닛은 두 성벽 사이에만 있다.
-  - 스스로 쏘는 성벽 토막은 성문 사이와 양 끝에 여섯 개(`towerY(n)`, n = 0~`TOWERS`−1) 있다.
+  - 전장: x는 ±`EDGE`, y는 ±`HALF_DEPTH`. 앞뒤로 다섯 길(`laneY(row)`, 너비 `LANE_WIDTH`)로 나뉜다. 유닛은 자기 쪽 끝(x = ±`EDGE`)에서 들어와 우리 탑과 성벽을 지나 나아간다.
+  - 성벽: 전장을 셋으로 나눈 자리(x = ±`WALL`)에 길마다 한 토막씩 선다. 체력도 토막마다 따로 있고(`match.sides[side].walls[row]`) 한번 무너지면 다시 서지 않는다. 성문은 늘 열려 있어서 우리 유닛은 길의 가운데에서 ±`GATE_HALF` 사이로 지나가고, 상대의 땅 유닛은 토막을 무너뜨려야 지나간다.
+  - 탑: 성벽 뒤, 가운데 길(x = ±`TOWER_X`, y = 0)에 있고 스스로 쏜다. 체력은 `match.sides[side].hp`이고 먼저 무너지는 쪽이 진다.
   - 기지: 진영마다 5줄 × 13열 = 65칸. 줄은 유닛이 나갈 길을(0번 줄 → 맨 뒤 길), 열은 나가는 차례를 정한다(가운데에 가까운 0번 열이 먼저).
-  - 규칙은 칸 번호만 안다. 칸이 보이는 자리 `cellX`, `cellY`, `cellAt`은 `view/layout.js`에 있다.
+  - 규칙은 칸 번호만 안다. 칸이 보이는 자리 `cellX`, `cellY`, `cellAt`과 화면에 보이는 좌우 끝 `HALF_WIDTH`는 `view/layout.js`에 있다.
 - 모델은 앞이 +z, 발바닥이 y = 0이다. 방향 angle은 `Math.atan2(dx, dz)`다.
 - 1920×1080에서 1칸은 약 14픽셀이다. 보통 병사는 키 2칸, 화면에서 17픽셀쯤이다.
 
@@ -40,10 +41,11 @@
 | `src/view/models-undead.js`, `models-machine.js`, `models-kingdom.js`, `models-spirit.js` | 종족별 모델 |
 | `src/view/renderer.js` | WebGL2 렌더러. **그래픽 API 호출은 이 파일에만 둔다.** 나중에 WebGPU로 바꿀 때 이 파일만 갈아 끼운다. |
 | `src/view/scene.js` | 판의 상태를 렌더러 호출로 바꾼다. 유닛, 건물, 효과 |
-| `src/view/scenery.js` | 땅과 절벽, 성문, 성벽 양 끝의 탑, 낮춘 받침대 |
+| `src/view/fort.js` | 종족별 성벽과 탑의 모델. 부서진 정도마다 따로 있다 |
+| `src/view/scenery.js` | 땅과 절벽, 낮춘 받침대. 장면에 나오는 모델은 모두 여기의 `buildScenery(name)`으로 만든다 |
 | `src/view/sound.js` | 소리. 음원 파일 없이 WebAudio로 만든다. |
-| `index.html`, `src/main.js`, `src/view/hud.js` | 메뉴, 조작, 글자와 버튼 |
-| `src/game.js` | `LocalGame`: 컴퓨터와 하는 판을 이끈다. |
+| `index.html`, `src/main.js`, `src/view/hud.js` | 메뉴, 조작, 글자와 버튼. 건물 카드, 정보 창, 탑과 성벽의 체력 |
+| `src/game.js` | `LocalGame`: 컴퓨터와 하는 판을 이끈다. `Plan`: 보낸 조작까지 셈한 내 골드와 칸 |
 | `src/net/lobby.js`, `src/net/duel.js` | 온라인 대전. 상대를 찾고, 조작만 주고받으며 같은 판을 함께 계산한다. |
 | `dev/*` | 시험 페이지 |
 
@@ -60,7 +62,8 @@ renderer.model(name, x, y, z, angle, scale, side, walk = 0, hit = 1, fall = 0, c
   // walk 걸음(라디안), hit 공격 진행 0~1(1이면 쉬는 자세), fall 0 살아 있음, 0~1 쓰러지는 중, 음수면 하얗게 번쩍이는 정도
   // cold 0~1. 추위에 느려진 유닛이 푸르스름해지는 정도
 renderer.cube(x, y, z, yaw, pitch, w, h, d, r, g, b, glow = 0)   // 작은 상자: 화살, 파편, 연결선. 가운데가 (x, y, z)
-renderer.mark(kind, x, z, w, d, r, g, b, a)   // 바닥에 그리는 표시. kind: 'cell' 둥근 네모, 'ring' 고리, 'disc' 부드러운 원, 'lane' 성문에서 뻗는 길 화살표(w가 음수면 -x쪽으로),
+renderer.light(x, y, z, yaw, w, h, d, r, g, b, a)   // 솟아오르는 빛. (x, y, z)는 밑면의 가운데이고 위로 갈수록 옅어진다
+renderer.mark(kind, x, z, w, d, r, g, b, a)   // 바닥에 그리는 표시. kind: 'cell' 둥근 네모, 'ring' 고리, 'disc' 부드러운 원, 'lane' 전장의 끝에서 뻗는 길 화살표(w가 음수면 -x쪽으로),
                                   // 'glow' 바닥이 아니라 유닛 위에 덧칠해 둘레를 밝힌다
 renderer.end()                    // 모아 둔 것을 그린다
 renderer.portrait(names, side, width, height, background)  // 모델 그림을 PNG data URL로 돌려준다. names는 배열, background는 [r, g, b]
@@ -78,11 +81,18 @@ scene.draw(match, camera, { time, part, ticks, look, me = 0 })
   // me 내 진영. 1이면 좌우를 뒤집어서(규칙의 (x, y) → 화면의 (-x, y)) 내 기지가 왼쪽에, 파란색으로 보인다
   // look { side, hover, selected, placing, lifted, foe } 칸 번호는 없으면 -1.
   //   placing: 놓으려는 건물 종류(광산은 MINE), 없으면 null. lifted: 끌고 있는 건물의 칸
-  //   foe: 상대 기지(1 - side)에서 고른 칸. selected처럼 고리와 줄, 성문, 길을 표시하되 붉다(광산이면 고리만). 빼도 된다.
+  //   foe: 상대 기지(1 - side)에서 고른 칸. selected처럼 고리와 줄, 길을 표시하되 붉다(광산이면 고리만). 빼도 된다.
   //     그 칸이 비면(합성 재료로 쓰이면) 아무것도 표시하지 않는다
 ```
 
-`match.battle.events = []`를 넣어야 사건이 쌓인다. 사건: `die {slot, type, side, x, y}`, `burst {type, x, y}`, `rise {x, y}`, `wall {side, x, y}`, `merge {side, cell}`, `heal {side, x, y}`(둘레 `HEAL_RANGE` 안의 아군을 치료했다).
+`match.battle.events = []`를 넣어야 사건이 쌓인다. 사건: `die {slot, type, side, x, y}`, `burst {type, x, y}`, `rise {x, y}`, `wall {side, row, x, y}`(성벽 토막이 맞았다), `breach {side, row}`(성벽 토막이 무너졌다), `tower {side, x, y}`(탑이 맞았다), `merge {side, cell}`, `heal {side, x, y}`(둘레 `HEAL_RANGE` 안의 아군을 치료했다).
+
+### 성벽과 탑
+
+- `match.sides[side].hp`는 탑의 체력이다. 0이 되면 진다. `match.sides[side].walls[row]`는 길마다 있는 성벽 토막의 체력이고, 0이 되면 무너져서 다시 서지 않는다.
+- 상대의 땅 유닛은 그 길의 토막이 서 있으면 성벽에서 막힌다. 우리 유닛은 성문으로 지나고, 비행 유닛은 넘어간다. 성벽을 지난 유닛은 탑으로 간다.
+- `CRUMBLE_FROM`부터 두 탑이 저절로 조금씩 무너져서, 판이 끝없이 길어지지 않는다.
+- 장면은 성벽과 탑의 모습을 사건이 아니라 체력을 보고 정한다. 그래서 저장한 판을 되살려도 제대로 보인다.
 
 ### 종족의 고유 규칙 (`rules/data.js`의 `RACES`)
 
@@ -95,7 +105,7 @@ scene.draw(match, camera, { time, part, ticks, look, me = 0 })
 
 ```js
 match.power(side, cell)      // 그 건물에서 나오는 유닛이 더 받는 힘 { hp, atk, haste, chill }. 앞의 셋은 곱하는 값, chill은 맞은 적을 느리게 하는지
-match.materials(side, cell)  // canMerge가 참일 때만 부른다. 그 칸에서 합성할 때 쓰는 재료와 결과 { hand: 보관함 번호들, cells: 칸 번호들, gems: 새 건물에 남을 속성 }
+match.materials(side, cell)  // canMerge가 참일 때만 부른다. 그 칸에서 합성할 때 쓰는 다른 재료 둘과 남을 속성 { cells: 칸 번호들, gems: 새 건물에 남을 속성 }
 ELEMENTS                     // { fire: { bit, name: '불', gem: 'gemFire', effect: '공격력 +12%' }, ice, wind, earth }
 UNITS[kind].element          // 'fire' | 'ice' | 'wind' | 'earth' | null. 정령족 건물의 타고난 속성. 자기 유닛은 강하게 하지 않고, 합성하면 새 건물에 남는다
 UNITS[kind].heal             // 공격할 때마다 둘레의 아군이 되찾는 체력. 치료하지 않으면 0
@@ -111,11 +121,23 @@ game.match                  // Match
 game.me                     // 내 진영 번호 (혼자 하는 판은 0)
 game.command(action, a, b)  // 내 조작. LocalGame은 바로 적용하고 됐는지를 돌려준다.
                             // Duel은 상대에게 보내고, 보냈으면 true. 0.2~0.5초 뒤 양쪽에서 같은 틱에 적용된다
+                            // 'build' 건물 종류·칸, 'move' 칸·칸, 'merge' 칸, 'mine' 칸, 'hire' 칸
 game.busy                   // 보냈지만 아직 적용되지 않은 내 조작의 수 (LocalGame은 늘 0)
 game.advance(want, each)    // 최대 want틱을 계산하고 실제로 계산한 틱 수를 돌려준다. 한 틱마다 each()를 부른다
 game.state                  // 'play' 진행 중, 'wait' 상대의 신호를 기다림, 'left' 상대가 나감, 'broken' 두 화면의 계산이 어긋남
 game.close()                // 판을 떠난다
 ```
+
+### 조작 (`main.js`)
+
+- 위쪽 판에 내 종족의 건물 12채가 레벨 순서로 카드가 되어 늘 놓여 있다. 카드를 누르거나 자판 1~9, 0, -, =(`CARD_KEYS`)를 누르면 골라지고(`ui.placing`), 빈칸을 누를 때마다 한 채씩 짓는다. 같은 카드, 오른쪽 클릭, Esc로 내려놓는다. 카드를 칸으로 끌어다 놓으면 한 채를 짓고 카드는 내려놓는다.
+- 광산도 카드다(M). `ui.placing`에 건물 종류 대신 `MINE`이 들어간다.
+- 골드가 모자란 카드도 고를 수 있다. 칸을 누르면 얼마가 모자라는지 알려 주고 카드는 그대로 둔다.
+- 카드에 마우스를 올리면 고르지 않아도 정보가 보인다. 카드의 점은 기지에 있는 같은 건물의 수다.
+- 카드를 들고 내 건물을 누르면 카드를 내려놓고 그 건물을 고른다. 상대 건물을 누르면 그 건물의 정보가 보인다(`ui.foe`).
+- E는 합칠 수 있는 건물을 합친다. 건물을 끌면 옮긴다.
+- 조작은 모두 `game.command`로 보내고, 할 수 있는지는 `Plan`에 묻는다. 온라인에서는 적용될 때까지 그 칸에 기다리는 표시가 뜨고, 소리는 적용된 뒤에 난다.
+- 성벽이 무너진 것과 `CRUMBLE_FROM`이 지난 것은 화면이 앞 프레임의 상태와 견주어 알아낸다. 사건을 쓰지 않으므로 이어하기와 온라인에서도 똑같다.
 
 ### 화면을 그리는 때와 새 판이 올라올 때 (`main.js`)
 
@@ -148,9 +170,9 @@ Match.restore(data)         // 저장한 판을 되살린다. 그사이 숫자�
 new Sound()                 // 소리는 아직 나지 않는다
 sound.unlock()              // 첫 클릭이나 키 입력에서 부른다. 여러 번 불러도 된다
 sound.muted                 // 읽고 쓸 수 있다
-sound.play(name)            // 'pick' 'summon' 'rare'(2레벨 이상이 나옴) 'place' 'move' 'merge' 'legend' 'mine' 'hire' 'deny' 'start' 'win' 'lose'
+sound.play(name)            // 'pick' 'place' 'move' 'merge' 'mine' 'hire' 'deny' 'start' 'win' 'lose', 'rare'(3레벨 건물이 생김) 'legend'(전설 건물이 생김)
 sound.absorb(match)         // 한 틱마다 scene.absorb보다 먼저 부른다. 사건을 읽기만 하고 비우지 않는다
-sound.update({ match, mode, speed })   // 프레임마다. 싸움의 크기에 맞춰 배경 소리를 바꾼다
+sound.update({ match, mode, speed = 1, me = 0 })   // 프레임마다. 싸움의 크기에 맞춰 배경 소리를 바꾸고, 판이 끝나면 탑이 쓰러지는 소리를 낸다
 ```
 
 ### Camera (`camera.js`, 완성)
@@ -169,4 +191,5 @@ camera.matrix
 
 `buildModel(name)` → `{ vertices, indices, width, height, depth }`. 꼭짓점 하나는 실수 14개다: 위치 3, 법선 3, 색 3, 칠 1(0~1 진영 색, 2 빛남), 회전축 3, 관절 번호 1.
 관절을 움직이는 셰이더 `JOINT_GLSL`과 색을 정하는 `SHADE_GLSL`은 `look.js`에 있다. 렌더러도 그대로 가져다 쓴다.
-`PLINTH[level]`은 건물 받침대의 높이다. 건물은 받침대 모델(`undead0`~`3`, `machine0`~`3`) 위에 그 건물이 내보내는 유닛을 동상처럼 크게 세워서 그린다.
+`PLINTH[level]`은 건물 받침대의 높이다. 건물은 받침대 모델(`undead0`~`3`처럼 종족 이름과 레벨) 위에 그 건물이 내보내는 유닛을 동상처럼 크게 세워서 그린다.
+성벽과 탑의 모델 이름은 `fort.js` 맨 위에 있다. `dev/models.html`에 `-Hash 'undead:wall-undead-0,tower-undead-0'`처럼 넘기면 하나씩 크게 볼 수 있다.

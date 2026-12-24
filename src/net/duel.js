@@ -15,7 +15,7 @@
 //   beat  값을 보낼 때마다 커지는 번호. 멈춰 있을 때도 살아 있음을 알린다
 //   end   null, 'left' 판을 그만둠, 'broken' 계산이 어긋남
 
-import { CELLS, TICK_RATE } from '../rules/data.js';
+import { CELLS, TICK_RATE, UNITS } from '../rules/data.js';
 import { Match } from '../rules/match.js';
 
 // 시험에서는 가짜 시계를 넣는다
@@ -42,9 +42,12 @@ const DUEL_SILENT_MS = 20000; // 방에는 있지만 신호가 없는 상대를 
 const DUEL_LINGER_MS = 3000; // 판을 떠난 뒤 마지막 값이 전해지도록 방에 남아 있는 시간
 
 // Match.command의 조작. 새 조작을 만들면 여기에도 적어야 상대에게 보낼 수 있다
-const DUEL_ACTIONS = ['summon', 'place', 'move', 'merge', 'mine', 'hire'];
-const DUEL_CODES = DUEL_ACTIONS.length * CELLS * CELLS;
-const duelOrder = (code) => [DUEL_ACTIONS[Math.floor(code / CELLS / CELLS)], Math.floor(code / CELLS) % CELLS, code % CELLS];
+const DUEL_ACTIONS = ['build', 'move', 'merge', 'mine', 'hire'];
+const DUEL_BASE = Math.max(CELLS, UNITS.length); // 조작에 붙는 두 수는 칸이나 건물의 번호다
+const DUEL_CODES = DUEL_ACTIONS.length * DUEL_BASE * DUEL_BASE;
+const duelOrder = (code) => [
+  DUEL_ACTIONS[Math.floor(code / DUEL_BASE / DUEL_BASE)], Math.floor(code / DUEL_BASE) % DUEL_BASE, code % DUEL_BASE,
+];
 
 export const duelWhole = (value, from, to) => Number.isInteger(value) && value >= from && value <= to;
 
@@ -84,8 +87,8 @@ function duelSum({ tick, battle, sides }) {
   for (const me of sides) {
     mixFloat(me.gold);
     mixFloat(me.hp);
-    mix(me.hand.length);
-    me.hand.forEach(mix);
+    me.walls.forEach(mixFloat);
+
     for (const cell of me.cells) {
       mix(cell ? cell.kind : -2);
       if (cell) mix(cell.queue * 16 + cell.miners);
@@ -161,18 +164,15 @@ export class Duel {
   command(action, a = 0, b = 0) {
     if (this.over || this.match.winner >= 0) return false;
     if (this.queue.length + this.log.reduce((sum, entry) => sum + entry.length - 1, 0) >= DUEL_FLIGHT) return false;
-    const soon = this.soon();
-    // 앞서 보낸 조작 때문에 보관함의 차례가 바뀔 수 있으므로, 지금 화면에 보이는 그 건물을 찾는다
-    const hand = action === 'place' ? soon.sides[this.me].hand.indexOf(this.match.sides[this.me].hand[a]) : a;
     const kind = DUEL_ACTIONS.indexOf(action);
-    if (kind < 0 || !duelWhole(hand, 0, CELLS - 1) || !duelWhole(b, 0, CELLS - 1)) return false;
-    if (!soon.command(this.me, action, hand, b)) return false;
-    this.queue.push((kind * CELLS + hand) * CELLS + b);
+    if (kind < 0 || !duelWhole(a, 0, DUEL_BASE - 1) || !duelWhole(b, 0, DUEL_BASE - 1)) return false;
+    if (!this.soon().command(this.me, action, a, b)) return false;
+    this.queue.push((kind * DUEL_BASE + a) * DUEL_BASE + b);
     this.busy++;
     return true;
   }
 
-  // 지금까지 보낸 조작이 모두 적용됐을 때의 판. 내 골드와 보관함과 칸만 앞서 있다.
+  // 지금까지 보낸 조작이 모두 적용됐을 때의 판. 내 골드와 칸만 앞서 있다.
   // 내 진영은 내 조작으로만 바뀌므로, 여기서 되는 조작은 적용될 때도 반드시 된다.
   soon() {
     const { match, me } = this;

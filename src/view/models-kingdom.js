@@ -451,20 +451,6 @@ export const KINGDOM_MODELS = {
   kingdom2: (s) => KINGDOM_base(s, 2),
   kingdom3: (s) => KINGDOM_base(s, 3),
 
-  // 성벽 한 토막. 양쪽 진영이 돌려 쓸 수 있게 앞뒤(x) 모양이 같다. 게임에서는 윗면이 가장 잘 보인다.
-  wallKingdom(s) {
-    s.box(0, 0, 0, 1.18, 0.36, 4.2, KINGDOM_STONE_DEEP);
-    s.box(0, 0.32, 0, 0.98, 1.22, 4.16, KINGDOM_STONE);
-    s.box(0, 0.66, 0, 1.06, 0.5, 4.08, KINGDOM_DYE, { team: 1 });
-    s.box(0, 1.46, 0, 1.18, 0.2, 4.2, KINGDOM_STONE_DEEP);
-    s.box(0, 1.62, 0, 0.84, 0.1, 3.98, KINGDOM_DYE, { team: 1 }); // 성벽 길에 깐 천
-    for (const z of [-1.86, -1.02, 1.02, 1.86]) s.box(0, 1.64, z, 1.12, 0.5, 0.44, KINGDOM_STONE);
-    for (const z of [-1.44, 1.44]) s.box(0, 0.62, z, 1.16, 0.6, 0.44, KINGDOM_GOLD, { top: 0.98 }); // 양쪽 면에 걸린 방패
-    s.box(0, 1.64, 0, 0.94, 0.3, 0.94, KINGDOM_STONE);
-    s.prism(6, 0, 1.92, 0, 0.56, 0.22, 0.56, KINGDOM_GOLD, { top: 1.3 }); // 화로
-    s.prism(5, 0, 2.1, 0, 0.58, 0.5, 0.58, KINGDOM_LIGHT, { top: 0.1, glow: true });
-  },
-
   // 깃발. 어느 쪽에서 봐도 보이게 큰 깃발과 세모 깃발을 직각으로 단다.
   banner(s) {
     s.prism(6, 0, 0, 0, 0.9, 0.3, 0.9, KINGDOM_STONE_DEEP, { top: 0.8 });

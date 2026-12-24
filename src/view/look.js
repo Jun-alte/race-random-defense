@@ -19,6 +19,7 @@ void moveJoint(inout vec3 p, inout vec3 n, vec4 joint, float walk, float hit, fl
   else if (id == 5) { a = -sin(time * 10.0 + walk) * 0.6; axis = 2; }
   else if (id == 6) { a = time * 14.0 + walk; axis = 1; }
   else if (id == 7) a = walk;
+  else if (id == 10) { a = time * 0.8; axis = 1; }
   else a = time * 18.0;
   float s = sin(a), c = cos(a);
   mat3 m = axis == 0 ? mat3(1.0, 0.0, 0.0, 0.0, c, s, 0.0, -s, c)

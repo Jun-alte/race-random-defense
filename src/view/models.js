@@ -11,14 +11,12 @@ export const MODEL_NAMES = {
     'skeleton', 'archer', 'zombie', 'bat', 'ghoul', 'warlock', 'guard', 'wraith', 'golem', 'vampire', 'knight', 'dragon',
     'minerBone', // 광부
     'undead0', 'undead1', 'undead2', 'undead3', // 레벨별 건물 받침대
-    'wallUndead', // 성벽 한 토막. z 방향으로 4.2 길이
     'deadTree', 'tomb', 'pine', 'rock', // 장식
   ],
   machine: [
     'trooper', 'gunner', 'bulwark', 'drone', 'sawbot', 'mortar', 'walker', 'tesla', 'tank', 'giant', 'titan', 'airship',
     'minerSteel',
     'machine0', 'machine1', 'machine2', 'machine3',
-    'wallMachine',
     'scrap', 'mine', // 고철 장식, 모든 종족이 함께 쓰는 광산
   ],
   kingdom: [
@@ -26,7 +24,6 @@ export const MODEL_NAMES = {
     'gryphon',
     'minerKing',
     'kingdom0', 'kingdom1', 'kingdom2', 'kingdom3',
-    'wallKingdom',
     'banner', 'haystack',
     'coin', // 유닛이 벌어 온 골드
   ],
@@ -35,7 +32,6 @@ export const MODEL_NAMES = {
     'ancient',
     'minerLeaf',
     'spirit0', 'spirit1', 'spirit2', 'spirit3',
-    'wallSpirit',
     'mushroom', 'flower', 'blossom',
     'gemFire', 'gemIce', 'gemWind', 'gemEarth', // 합성에서 물려받은 속성
   ],

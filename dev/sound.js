@@ -3,13 +3,13 @@
 // 위 명령은 1분쯤 걸리고, 시계가 서 있어서 absorb와 update에 걸린 시간은 0으로 나온다. 그 시간은 브라우저에서 열어서 본다.
 
 import { fillBases } from '../src/rules/bot.js';
-import { TICK_RATE } from '../src/rules/data.js';
+import { TICK_RATE, TOWER_X, WALL } from '../src/rules/data.js';
 import { Match } from '../src/rules/match.js';
 import { Sound } from '../src/view/sound.js';
 
 {
   const RATE = 44100;
-  const NAMES = ['pick', 'summon', 'rare', 'legend', 'place', 'move', 'merge', 'mine', 'hire', 'deny', 'start', 'win', 'lose'];
+  const NAMES = ['pick', 'rare', 'legend', 'place', 'move', 'merge', 'mine', 'hire', 'deny', 'start', 'win', 'lose'];
   const lines = [];
   const pictures = [];
   const show = (id, text) => { document.getElementById(id).textContent = text; };
@@ -201,16 +201,21 @@ import { Sound } from '../src/view/sound.js';
     first.sound.play('pick');
     await report('첫 pick', await draw(first.context));
 
-    for (const [name, side, x, me] of [['내 성벽', 0, -22, 0], ['상대 성벽', 1, 22, 0], ['내 성벽(me 1)', 1, 22, 1]]) {
+    for (const [name, kind, side, x, me, count, long] of [
+      ['내 성벽', 'wall', 0, -WALL, 0, 6, 0.6], ['상대 성벽', 'wall', 1, WALL, 0, 6, 0.6], ['내 성벽(me 1)', 'wall', 1, WALL, 1, 6, 0.6],
+      ['성벽 무너짐', 'breach', 0, -WALL, 0, 1, 1.8], ['내 탑', 'tower', 0, -TOWER_X, 0, 6, 1.2], ['상대 탑', 'tower', 1, TOWER_X, 0, 6, 0.6],
+      ['탑이 쓰러짐', 'end', 0, -TOWER_X, 0, 1, 2.8],
+    ]) {
       let time = 0;
-      const { context, sound } = makeSound(2, () => time);
+      const { context, sound } = makeSound(4, () => time);
       const match = new Match(1, ['undead', 'machine']);
       sound.update({ match, mode: 'play', speed: 1, me });
       time = 1;
-      match.battle.events = Array.from({ length: 6 }, () => ({ kind: 'wall', side, x, y: 0 }));
+      match.battle.events = Array.from({ length: count }, () => ({ kind, side, x, y: 0, row: 2 }));
+      if (kind === 'end') match.winner = 1 - side;
       sound.absorb(match);
-      sound.update({ match, mode: 'play', speed: 1, me });
-      await report(name, cut(await draw(context), 1, 1.6));
+      sound.update({ match, mode: kind === 'end' ? 'over' : 'play', speed: 1, me });
+      await report(name, cut(await draw(context), 1, 1 + long));
     }
 
     for (const [name, summons, warm, speed, mode, hasty] of [

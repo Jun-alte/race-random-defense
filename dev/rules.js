@@ -1,18 +1,20 @@
 // 규칙 시험. 어떤 시험을 할지는 주소 뒤에 붙인다.
-//   #test=same,a=kingdom,b=spirit   같은 시작값이면 결과가 같은지
+//   #test=same,a=kingdom,b=spirit   같은 시작값이면 결과가 같은지. a와 b가 없으면 네 종족이 모두 나오게 두 판을 본다
 //   #test=round,n=4            같은 레벨 건물끼리 돌아가며 싸우기
 //   #test=merge,n=4            합성한 건물이 재료 3채보다 센지
 //   #test=tune,rounds=16       같은 레벨끼리 비슷해지도록 체력과 공격력을 고친 값 찾기
 //   #test=fit,level=0,rounds=5 왕국군과 정령족의 유닛을 언데드와 기계족의 평균에 맞춘 값 찾기. rounds=0이면 재기만 한다
-//   #test=match,seed=1,n=4,a=undead,b=machine,la=1,lb=2   컴퓨터끼리 한 판 (la, lb는 BOT_LEVELS의 번호)
+//   #test=match,seed=1,n=4,both=1,a=undead,b=machine,la=1,lb=2,pa=swarm   컴퓨터끼리 한 판
+//        la, lb는 BOT_LEVELS의 번호, pa, pb는 고집하는 방법(StubbornBot), A.mines=0은 a의 봇의 설정 하나 바꾸기
+//        both=1이면 같은 시작값으로 자리를 바꿔 한 판 더 한다. 결과는 늘 a의 눈으로 적는다
 //   #test=speed,seed=1         한 판을 하면서 match.step()이 걸리는 시간
 //   #test=map,seed=1,at=2-5-9  몇 분째에 유닛이 어떻게 퍼져 있는지 위에서 본 그림
 
 import { Battle } from '../src/rules/battle.js';
 import { BOT_LEVELS, Bot } from '../src/rules/bot.js';
 import {
-  BASE_HP, COLS, HALF_DEPTH, HAND_SIZE, LEVEL_NAMES, LEVEL_POWER, MINE, RACES, SPAWN_EVERY, TICK_RATE, UNITS,
-  UNITS_PER_BUILDING, WALL,
+  COLS, EDGE, HALF_DEPTH, LANE_WIDTH, LEVEL_NAMES, LEVEL_POWER, MINE, RACES, SPAWN_EVERY, TICK_RATE, TOWER_HP,
+  TOWER_RADIUS, TOWER_X, UNITS, UNITS_PER_BUILDING, WALL, laneY,
 } from '../src/rules/data.js';
 import { Match } from '../src/rules/match.js';
 import { Random } from '../src/rules/random.js';
@@ -34,7 +36,7 @@ function playMatch(seed, races, levels, { events = false, minutes = 40, watch } 
   if (events) match.battle.events = [];
   // mirror=1이면 양쪽이 똑같은 건물을 뽑는다. 같은 종족끼리 붙여 자리만의 유불리를 본다.
   if (options.mirror) match.sides[1].kinds.state = match.sides[0].kinds.state;
-  const bots = [0, 1].map((side) => new Bot(match, side, levels[side]));
+  const bots = [0, 1].map((side) => new (levels[side].plan ? StubbornBot : Bot)(match, side, levels[side]));
   while (match.winner < 0 && match.tick < minutes * 60 * TICK_RATE) {
     for (const bot of bots) bot.step();
     match.step();
@@ -60,89 +62,142 @@ function checksum(match) {
   for (const me of match.sides) {
     mix(me.gold);
     mix(me.hp);
-    me.hand.forEach(mix);
+    me.walls.forEach(mix);
+    mix(me.built);
     me.cells.forEach((c) => (c ? [c.kind, c.queue, c.miners, c.gems].forEach(mix) : mix(-9)));
   }
   return h >>> 0;
 }
 
 function testSame() {
-  const run = (events) => {
-    const sums = [];
-    const match = playMatch(option('seed', 7), [options.a ?? 'undead', options.b ?? 'machine'], [BOT_LEVELS[1], BOT_LEVELS[2]], {
-      events,
-      watch: (m) => { if (m.tick % 200 === 0) sums.push(checksum(m)); },
-    });
-    return { sums, tick: match.tick, winner: match.winner };
-  };
-  const [a, b, c] = [run(false), run(false), run(true)];
-  const equal = (p, q) => JSON.stringify(p) === JSON.stringify(q);
-  print(`${round(a.tick / TICK_RATE / 60, 1)}분짜리 판을 10초마다 비교 (${a.sums.length}번), 승자 ${a.winner}`);
-  print(`두 번 돌린 결과: ${equal(a, b) ? '같음' : '다름'}`);
-  print(`사건을 모을 때와 안 모을 때: ${equal(a, c) ? '같음' : '다름'}`);
+  const pairs = options.a ? [[options.a, options.b ?? 'machine']] : [['undead', 'machine'], ['kingdom', 'spirit']];
+  for (const races of pairs) {
+    const run = (events) => {
+      const sums = [];
+      const match = playMatch(option('seed', 7), races, [BOT_LEVELS[1], BOT_LEVELS[2]], {
+        events,
+        minutes: option('minutes', 12),
+        watch: (m) => { if (m.tick % 200 === 0) sums.push(checksum(m)); },
+      });
+      return { sums, tick: match.tick, winner: match.winner };
+    };
+    const [a, b, c] = [run(false), run(false), run(true)];
+    const equal = (p, q) => JSON.stringify(p) === JSON.stringify(q);
+    print(`${races.join(' 대 ')}: ${round(a.tick / TICK_RATE / 60, 1)}분을 10초마다 비교 (${a.sums.length}번), 승자 ${a.winner}`);
+    print(`  두 번 돌린 결과: ${equal(a, b) ? '같음' : '다름'}, 사건을 모을 때와 안 모을 때: ${equal(a, c) ? '같음' : '다름'}`);
+  }
+}
+
+// 한 가지만 고집하는 사람. 어느 하나가 정답이 되지 않는지 본다
+//   kind0~kind3 1레벨 건물 하나만 짓고 합성하기, level2~level4 그 레벨의 건물만 제값에 사기,
+//   swarm 1레벨만 짓고 합성하지 않기, top1~top2 그 레벨까지만 합성하기, greedy 무엇보다 광산과 광부 먼저,
+//   air 나는 유닛만 짓고 합성하지 않기, row 모든 건물을 가운데 줄에
+class StubbornBot extends Bot {
+  ripe(kind) {
+    if (this.plan === 'swarm' || this.plan === 'air') return false;
+    return !(this.plan.startsWith('top') && UNITS[kind].level >= Number(this.plan.at(-1))) && super.ripe(kind);
+  }
+
+  army() {
+    return this.plan === 'greedy' ? Infinity : super.army();
+  }
+
+  wanted() {
+    const { kinds } = RACES[this.me.race];
+    const number = Number(this.plan.at(-1));
+    if (this.plan.startsWith('kind')) return kinds[0][number];
+    if (this.plan.startsWith('level')) return this.choose(kinds[number - 1]);
+    if (this.plan === 'swarm') return this.choose(kinds[0]);
+    if (this.plan === 'air') {
+      // 1레벨 셋마다 하나는 높은 레벨의 나는 유닛으로 산다
+      const flyers = kinds.flat().filter((kind) => UNITS[kind].flying);
+      return flyers[this.me.built % 4 === 3 ? 1 + this.roll(flyers.length - 1, 5) : 0];
+    }
+    return super.wanted();
+  }
+
+  rate(cell, amount) {
+    if (this.plan !== 'row') return super.rate(cell, amount);
+    return -4 * Math.abs(Math.floor(cell / COLS) - (ROWS - 1) / 2);
+  }
 }
 
 function testMatch() {
   const races = [options.a ?? 'undead', options.b ?? 'machine'];
-  // la=2는 왼쪽을 어려움으로, ma=0은 광산을 0개로, A.delay=40은 왼쪽 봇의 설정 하나를 바꾼다. 오른쪽은 lb, mb, B.
-  const bots = ['a', 'b'].map((name) => {
-    const bot = { mines: 2, ...BOT_LEVELS[option(`l${name}`, 1)] };
-    if (options[`m${name}`] !== undefined) bot.mines = option(`m${name}`);
+  const levels = ['a', 'b'].map((name) => {
+    const bot = { ...BOT_LEVELS[option(`l${name}`, 1)], plan: options[`p${name}`] };
     for (const key of Object.keys(options)) {
       if (key.startsWith(`${name.toUpperCase()}.`)) bot[key.slice(2)] = option(key);
     }
     return bot;
   });
-  for (let k = 0; k < option('n', 1); k++) {
-    const seed = option('seed', 1) + k;
-    const late = []; // 12분이 지난 뒤의 유닛 수
+  const both = Boolean(options.both);
+  for (let k = 0; k < option('n', 1) * (both ? 2 : 1); k++) {
+    const seed = option('seed', 1) + (both ? Math.floor(k / 2) : k);
+    const left = both ? k % 2 : 0; // 왼쪽에 있는 것. 0이면 a, 1이면 b
+    const turn = (list) => (left ? [...list].reverse() : [...list]);
     const log = [];
-    let peak = 0;
-    let used = 0; // 10분에 양쪽이 쓰고 있는 칸 수의 평균
-    let links = []; // 10분에 건물마다 옆에 붙은 건물 수의 평균
     const boards = [];
-    let stuck = 0; // 판과 보관함이 모두 차서 아무것도 못 한 틱 (양쪽 합)
-    const match = playMatch(seed, races, bots, {
-      minutes: option('minutes', 30),
+    let peak = 0;
+    let used = []; // 6분에 쓰고 있는 칸 수
+    let links = []; // 6분에 건물마다 옆에 붙은 건물 수의 평균
+    let breach = 0; // 성벽이 처음 뚫린 때 (분)
+    const blows = [0, 0]; // 땅으로 다니는 유닛과 나는 유닛이 탑에 준 피해
+    const match = playMatch(seed, turn(races), turn(levels), {
+      minutes: option('minutes', 26),
       watch: (m) => {
-        const units = m.battle.counts[0] + m.battle.counts[1];
-        peak = Math.max(peak, units);
-        if (m.tick === 10 * 60 * TICK_RATE) {
-          used = mean(m.sides.map((me) => me.cells.filter(Boolean).length));
-          links = m.sides.map((me, side) => averageLinks(m, side));
-          if (options.log) m.sides.forEach((me) => boards.push(...boardRows(me)));
+        const { counts } = m.battle;
+        const minute = m.tick / TICK_RATE / 60;
+        if (m.tick === 1) countBlows(m.battle, blows);
+        peak = Math.max(peak, counts[0] + counts[1]);
+        if (!breach && m.sides.some((me) => me.walls.some((hp) => hp <= 0))) breach = round(minute, 1);
+        if (minute === 6) {
+          used = turn(m.sides).map((me) => me.cells.filter(Boolean).length);
+          links = turn([0, 1]).map((side) => averageLinks(m, side));
+          if (options.log > 1) turn(m.sides).forEach((me) => boards.push(...boardRows(me)));
         }
-        if (m.tick > 12 * 60 * TICK_RATE) late.push(units);
-        for (const me of m.sides) if (me.hand.length === HAND_SIZE && me.cells.every(Boolean)) stuck++;
-        if (options.log && m.tick % (60 * TICK_RATE) === 0) {
-          log.push(`${m.sides.map((s) => Math.round(s.hp / 1000)).join('/')}k ${m.battle.counts.join('v')} ${m.sides.map((s) => s.summons).join('/')}`);
+        if (options.log && Number.isInteger(minute)) {
+          const holes = (me) => me.walls.filter((hp) => hp <= 0).length;
+          log.push([turn(counts), turn(m.sides).map((me) => round(me.hp / TOWER_HP)), turn(m.sides).map(holes)]);
         }
       },
     });
-    const levels = match.sides.map((me) => {
-      const n = [0, 0, 0, 0];
-      for (const c of me.cells) if (c && c.kind !== MINE) n[UNITS[c.kind].level]++;
-      return n.join('-');
-    });
+    const sides = turn(match.sides);
     print(`R ${JSON.stringify({
       seed,
       a: races[0],
       b: races[1],
-      ma: bots[0].mines,
-      mb: bots[1].mines,
-      winner: match.winner,
-      gap: round((match.sides[0].hp - match.sides[1].hp) / BASE_HP), // 왼쪽이 크게 이길수록 1에 가깝다
+      left,
+      winner: match.winner < 0 ? -1 : match.winner ^ left, // 0이면 a, 1이면 b, -1이면 끝나지 않음
+      gap: round((sides[0].hp - sides[1].hp) / TOWER_HP), // a가 크게 이길수록 1에 가깝다
       minutes: round(match.tick / TICK_RATE / 60, 1),
-      summons: match.sides.map((s) => s.summons),
+      breach,
+      walls: match.winner < 0 ? -1 : match.sides[1 - match.winner].walls.filter((hp) => hp > 0).length, // 진 쪽에 남은 성벽 토막
+      flown: round(blows[1] / (blows[0] + blows[1] || 1)), // 탑이 받은 피해 가운데 나는 유닛의 몫
+      built: sides.map((me) => me.built),
       peak,
-      late: late.length ? Math.round(mean(late)) : 0,
-      stuck: round(stuck / TICK_RATE, 0),
       used,
       links,
-      levels,
+      levels: sides.map((me) => {
+        const n = [0, 0, 0, 0];
+        for (const c of me.cells) if (c && c.kind !== MINE) n[UNITS[c.kind].level]++;
+        return n.join('-');
+      }),
       log: options.log ? log : undefined,
     })}`);
     boards.forEach((line) => print(line));
+  }
+}
+
+// 탑이 받는 피해를 땅으로 다니는 유닛과 나는 유닛의 몫으로 나누어 센다
+function countBlows(battle, blows) {
+  const sum = () => battle.towerHurt[0] + battle.towerHurt[1] + battle.shots.reduce((all, s) => all + (s.target < 0 && Math.abs(s.x1) > WALL + 5 ? s.atk : 0), 0);
+  for (const name of ['strike', 'strikeTower']) {
+    battle[name] = function count(i, ...rest) {
+      const before = sum();
+      Battle.prototype[name].call(this, i, ...rest);
+      blows[UNITS[this.type[i]].flying ? 1 : 0] += sum() - before;
+    };
   }
 }
 
@@ -201,7 +256,7 @@ function testMap() {
       match.step();
     }
     const canvas = document.createElement('canvas');
-    canvas.width = (WALL + 1) * 2 * 9;
+    canvas.width = (EDGE + 1) * 2 * 9;
     canvas.height = HALF_DEPTH * 2 * 9;
     canvas.style.display = 'block';
     document.body.append(canvas);
@@ -211,7 +266,13 @@ function testMap() {
     pen.translate(canvas.width / 2, canvas.height / 2);
     pen.scale(9, 9);
     pen.fillStyle = '#8b8f86';
-    for (const wall of [-WALL, WALL]) pen.fillRect(wall - 0.15, -HALF_DEPTH, 0.3, HALF_DEPTH * 2);
+    match.sides.forEach(({ walls }, side) => {
+      const ahead = side === 0 ? -1 : 1;
+      walls.forEach((hp, row) => { if (hp > 0) pen.fillRect(ahead * WALL - 0.3, laneY(row) - LANE_WIDTH / 2, 0.6, LANE_WIDTH); });
+      pen.beginPath();
+      pen.arc(ahead * TOWER_X, 0, TOWER_RADIUS, 0, 7);
+      pen.fill();
+    });
     const rows = [new Set(), new Set()];
     const overlaps = [];
     for (const fly of [false, true]) {
@@ -223,7 +284,6 @@ function testMap() {
         pen.arc(battle.x[i], battle.y[i], radius, 0, 7);
         pen.fillStyle = ['#7a4fc4', '#d07a1e'][battle.side[i]] + (fly ? '66' : 'cc');
         pen.fill();
-        if (Math.abs(battle.x[i]) > WALL) continue;
         if (match.tick - battle.struckAt[i] < 40) rows[battle.side[i]].add(Math.floor((battle.y[i] + HALF_DEPTH) / 2));
         overlaps.push(Math.max(0, ...slots.filter((j) => j !== i).map((j) => {
           const far = Math.sqrt((battle.x[i] - battle.x[j]) ** 2 + (battle.y[i] - battle.y[j]) ** 2);
@@ -276,10 +336,8 @@ function siege(boards, seed, waves = 4) {
   boards.forEach((kinds, side) => {
     const bot = new Bot(match, side);
     match.sides[side].hp = Infinity;
-    for (const kind of kinds) {
-      match.sides[side].hand = [kind];
-      match.command(side, 'place', 0, bot.bestCell(kind));
-    }
+    // 다른 종족의 건물도 섞어 놓으므로 build를 거치지 않는다
+    for (const kind of kinds) match.sides[side].cells[bot.bestCell(kind)] = { kind, queue: 0, miners: 0, gems: 0 };
   });
   const { battle } = match;
   const shares = [];

@@ -12,8 +12,18 @@ export const ROTOR = 6; // 세로축으로 계속 돈다 (프로펠러, 누운 �
 export const WHEEL = 7; // 걸은 만큼 굴러간다
 export const RECOIL = 8; // 쏠 때 뒤로 밀린다
 export const SAW = 9; // 가로축(x)으로 계속 돈다 (톱날)
+export const SPIN = 10; // 세로축으로 천천히 돈다 (탑의 큰 톱니와 떠 있는 수정)
 
 export const VERTEX_FLOATS = 14; // 위치 3, 법선 3, 색 3, 칠 1, 회전축 3, 관절 1
+
+// 늘 같은 순서로 0~1을 내놓는 난수. 지형과 장식과 잔해가 볼 때마다 같은 모양이 되게 한다.
+export function seededRandom(seed) {
+  let state = seed;
+  return () => {
+    state = (state * 16807) % 2147483647;
+    return state / 2147483647;
+  };
+}
 
 // 점을 x축, y축, z축 순서로 돌린다. x축으로 90도 돌리면 위(+y)가 앞(+z)을 향한다.
 function turnPoint([x, y, z], [ax, ay, az]) {
@@ -90,6 +100,18 @@ export class Shape {
       this.vertices.push(...p, n[0] / size, n[1] / size, n[2] / size, ...rgb, paint, ...this.joint);
     }
     for (let k = 2; k < points.length; k++) this.indices.push(first, first + k - 1, first + k);
+  }
+
+  // draw 안에서 붙인 조각을 한 덩어리로 묶어, (x, y, z)를 축으로 돌린다. turn은 prism의 것과 같다.
+  tilt(x, y, z, turn, draw) {
+    const { vertices } = this;
+    let i = vertices.length;
+    draw();
+    for (; i < vertices.length; i += VERTEX_FLOATS) {
+      const p = turnPoint([vertices[i] - x, vertices[i + 1] - y, vertices[i + 2] - z], turn);
+      vertices.splice(i, 6, p[0] + x, p[1] + y, p[2] + z, ...turnPoint(vertices.slice(i + 3, i + 6), turn));
+    }
+    return this;
   }
 
   finish() {

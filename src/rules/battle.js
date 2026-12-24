@@ -3,8 +3,8 @@
 // 그래서 rules 폴더에서는 Math.random, 시계, 삼각함수를 쓰지 않는다.
 
 import {
-  CHILL_SPEED, CHILL_TICKS, HALF_DEPTH, HEAL_RANGE, LANE_WIDTH, RISEN, RISEN_TICKS, RISE_EVERY, ROWS, SHOT_SPEED,
-  SIEGE_RANGE, SIEGE_SHARE, TICK_RATE, TOWER, TOWERS, UNITS, WALL, laneY, towerY,
+  CHILL_SPEED, CHILL_TICKS, EDGE, FLYER_SIEGE, GATE_HALF, HALF_DEPTH, HEAL_EVERY, HEAL_RANGE, LANE_WIDTH, RISEN, RISEN_TICKS, RISE_EVERY,
+  ROWS, SHOT_SPEED, SIEGE_RANGE, SIEGE_SHARE, TICK_RATE, TOWER, TOWER_RADIUS, TOWER_X, UNITS, WALL, WALL_THICK, laneY,
 } from './data.js';
 
 export const MAX_UNITS = 6000; // 동시에 살아 있을 수 있는 유닛 수
@@ -15,24 +15,28 @@ const ROW_WEIGHT = 2.5; // 적을 고를 때 앞뒤로 떨어진 거리를 이�
 const SPLASH_SHARE = 0.6; // 범위 공격에 휘말린 적이 받는 피해 비율
 const MIN_DAMAGE = 0.25; // 방어력이 아무리 높아도 이 비율만큼은 다친다
 const SPREAD = 0.25; // 나아가는 동안 한산한 쪽으로 비켜 가는 정도. 크면 줄을 고르는 뜻이 흐려진다
-const GATE_DEPTH = 3; // 성문 앞에서 이만큼까지가 비어야 다음 유닛이 나온다
+const GATE_DEPTH = 3; // 전장의 끝에서 이만큼까지가 비어야 다음 유닛이 나온다
+const NARROWS = 3.5; // 성벽에서 이만큼 떨어진 곳부터 성문이나 뚫린 자리로 모여든다
+const NO_WALLS = [0, 1].map(() => new Array(ROWS).fill(0)); // 싸움만 따로 시험할 때
 
 // 가까운 유닛을 빨리 찾으려고 전장을 나눈 모눈
-const BOX = 2;
-const BOXES_X = Math.ceil((2 * WALL) / BOX);
+const BOX = 1.5;
+const BOXES_X = Math.ceil((2 * EDGE) / BOX);
 const BOXES_Y = Math.ceil((2 * HALF_DEPTH) / BOX);
-const boxX = (x) => Math.min(BOXES_X - 1, Math.max(0, Math.floor((x + WALL) / BOX)));
+const boxX = (x) => Math.min(BOXES_X - 1, Math.max(0, Math.floor((x + EDGE) / BOX)));
 const boxY = (y) => Math.min(BOXES_Y - 1, Math.max(0, Math.floor((y + HALF_DEPTH) / BOX)));
+const rowAt = (y) => Math.min(ROWS - 1, Math.max(0, Math.floor((y + HALF_DEPTH) / LANE_WIDTH))); // 어느 길에 있는지
 
 // 안쪽 반복문에서 자주 읽는 값은 배열로 따로 둔다
 const RADIUS = Float32Array.from(UNITS, (unit) => unit.radius);
 const FLYING = Uint8Array.from(UNITS, (unit) => (unit.flying ? 1 : 0));
+const SIEGE = Float32Array.from(UNITS, (unit) => (unit.flying ? FLYER_SIEGE : 1)); // 탑에 주는 피해에 곱하는 값
 const MAX_RADIUS = Math.max(...RADIUS);
 
 // 저장할 유닛의 값. 지난 위치와 공격한 때처럼 화면에만 쓰는 값은 뺀다.
 const SAVED = [
-  'id', 'type', 'side', 'x', 'y', 'hp', 'maxHp', 'boost', 'haste', 'chills', 'coldUntil', 'cool', 'target', 'targetId',
-  'expires',
+  'id', 'type', 'side', 'x', 'y', 'hp', 'maxHp', 'boost', 'haste', 'chills', 'coldUntil', 'healedUntil', 'cool', 'target',
+  'targetId', 'expires',
 ];
 
 export class Battle {
@@ -62,6 +66,7 @@ export class Battle {
     this.coldUntil = ints(); // 이 틱까지 느려진다
     this.hurt = floats(); // 이번 틱에 받은 피해
     this.mend = floats(); // 이번 틱에 되찾을 체력
+    this.healedUntil = ints(); // 이 틱까지는 다시 치료받지 못한다
     this.chilled = new Uint8Array(MAX_UNITS); // 이번 틱에 얼음에 맞았는지
     this.cool = ints(); // 다음 공격까지 남은 틱
     this.target = ints(); // 노리는 적의 자리. 없으면 -1
@@ -71,8 +76,9 @@ export class Battle {
     this.hurtAt = ints(); // 마지막으로 맞은 틱
 
     this.shots = []; // 날아가고 있는 공격
-    this.wallHurt = [0, 0]; // 이번 틱에 성벽이 받은 피해
-    this.guarded = true; // 성벽이 스스로 쏘는지. 싸움만 따로 시험할 때 끈다.
+    this.wallHurt = [0, 1].map(() => new Array(ROWS).fill(0)); // 이번 틱에 성벽 토막마다 받은 피해
+    this.towerHurt = [0, 0]; // 이번 틱에 탑이 받은 피해
+    this.guarded = true; // 탑이 쏘는지. 싸움만 따로 시험할 때 끈다.
     this.raises = [false, false]; // 쓰러진 적을 해골병으로 일으키는 진영인지
     this.fallen = [0, 0];
 
@@ -100,6 +106,7 @@ export class Battle {
     this.hurt[i] = this.mend[i] = 0;
     this.chilled[i] = 0;
     this.coldUntil[i] = 0;
+    this.healedUntil[i] = 0;
     this.cool[i] = 0;
     this.target[i] = -1;
     this.targetId[i] = 0;
@@ -109,22 +116,22 @@ export class Battle {
     return i;
   }
 
-  // 길마다 성문 앞에 남은 넓이
-  roomAtGates(side) {
+  // 전장의 끝에서 길마다 비어 있는 넓이
+  roomAtEdge(side) {
     const room = new Array(ROWS).fill(GATE_DEPTH * LANE_WIDTH);
     for (let i = 0; i < this.top; i++) {
-      if (!this.id[i] || this.side[i] !== side || (side === 0 ? this.x[i] : -this.x[i]) > GATE_DEPTH - WALL) continue;
-      const row = Math.min(ROWS - 1, Math.floor((this.y[i] + HALF_DEPTH) / LANE_WIDTH));
-      room[row] -= 4 * RADIUS[this.type[i]] ** 2;
+      if (!this.id[i] || this.side[i] !== side || (side === 0 ? this.x[i] : -this.x[i]) > GATE_DEPTH - EDGE) continue;
+      const r = RADIUS[this.type[i]];
+      room[rowAt(this.y[i])] -= 4 * r * r;
     }
     return room;
   }
 
-  // 성문 앞에 한 줄로 늘어서며 나온다. 차지한 넓이를 돌려준다.
+  // 전장의 끝에 한 줄로 늘어서며 나온다. 차지한 넓이를 돌려준다.
   enter(type, side, row, turn, power) {
     const r = RADIUS[type];
     const abreast = Math.floor(LANE_WIDTH / (2 * r));
-    const x = WALL - r - 0.1;
+    const x = EDGE - r - 0.1;
     const y = laneY(row) + ((turn % abreast) - (abreast - 1) / 2) * (LANE_WIDTH / abreast);
     this.spawn(type, side, side === 0 ? -x : x, y, power);
     return 4 * r * r;
@@ -137,13 +144,14 @@ export class Battle {
   }
 
   // 모든 유닛이 이번 틱이 시작할 때의 위치를 보고 움직인다. 피해도 마지막에 한꺼번에 준다.
-  // 그래서 먼저 계산되는 유닛이 유리해지지 않는다.
-  step(tick) {
+  // 그래서 먼저 계산되는 유닛이 유리해지지 않는다. walls는 진영마다 성벽 토막들의 체력이다.
+  step(tick, walls = NO_WALLS) {
+    this.walls = walls;
     this.fillGrid();
     for (let i = 0; i < this.top; i++) {
       if (this.id[i]) this.act(i, tick);
     }
-    if (this.guarded) this.guardWalls(tick);
+    if (this.guarded) this.guardTowers(tick);
     this.landShots(tick);
     [this.oldX, this.x, this.newX] = [this.x, this.newX, this.oldX];
     [this.oldY, this.y, this.newY] = [this.y, this.newY, this.oldY];
@@ -177,6 +185,12 @@ export class Battle {
     const dx = this.x[j] - this.x[i];
     const dy = this.y[j] - this.y[i];
     return Math.sqrt(dx * dx + dy * dy) - RADIUS[this.type[i]] - RADIUS[this.type[j]];
+  }
+
+  // 상대의 탑까지 빈 거리
+  towerGap(i) {
+    const dx = (this.side[i] === 0 ? TOWER_X : -TOWER_X) - this.x[i];
+    return Math.sqrt(dx * dx + this.y[i] * this.y[i]) - RADIUS[this.type[i]] - TOWER_RADIUS;
   }
 
   // (px, py)에서 가까운 칸부터 고리 모양으로 넓혀 가며 가장 가까운 적을 찾는다. 없으면 -1
@@ -238,8 +252,10 @@ export class Battle {
     const unit = UNITS[type[i]];
     const px = x[i];
     const py = y[i];
-    const ahead = side === 0 ? 1 : -1; // 적 기지가 있는 방향
-    const front = ahead * px; // 적 성벽에 가까울수록 크다
+    const ahead = side === 0 ? 1 : -1; // 상대의 기지가 있는 방향
+    const front = ahead * px; // 상대의 기지에 가까울수록 크다
+    const past = front > WALL; // 상대의 성벽을 지났는지
+    const fly = FLYING[type[i]];
     const cold = this.coldUntil[i] > tick;
     const speed = unit.speed * this.haste[i] * (cold ? CHILL_SPEED : 1);
     if (cool[i] > 0 && !(cold && tick % 3 === 0)) cool[i]--;
@@ -263,11 +279,14 @@ export class Battle {
     let my = 0;
     if (gap <= unit.range) {
       if (cool[i] === 0) this.strike(i, t, tick);
-    } else if (WALL - front - unit.radius <= unit.range) {
+    } else if (past && this.towerGap(i) <= unit.range) {
+      if (cool[i] === 0) this.strikeTower(i, tick);
+    } else if (!past && !fly && WALL - WALL_THICK - front - unit.radius <= unit.range && this.walls[1 - side][rowAt(py)] > 0) {
       if (cool[i] === 0) this.strikeWall(i, tick);
-    } else if (t >= 0) {
-      const dx = x[t] - px;
-      const dy = y[t] - py;
+    } else if (t >= 0 || past) {
+      // 상대의 성벽을 지났으면 탑으로 간다
+      const dx = (t >= 0 ? x[t] : ahead * TOWER_X) - px;
+      const dy = (t >= 0 ? y[t] : 0) - py;
       const far = Math.sqrt(dx * dx + dy * dy);
       mx = dx / far;
       my = dy / far;
@@ -279,7 +298,6 @@ export class Battle {
 
     // 겹친 유닛끼리 밀어낸다. 큰 유닛일수록 덜 밀린다.
     const r = unit.radius;
-    const fly = FLYING[type[i]];
     const x0 = boxX(px - r - MAX_RADIUS);
     const x1 = boxX(px + r + MAX_RADIUS);
     const y0 = boxY(py - r - MAX_RADIUS);
@@ -323,10 +341,52 @@ export class Battle {
     const ease = shove > 0.3 ? (0.6 * 0.3) / shove : 0.6;
     const nx = px + mx * speed + sx * ease;
     const ny = py + my * speed + sy * ease;
-    const endX = WALL - r;
+    const endX = EDGE - r;
     const endY = HALF_DEPTH - r;
     this.newX[i] = nx > endX ? endX : nx < -endX ? -endX : nx;
     this.newY[i] = ny > endY ? endY : ny < -endY ? -endY : ny;
+    if (!fly && Math.abs(this.newX[i]) > WALL - NARROWS) this.keepOut(i, r, t < 0);
+  }
+
+  // 땅으로 다니는 유닛이 성벽과 탑을 뚫고 지나가지 않게 새 자리를 고친다. free는 노리는 적 없이 걷고 있는지
+  keepOut(i, r, free) {
+    const owner = this.newX[i] < 0 ? 0 : 1; // 가까운 성벽과 탑의 주인
+    const out = owner === 0 ? -1 : 1; // 그 기지가 있는 쪽
+    const mine = owner === this.side[i];
+    const deep = out * this.newX[i]; // 기지 쪽으로 들어간 정도
+    const y = this.newY[i];
+
+    const off = Math.abs(deep - WALL) - WALL_THICK; // 성벽의 면에서 떨어진 거리
+    if (off < NARROWS) {
+      const walls = this.walls[owner];
+      const row = rowAt(y);
+      const stands = walls[row] > 0;
+      if (stands && !mine) { // 상대의 성벽은 있던 쪽에서 막힌다
+        const before = out * this.x[i] < WALL;
+        const limit = WALL + (before ? -1 : 1) * (WALL_THICK + r);
+        if (before ? deep > limit : deep < limit) this.newX[i] = out * limit;
+      } else { // 우리 성문이나 뚫린 자리로 모여서 지나간다
+        const half = (stands ? GATE_HALF : LANE_WIDTH / 2) - r + Math.max(0, off);
+        const beside = y - laneY(row);
+        const next = row + (beside > 0 ? 1 : -1);
+        if (Math.abs(beside) > half && (stands || walls[next] > 0)) this.newY[i] = laneY(row) + (beside > 0 ? half : -half);
+      }
+      return;
+    }
+
+    const body = TOWER_RADIUS + r;
+    const behind = deep - TOWER_X; // 탑의 뒤쪽이면 0보다 크다
+    if (behind < -body || behind > 2 * body) return;
+    if (mine && free && behind > 0) { // 우리 탑은 미리 비켜서 돌아 나간다
+      const share = behind / (2 * body);
+      const room = body * (1 - share * share);
+      if (Math.abs(y) < room) this.newY[i] = y > 0 || (y === 0 && this.id[i] % 2) ? room : -room;
+      return;
+    }
+    const far = Math.sqrt(behind * behind + y * y);
+    if (far >= body || far === 0) return;
+    this.newX[i] = out * (TOWER_X + (behind * body) / far);
+    this.newY[i] = (y * body) / far;
   }
 
   strike(i, t, tick) {
@@ -335,7 +395,11 @@ export class Battle {
     const atk = unit.atk * this.boost[i];
     const chill = this.chills[i];
     this.swing(i, tick);
-    if ((side === 0 ? this.x[i] : -this.x[i]) > WALL - SIEGE_RANGE) this.wallHurt[1 - side] += atk * SIEGE_SHARE;
+    // 성벽이나 탑 가까이에서 싸우면 함께 무너뜨린다
+    const front = side === 0 ? this.x[i] : -this.x[i];
+    if (front > WALL) {
+      if (this.towerGap(i) <= SIEGE_RANGE) this.towerHurt[1 - side] += atk * SIEGE_SHARE * SIEGE[this.type[i]];
+    } else if (front > WALL - SIEGE_RANGE) this.wallHurt[1 - side][rowAt(this.y[i])] += atk * SIEGE_SHARE;
     if (unit.shot) {
       this.shoot(this.type[i], side, this.x[i], this.y[i], t, this.x[t], this.y[t], atk, tick, chill);
       return;
@@ -350,10 +414,11 @@ export class Battle {
     const { period, heal } = UNITS[this.type[i]];
     this.cool[i] = Math.round(period / this.haste[i]);
     this.struckAt[i] = tick;
-    if (heal) this.healAround(i, heal);
+    if (heal) this.healAround(i, heal, tick);
   }
 
-  healAround(i, amount) {
+  // 치료하는 유닛이 여럿 모여 있어도 한 유닛은 HEAL_EVERY에 한 번만 치료받는다
+  healAround(i, amount, tick) {
     const side = this.side[i];
     const start = this.start[side];
     const items = this.items[side];
@@ -369,40 +434,58 @@ export class Battle {
         const j = items[k];
         const dx = this.x[j] - x;
         const dy = this.y[j] - y;
-        if (dx * dx + dy * dy <= HEAL_RANGE * HEAL_RANGE) this.mend[j] += amount;
+        if (dx * dx + dy * dy > HEAL_RANGE * HEAL_RANGE || this.healedUntil[j] > tick) continue;
+        if (this.hp[j] < this.maxHp[j] && this.mend[j] < amount) this.mend[j] = amount;
       }
     }
   }
 
   strikeWall(i, tick) {
-    const unit = UNITS[this.type[i]];
-    const side = this.side[i];
-    const atk = unit.atk * this.boost[i];
+    const wallX = WALL - WALL_THICK;
+    this.batter(i, this.side[i] === 0 ? wallX : -wallX, this.y[i], 1, tick);
+  }
+
+  strikeTower(i, tick) {
+    const towerX = this.side[i] === 0 ? TOWER_X : -TOWER_X;
+    const dx = this.x[i] - towerX;
+    const dy = this.y[i];
+    const near = TOWER_RADIUS / Math.sqrt(dx * dx + dy * dy);
+    this.batter(i, towerX + dx * near, dy * near, SIEGE[this.type[i]], tick);
+  }
+
+  // 성벽이나 탑의 (x, y)를 때린다
+  batter(i, x, y, share, tick) {
+    const { atk, shot } = UNITS[this.type[i]];
+    const power = atk * this.boost[i] * share;
     this.swing(i, tick);
-    if (unit.shot) {
-      const y = this.y[i];
-      this.shoot(this.type[i], side, this.x[i], y, -1, side === 0 ? WALL + 0.3 : -WALL - 0.3, y, atk, tick);
+    if (shot) this.shoot(this.type[i], this.side[i], this.x[i], this.y[i], -1, x, y, power, tick);
+    else this.crack(1 - this.side[i], x, y, power);
+  }
+
+  // side의 성벽이나 탑이 (x, y)를 맞는다
+  crack(side, x, y, atk) {
+    if (Math.abs(x) > (WALL + TOWER_X) / 2) {
+      this.towerHurt[side] += atk;
+      this.events?.push({ kind: 'tower', side, x, y });
       return;
     }
-    this.wallHurt[1 - side] += atk;
-    this.events?.push({ kind: 'wall', side: 1 - side, x: this.x[i], y: this.y[i] });
+    const row = rowAt(y);
+    this.wallHurt[side][row] += atk;
+    this.events?.push({ kind: 'wall', side, row, x, y });
   }
 
-  // 성벽 토막마다 사거리 안에서 가장 가까운 적을 쏜다
-  guardWalls(tick) {
+  // 탑은 사거리 안에서 가장 가까운 적을 쏜다
+  guardTowers(tick) {
     const { atk, period, range } = UNITS[TOWER];
+    if (tick % period) return;
     for (let side = 0; side < 2; side++) {
-      const x = side === 0 ? -WALL : WALL;
-      for (let n = 0; n < TOWERS; n++) {
-        if ((tick + n * 3) % period) continue; // 한꺼번에 쏘지 않고 차례로 쏜다
-        const y = towerY(n);
-        const t = this.nearestEnemy(side, x, y, range);
-        if (t >= 0) this.shoot(TOWER, side, x, y, t, this.x[t], this.y[t], atk, tick);
-      }
+      const x = side === 0 ? -TOWER_X : TOWER_X;
+      const t = this.nearestEnemy(side, x, 0, range);
+      if (t >= 0) this.shoot(TOWER, side, x, 0, t, this.x[t], this.y[t], atk, tick);
     }
   }
 
-  // (x0, y0)에서 (x1, y1)로 날아가는 공격을 만든다. t는 맞을 유닛이고, 성벽을 쏠 때는 -1이다.
+  // (x0, y0)에서 (x1, y1)로 날아가는 공격을 만든다. t는 맞을 유닛이고, 성벽이나 탑을 쏠 때는 -1이다.
   shoot(type, side, x0, y0, t, x1, y1, atk, tick, chill = 0) {
     const far = Math.sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
     const time = Math.max(1, Math.round((far / SHOT_SPEED[UNITS[type].shot]) * TICK_RATE));
@@ -425,8 +508,7 @@ export class Battle {
       }
       const unit = UNITS[shot.type];
       if (shot.target < 0) {
-        this.wallHurt[1 - shot.side] += shot.atk;
-        this.events?.push({ kind: 'wall', side: 1 - shot.side, x: shot.x1, y: shot.y1 });
+        this.crack(1 - shot.side, shot.x1, shot.y1, shot.atk);
         continue;
       }
       if (alive) this.hit(shot.target, shot.atk, unit.pierce, shot.chill);
@@ -478,6 +560,7 @@ export class Battle {
       if (this.mend[i] > 0) { // 이번 틱에 쓰러진 유닛은 살아나지 않는다
         if (this.hp[i] > 0) this.hp[i] = Math.min(this.maxHp[i], this.hp[i] + this.mend[i]);
         this.mend[i] = 0;
+        this.healedUntil[i] = tick + HEAL_EVERY;
       }
       if (this.hp[i] <= 0) this.die(i, tick);
       else if (this.expires[i] && tick >= this.expires[i]) {

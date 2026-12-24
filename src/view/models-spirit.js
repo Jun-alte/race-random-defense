@@ -55,15 +55,9 @@ const SPIRIT_LEGS = (s, gap, w, h, d, color) => {
 };
 
 // 뭉게뭉게 둥근 덩어리. (x, y, z)는 바닥 가운데, size는 지름이다.
-const SPIRIT_PUFF = (s, x, y, z, size, color, team = 0) => {
+export const SPIRIT_PUFF = (s, x, y, z, size, color, team = 0) => {
   s.prism(6, x, y, z, size * 0.66, size * 0.34, size * 0.66, color, { top: 1.5, team });
   s.prism(6, x, y + size * 0.34, z, size, size * 0.42, size, color, { top: 0.56, team });
-};
-
-// 똑바로 선 결정. 아래가 조금 좁고 위가 뾰족하다.
-const SPIRIT_GEM = (s, x, y, z, w, h, low, high) => {
-  s.prism(5, x, y, z, w * 0.7, h * 0.55, w * 0.7, low, { top: 1.42, glow: true });
-  s.prism(5, x, y + h * 0.55, z, w, h * 0.45, w, high, { top: 0, glow: true });
 };
 
 // 건물 받침대. 카메라가 +z 쪽 위에서 내려다보므로 높은 장식은 동상 뒤쪽(-z)에 둔다.
@@ -401,23 +395,6 @@ export const SPIRIT_MODELS = {
   spirit1: (s) => SPIRIT_BASE(s, 1),
   spirit2: (s) => SPIRIT_BASE(s, 2),
   spirit3: (s) => SPIRIT_BASE(s, 3),
-
-  // 성벽 한 토막. 양쪽 진영이 돌려 쓸 수 있게 앞뒤(x) 모양이 같다.
-  wallSpirit(s) {
-    s.box(0, 0, 0, 1.14, 0.36, 4.2, SPIRIT_STONE_DEEP);
-    s.box(0, 0.32, 0, 1, 1.42, 1.52, SPIRIT_STONE, { top: 0.94 });
-    s.box(0, 1.7, 0, 1.04, 0.18, 1.5, SPIRIT_MOSS, { top: 0.88 });
-    for (const z of [-1.4, 1.4]) {
-      s.box(0, 0.32, z, 0.94, 1.2, 1.36, SPIRIT_STONE, { top: 0.94 });
-      s.box(0, 1.46, z, 1.08, 0.22, 1.38, SPIRIT_DYE, { top: 0.88, team: 1 });
-    }
-    s.box(0, 0.66, 0, 1.1, 0.46, 4.1, SPIRIT_DYE, { team: 1 });
-    // 멀리서도 결정으로 보이도록 서로 닿기 직전까지 키운다
-    SPIRIT_GEM(s, 0, 1.6, -1.5, 0.78, 1.3, SPIRIT_FIRE_DEEP, SPIRIT_FIRE);
-    SPIRIT_GEM(s, 0, 1.82, -0.46, 0.7, 1.16, SPIRIT_ICE_DEEP, SPIRIT_ICE);
-    SPIRIT_GEM(s, 0, 1.82, 0.46, 0.7, 1.16, SPIRIT_WIND_DEEP, SPIRIT_WIND);
-    SPIRIT_GEM(s, 0, 1.6, 1.5, 0.78, 1.3, SPIRIT_MOSS, SPIRIT_EARTH);
-  },
 
   mushroom(s) {
     for (const [x, z, size] of [[0, -0.1, 1], [0.64, 0.3, 0.6], [-0.56, 0.36, 0.46]]) {

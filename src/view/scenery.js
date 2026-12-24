@@ -1,68 +1,12 @@
-// 장면에만 쓰는 지형과 요새, 그리고 납작하게 누른 받침대. 규칙과는 상관없다.
+// 장면에만 쓰는 지형, 그리고 납작하게 누른 받침대. 규칙과는 상관없다.
 
-import { LANE_WIDTH } from '../rules/data.js';
+import { buildFort } from './fort.js';
 import { BASE_HEIGHT, CLIFF } from './layout.js';
 import { buildModel } from './models.js';
-import { Shape, VERTEX_FLOATS } from './shape.js';
-
-const BAY = 6; // 성문 모델 하나의 길이
-export const FORT = LANE_WIDTH / BAY; // 성문과 성벽 모델을 길의 너비에 맞추는 배율
-
-const SCENERY_DYE = 0xeae6ee; // 진영 색을 입힐 바탕
-const SCENERY_DARK = 0x2b2533; // 문 안의 어둠
-
-// 성문의 비탈진 문. 성벽 자리에서 near만큼 앞에서 high 높이로 시작해, far만큼 앞에서 땅에 닿는다.
-// 성벽은 화면에서 옆으로 누워 보이므로, 문이 하늘을 보고 비스듬히 누워야 눈에 띈다. 모델에서 잰 값이라 FORT를 곱해서 쓴다.
-export const DOOR = { near: 0.3, far: 1.5, high: 1.6, wide: 2.16 };
+import { VERTEX_FLOATS, seededRandom } from './shape.js';
 
 // 이름 앞에 'low-'를 붙이면 높이를 이만큼으로 누른 모델이 나온다. 받침대가 높으면 뒷줄 건물을 가린다.
 export const LOW = 0.55;
-
-// 늘 같은 순서로 0~1을 내놓는 난수. 지형과 장식이 볼 때마다 같은 자리에 있게 한다.
-export function seededRandom(seed) {
-  let state = seed;
-  return () => {
-    state = (state * 16807) % 2147483647;
-    return state / 2147483647;
-  };
-}
-
-// 앞(+z)으로 내려가는 비탈
-function slope(s, x0, x1, z0, z1, high, color) {
-  s.face([[x0, high, z0], [x0, 0, z1], [x1, 0, z1], [x1, high, z0]], color);
-  s.face([[x1, 0, z1], [x1, 0, z0], [x1, high, z0]], color);
-  s.face([[x0, 0, z0], [x0, 0, z1], [x0, high, z0]], color);
-}
-
-// 길 하나를 막는 성문. FORT배로 그린다. 앞(+z)이 전장이고, 양 끝에는 성벽 토막이 올라앉을 기단이 있다.
-function gate(s, stone, deep) {
-  s.box(0, 0, -1.35, BAY, 1.5, 1.5, deep);
-  for (const k of [-1.5, -0.5, 0.5, 1.5]) s.box((k * BAY) / 4, 1.5, -1.95, 0.8, 0.45, 0.34, stone);
-  const plinth = BAY / 2 - 1.5;
-  for (const way of [-1, 1]) s.box(way * (1.5 + plinth / 2), 0, 0, plinth, 0.9, 1.5, deep);
-  s.box(0, 0, -0.45, 3, 1.7, 1.5, stone);
-  s.box(0, 1.7, -0.45, 3.4, 0.2, 1.9, SCENERY_DYE, { team: 1 }); // 지붕
-  s.box(0, 1.9, -0.45, 3.2, 0.7, 1.75, SCENERY_DYE, { team: 1, top: 0.55 });
-  slope(s, -1.5, -DOOR.wide / 2, DOOR.near, DOOR.far + 0.25, DOOR.high + 0.32, stone);
-  slope(s, DOOR.wide / 2, 1.5, DOOR.near, DOOR.far + 0.25, DOOR.high + 0.32, stone);
-  slope(s, -DOOR.wide / 2, DOOR.wide / 2, DOOR.near, DOOR.far, DOOR.high, SCENERY_DARK);
-}
-
-// 요새의 양 끝에 서는 둥근 탑
-function bastion(s, stone, deep) {
-  s.prism(8, 0, 0, -1.5, 3.4, 0.5, 3.4, deep);
-  s.prism(8, 0, 0.5, -1.5, 3, 2.5, 3, stone, { top: 0.92 });
-  s.prism(8, 0, 3, -1.5, 3.3, 0.34, 3.3, SCENERY_DYE, { team: 1 });
-  s.prism(8, 0, 3.34, -1.5, 2.7, 1.3, 2.7, deep, { top: 0.1 });
-}
-
-// 종족마다 성문과 탑을 짓는 돌의 밝은 색과 짙은 색
-const FORT_STONE = {
-  undead: [0xaaa2ba, 0x837a96],
-  machine: [0xa9b4bd, 0x717d88],
-  kingdom: [0xd8c7a3, 0xa08c6c],
-  spirit: [0xc6d2ab, 0x6d9c66],
-};
 
 // 모델을 위아래로 누른다. 꼭짓점의 짜임새는 shape.js에 있다.
 function press(model, k) {
@@ -77,14 +21,9 @@ function press(model, k) {
   return { ...model, height: model.height * k };
 }
 
-// 'gate-종족', 'bastion-종족', 'low-모델'이 아니면 유닛과 건물의 모델이다
+// 'low-모델'은 누른 모델, 성벽과 탑의 이름은 fort.js에 있고, 나머지는 유닛과 건물의 모델이다
 export function buildScenery(name) {
-  const [kind, rest] = name.split('-');
-  if (kind === 'low') return press(buildModel(rest), LOW);
-  if (kind !== 'gate' && kind !== 'bastion') return buildModel(name);
-  const shape = new Shape();
-  (kind === 'gate' ? gate : bastion)(shape, ...FORT_STONE[rest]);
-  return shape.finish();
+  return name.startsWith('low-') ? press(buildModel(name.slice(4)), LOW) : buildFort(name) ?? buildModel(name);
 }
 
 export const FLAT_POINTS = 12; // 땅의 꼭짓점 가운데 앞에서부터 이만큼은 평평한 전장과 언덕 위, 나머지는 절벽이다

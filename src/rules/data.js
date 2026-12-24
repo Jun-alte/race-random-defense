@@ -5,7 +5,13 @@ export const SPAWN_EVERY = 20 * TICK_RATE; // 유닛이 나오는 간격
 export const FIRST_SPAWN = 12 * TICK_RATE; // 첫 유닛이 나오는 때
 
 // 전장. x는 좌우, y는 앞뒤이고 가운데가 (0, 0)이다. 왼쪽이 0번 진영, 오른쪽이 1번 진영이다.
-export const WALL = 60; // 가운데에서 성벽까지. 유닛은 두 성벽 사이에만 있다
+// 유닛은 자기 쪽 끝에서 들어와 우리 탑과 성벽을 지나 나아간다. 상대의 성벽은 무너뜨려야 지나가고, 탑이 먼저 무너지는 쪽이 진다.
+export const EDGE = 60; // 가운데에서 전장의 좌우 끝까지
+export const WALL = EDGE / 3; // 가운데에서 성벽까지. 전장을 셋으로 나눈 자리에 선다
+export const WALL_THICK = 0.6; // 성벽의 한가운데에서 면까지. 상대의 땅 유닛은 여기서 막힌다
+export const GATE_HALF = 2.9; // 길의 가운데에서 성문 옆 기둥까지. 우리 유닛은 이 사이로 성벽을 지난다
+export const TOWER_X = 46; // 가운데에서 탑의 한가운데까지. 탑은 성벽 뒤, 가운데 길에 있다
+export const TOWER_RADIUS = 3; // 땅으로 다니는 유닛은 이만큼을 돌아간다
 export const HALF_DEPTH = 21; // 가운데에서 앞뒤 끝까지
 export const WALK = 1.2; // 모든 유닛의 걸음에 곱하는 값. 전장을 넓히면 싸움터에 닿는 때가 너무 늦어지지 않게 올린다
 
@@ -27,16 +33,19 @@ export function towerY(n) {
   return laneY(n - 0.5);
 }
 
-export const BASE_HP = 150000;
-export const CRUMBLE_FROM = 12 * 60 * TICK_RATE; // 이때부터 양쪽 성벽이 저절로 조금씩 무너져서, 판이 끝없이 길어지지 않는다
-export const CRUMBLE_TIME = 4 * 60 * TICK_RATE; // 온전한 성벽이 저절로 다 무너지기까지 걸리는 시간
-export const SIEGE_RANGE = 8; // 성벽에서 이만큼까지 다가온 유닛은 다른 유닛과 싸우면서도 성벽을 함께 무너뜨린다
-export const SIEGE_SHARE = 0.5; // 그때 공격력 가운데 성벽이 받는 비율
-export const HAND_SIZE = 5; // 보관함에 넣을 수 있는 건물 수
+export const WALL_HP = 40000; // 길마다 따로 있는 성벽 한 토막. 한번 무너지면 다시 서지 않는다
+export const TOWER_HP = 160000;
+export const CRUMBLE_FROM = 12 * 60 * TICK_RATE; // 이때부터 두 탑이 저절로 조금씩 무너져서, 판이 끝없이 길어지지 않는다
+export const CRUMBLE_TIME = 5 * 60 * TICK_RATE; // 온전한 탑이 저절로 다 무너지기까지 걸리는 시간
+export const SIEGE_RANGE = 8; // 성벽이나 탑에서 이만큼까지 다가온 유닛은 다른 유닛과 싸우면서도 함께 무너뜨린다
+export const SIEGE_SHARE = 0.5; // 그때 공격력 가운데 성벽이나 탑이 받는 비율
+export const FLYER_SIEGE = 0.5; // 나는 유닛이 탑에 주는 피해에 곱하는 값. 성벽을 넘어가므로, 그대로 두면 성벽이 멀쩡한데 탑이 무너진다
 
 export const START_GOLD = 120;
 export const SPAWN_INCOME = 50; // 유닛이 나올 때마다 양쪽이 똑같이 받는 골드
-export const SUMMON_COST = 20;
+// 레벨마다 건물 하나의 값. 같은 건물 셋을 합치면 한 레벨 위 건물이 더 싸게 나오지만, 무엇이 나올지는 고를 수 없다.
+// 셋의 값(60, 210, 660)보다 조금만 비싸야 바로 짓는 것도 쓸모가 있다.
+export const BUILD_COST = [20, 70, 220, 700];
 export const MINE_COST = 50;
 export const MINER_COST = 20;
 export const MINERS_PER_MINE = 5;
@@ -44,20 +53,21 @@ export const MINER_PERIOD = 7 * TICK_RATE; // 광부 한 명이 골드 1을 캐 
 export const MINE = -1; // 건물 종류 자리에 들어가는 광산 번호
 
 export const LEVEL_NAMES = ['1레벨', '2레벨', '3레벨', '전설'];
-export const LEVEL_ODDS = [0.9, 0.08, 0.02]; // 소환할 때 1·2·3레벨이 나올 확률
+
 export const UNITS_PER_BUILDING = [5, 20, 40, 60];
 // 레벨마다 체력·공격력·방어력에 곱하는 값.
 // 3레벨부터는 유닛 수가 천천히 늘어서, 능력치가 크게 올라야 합성이 이득이 된다.
 export const LEVEL_POWER = [1, 1.2, 2, 3.5];
-// 종족끼리 비슷해지도록, 그 종족 모든 유닛의 체력과 공격력에 곱하는 값
-export const RACE_POWER = { undead: 1.07, machine: 0.96, kingdom: 0.94, spirit: 1.04 };
+// 종족마다 체력과 공격력에 곱하는 값. 유닛 하나하나를 고치지 않고 종족끼리의 세기를 맞춘다. 0.05만 달라도 승률이 크게 바뀐다.
+const RACE_POWER = { undead: 1.04, machine: 0.97, kingdom: 1, spirit: 1.01 };
 
 export const RISE_EVERY = 5; // 언데드: 적이 이만큼 쓰러질 때마다 해골병 하나가 일어난다
 export const RISEN_TICKS = 12 * TICK_RATE; // 일어난 해골병이 싸우는 시간
 export const LINK_BONUS = 0.1; // 기계족: 옆에 붙은 건물 하나마다 체력과 공격력이 이만큼 오른다
 export const UNITS_PER_GOLD = 20; // 왕국군: 유닛이 나올 때 살아 있는 유닛 이만큼마다 골드 1을 더 번다
 export const MOST_PAY = 15; // 그렇게 더 버는 골드의 한도. 없으면 이기고 있는 쪽이 끝없이 부유해진다
-export const HEAL_RANGE = 4; // 사제가 둘레의 아군을 치료하는 거리
+export const HEAL_RANGE = 4; // 사제와 성기사가 둘레의 아군을 치료하는 거리
+export const HEAL_EVERY = TICK_RATE; // 한 유닛이 다시 치료받기까지 걸리는 시간. 치료하는 유닛이 여럿이어도 겹치지 않는다
 
 // 정령족: 합성에 쓴 건물의 속성이 새 건물에 남아서, 거기서 나오는 유닛이 강해진다.
 // 건물의 gems에 bit를 더해 적는다.
@@ -209,10 +219,9 @@ const ROSTER = {
 
 export const UNITS = [];
 
-function addUnit(race, level, raw) {
+function addUnit(race, level, raw, racePower = RACE_POWER[race]) {
   const { hp, atk, armor = 0, heal = 0, every, speed, wide, range = 0.5, splash = 0, ...rest } = raw;
   const power = LEVEL_POWER[level];
-  const might = power * RACE_POWER[race];
   UNITS.push({
     pierce: false,
     lifesteal: 0,
@@ -222,8 +231,8 @@ function addUnit(race, level, raw) {
     ...rest,
     race,
     level,
-    hp: hp * might,
-    atk: atk * might,
+    hp: hp * power * racePower,
+    atk: atk * power * racePower,
     armor: armor * power,
     heal: heal * power,
     period: Math.round(every * TICK_RATE),
@@ -244,8 +253,8 @@ export const RISEN = addUnit('undead', 0, {
   model: 'skeleton', name: '일어난 해골병', building: '', hint: '', hp: 60, atk: 9, every: 1, speed: 3.2, size: 0.85, wide: 0.85,
 });
 
-// 성벽. 진영마다 TOWERS개의 토막이 스스로 쏘아서, 새어 들어온 몇 명쯤은 막아 낸다.
+// 탑. 스스로 쏘아서, 성벽을 넘어오거나 새어 들어온 몇 명쯤은 막아 낸다.
 // 싸움터에 나오지는 않지만, 쏘는 공격을 유닛과 똑같이 다루려고 유닛처럼 적어 둔다.
 export const TOWER = addUnit('undead', 0, {
-  model: 'wallUndead', name: '성벽', building: '', hint: '', hp: 1, atk: 60, every: 0.8, speed: 0, range: 10, shot: 'bolt', size: 1.6, wide: 1,
-});
+  model: 'wallUndead', name: '탑', building: '', hint: '', hp: 1, atk: 60, every: 0.8, speed: 0, range: 10, shot: 'bolt', size: 1.6, wide: 1,
+}, 1);

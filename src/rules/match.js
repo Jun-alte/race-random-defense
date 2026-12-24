@@ -1,18 +1,18 @@
-// 한 판의 진행: 골드, 소환, 배치, 합성, 광산, 승패
+// 한 판의 진행: 골드, 건물 짓기, 합성, 광산, 승패
 
 import { Battle, PLAIN } from './battle.js';
 import {
-  BASE_HP, CELLS, COLS, CRUMBLE_FROM, CRUMBLE_TIME, ELEMENTS, FIRST_SPAWN, HALF_DEPTH, HAND_SIZE, LEVEL_ODDS, LINK_BONUS, MINE, MINERS_PER_MINE,
-  MINER_COST, MINER_PERIOD, MINE_COST, MOST_PAY, RACES, RISEN, ROWS, SPAWN_EVERY, SPAWN_INCOME, START_GOLD, SUMMON_COST, TOWER,
-  UNITS, UNITS_PER_BUILDING, UNITS_PER_GOLD, WALL,
+  BUILD_COST, CELLS, COLS, CRUMBLE_FROM, CRUMBLE_TIME, EDGE, ELEMENTS, FIRST_SPAWN, HALF_DEPTH, LINK_BONUS, MINE, MINERS_PER_MINE, MINER_COST,
+  MINER_PERIOD, MINE_COST, MOST_PAY, RACES, RISEN, ROWS, SPAWN_EVERY, SPAWN_INCOME, START_GOLD, TOWER, TOWER_HP, UNITS,
+  UNITS_PER_BUILDING, UNITS_PER_GOLD, WALL_HP,
 } from './data.js';
 import { Random } from './random.js';
 
-const SAVE_SHAPE = 1; // 저장하는 값의 종류가 달라질 때만 올린다. 숫자만 바뀌었으면 하던 판을 이어할 수 있다
+const SAVE_SHAPE = 2; // 저장하는 값의 종류가 달라질 때만 올린다. 숫자만 바뀌었으면 하던 판을 이어할 수 있다
 
 // queue: 아직 나오지 않은 유닛 수, gems: 합성 재료에서 물려받은 속성(ELEMENTS의 bit를 더한 값)
 const newBuilding = (kind, gems = 0) => ({ kind, queue: 0, miners: 0, gems });
-const copySide = (me) => ({ ...me, hand: [...me.hand], cells: me.cells.map((b) => b && { ...b }) });
+const copySide = (me) => ({ ...me, walls: [...me.walls], cells: me.cells.map((b) => b && { ...b }) });
 
 // 저장한 뒤에 기지의 열이 늘었으면, 건물을 같은 줄의 같은 열에 옮겨 놓는다
 function widen(cells, cols) {
@@ -24,7 +24,6 @@ function widen(cells, cols) {
 export class Match {
   constructor(seed, races) {
     const random = new Random(seed);
-    const levelSeed = random.int(2 ** 31);
     this.tick = 0;
     this.spawnAt = FIRST_SPAWN; // 다음에 유닛이 나오는 틱
     this.winner = -1; // 이긴 진영. 아직 안 끝났으면 -1
@@ -34,12 +33,11 @@ export class Match {
       return {
         race,
         gold: START_GOLD,
-        hp: BASE_HP,
-        hand: [], // 보관함에 있는 건물 종류
+        hp: TOWER_HP, // 탑의 체력. 0이 되면 진다
+        walls: new Array(ROWS).fill(WALL_HP), // 길마다 있는 성벽 토막의 체력
         cells: new Array(CELLS).fill(null),
-        summons: 0,
-        levels: new Random(levelSeed), // 양쪽이 같은 레벨을 같은 순서로 뽑도록 시작값이 같다
-        kinds: new Random(random.int(2 ** 31)),
+        built: 0, // 지은 건물 수. 합성으로 나온 것과 광산은 세지 않는다
+        kinds: new Random(random.int(2 ** 31)), // 합성할 때 무엇이 나올지 정한다
       };
     });
   }
@@ -50,16 +48,15 @@ export class Match {
     if (this.winner >= 0) return false;
     const me = this.sides[side];
     switch (action) {
-      case 'summon':
-        if (me.gold < SUMMON_COST || me.hand.length >= HAND_SIZE) return false;
-        me.gold -= SUMMON_COST;
-        me.summons++;
-        me.hand.push(this.draw(me, this.drawLevel(me)));
+      case 'build': { // a번 건물을 b칸에 짓는다
+        if (UNITS[a]?.race !== me.race || !UNITS[a].building || me.cells[b] !== null) return false;
+        const cost = BUILD_COST[UNITS[a].level];
+        if (me.gold < cost) return false;
+        me.gold -= cost;
+        me.built++;
+        me.cells[b] = newBuilding(a);
         break;
-      case 'place': // 보관함 a번을 b칸에 놓는다
-        if (me.hand[a] === undefined || me.cells[b] !== null) return false;
-        me.cells[b] = newBuilding(me.hand.splice(a, 1)[0]);
-        break;
+      }
       case 'move': // a칸과 b칸을 맞바꾼다
         if (!me.cells[a] || me.cells[b] === undefined || a === b) return false;
         [me.cells[a], me.cells[b]] = [me.cells[b], me.cells[a]];
@@ -85,24 +82,9 @@ export class Match {
     return true;
   }
 
-  drawLevel(me) {
-    let r = me.levels.next();
-    for (let level = 0; level < LEVEL_ODDS.length; level++) {
-      r -= LEVEL_ODDS[level];
-      if (r < 0) return level;
-    }
-    return 0;
-  }
-
-  draw(me, level) {
-    const kinds = RACES[me.race].kinds[level];
-    return kinds[me.kinds.int(kinds.length)];
-  }
-
-  // 판과 보관함에 있는 같은 건물의 수
+  // 기지에 있는 같은 건물의 수
   copies(side, kind) {
-    const me = this.sides[side];
-    return me.hand.filter((k) => k === kind).length + me.cells.filter((b) => b?.kind === kind).length;
+    return this.sides[side].cells.filter((b) => b?.kind === kind).length;
   }
 
   canMerge(side, cell) {
@@ -111,28 +93,24 @@ export class Match {
     return this.copies(side, building.kind) >= 3;
   }
 
-  // 이 칸에서 합성할 때 함께 쓰는 재료 둘과, 새 건물에 남을 속성.
-  // 보관함에 있는 것부터 쓰고, 모자라면 판에 있는 것을 쓴다.
+  // 이 칸에서 합성할 때 함께 쓰는 재료 둘과, 새 건물에 남을 속성
   materials(side, cell) {
     const me = this.sides[side];
     const { kind } = me.cells[cell];
-    const hand = [];
-    for (let h = me.hand.length - 1; h >= 0 && hand.length < 2; h--) if (me.hand[h] === kind) hand.push(h);
     const cells = [];
-    for (let c = 0; c < CELLS && hand.length + cells.length < 2; c++) {
-      if (c !== cell && me.cells[c]?.kind === kind) cells.push(c);
-    }
+    for (let c = 0; c < CELLS && cells.length < 2; c++) if (c !== cell && me.cells[c]?.kind === kind) cells.push(c);
     let gems = me.cells[cell].gems | (ELEMENTS[UNITS[kind].element]?.bit ?? 0);
     for (const c of cells) gems |= me.cells[c].gems;
-    return { hand, cells, gems };
+    return { cells, gems };
   }
 
+  // 한 레벨 위의 건물 가운데 하나가 무작위로 나온다
   merge(side, cell) {
     const me = this.sides[side];
-    const { hand, cells, gems } = this.materials(side, cell);
-    for (const h of hand) me.hand.splice(h, 1); // 뒤의 것부터 빼므로 번호가 밀리지 않는다
+    const { cells, gems } = this.materials(side, cell);
+    const kinds = RACES[me.race].kinds[UNITS[me.cells[cell].kind].level + 1];
     for (const c of cells) me.cells[c] = null;
-    me.cells[cell] = newBuilding(this.draw(me, UNITS[me.cells[cell].kind].level + 1), gems);
+    me.cells[cell] = newBuilding(kinds[me.kinds.int(kinds.length)], gems);
   }
 
   // 위아래와 양옆에 붙은 건물 수. 광산은 세지 않는다.
@@ -189,23 +167,36 @@ export class Match {
       if (this.tick % MINER_PERIOD === 0) this.sides[side].gold += this.miners(side);
       this.release(side);
     }
-    this.battle.step(this.tick);
-
-    const [left, right] = this.sides;
-    left.hp -= this.battle.wallHurt[0];
-    right.hp -= this.battle.wallHurt[1];
-    this.battle.wallHurt.fill(0);
-    if (this.tick >= CRUMBLE_FROM) for (const me of this.sides) me.hp -= BASE_HP / CRUMBLE_TIME;
-    if (left.hp > 0 && right.hp > 0) return;
-    const { counts } = this.battle;
-    this.winner = (left.hp - right.hp || counts[0] - counts[1]) > 0 ? 0 : 1; // 함께 무너지면 덜 상한 쪽이, 그것도 같으면 유닛이 많은 쪽이 이긴다
+    this.battle.step(this.tick, this.sides.map((me) => me.walls));
+    this.sides.forEach((me, side) => this.wreck(me, side));
+    if (this.sides.some((me) => me.hp <= 0)) this.winner = this.better();
   }
 
-  // 줄마다 정해진 성문으로 유닛을 내보낸다. 앞 열의 건물부터 차례로 나오고, 성문 앞이 꽉 차면 안에서 기다린다.
+  // 이번 틱에 받은 피해만큼 성벽과 탑이 무너진다
+  wreck(me, side) {
+    const { wallHurt, towerHurt, events } = this.battle;
+    wallHurt[side].forEach((hurt, row) => {
+      if (!hurt || me.walls[row] <= 0) return;
+      me.walls[row] = Math.max(0, me.walls[row] - hurt);
+      if (!me.walls[row]) events?.push({ kind: 'breach', side, row });
+    });
+    wallHurt[side].fill(0);
+    me.hp -= towerHurt[side] + (this.tick > CRUMBLE_FROM ? TOWER_HP / CRUMBLE_TIME : 0);
+    towerHurt[side] = 0;
+  }
+
+  // 이기고 있는 진영. 탑의 체력, 남은 성벽, 살아 있는 유닛의 차례로 견준다.
+  better() {
+    const { sides: [left, right], battle: { counts } } = this;
+    const rest = ({ walls }) => walls.reduce((sum, hp) => sum + hp, 0);
+    return (left.hp - right.hp || rest(left) - rest(right) || counts[0] - counts[1]) < 0 ? 1 : 0;
+  }
+
+  // 줄마다 정해진 길로 유닛을 내보낸다. 앞 열의 건물부터 차례로 나오고, 들어설 자리가 꽉 차면 안에서 기다린다.
   release(side) {
     const { cells } = this.sides[side];
     if (!cells.some((b) => b?.queue)) return;
-    const room = this.battle.roomAtGates(side);
+    const room = this.battle.roomAtEdge(side);
     for (let row = 0; row < ROWS; row++) {
       for (let c = row * COLS; c < (row + 1) * COLS && room[row] > 0; c++) {
         const b = cells[c];
@@ -226,15 +217,16 @@ export class Match {
     return {
       shape: SAVE_SHAPE,
       names: UNITS.map(({ name }) => name),
-      baseHp: BASE_HP,
-      wall: WALL,
+      towerHp: TOWER_HP,
+      wallHp: WALL_HP,
+      edge: EDGE,
       halfDepth: HALF_DEPTH,
       cols: COLS,
       tick,
       spawnAt,
       winner,
       battle: battle.save(),
-      sides: sides.map((me) => ({ ...copySide(me), levels: me.levels.state, kinds: me.kinds.state })),
+      sides: sides.map((me) => ({ ...copySide(me), kinds: me.kinds.state })),
     };
   }
 
@@ -242,7 +234,7 @@ export class Match {
   // 모양이 틀리거나, 저장할 때 있던 유닛이 없어졌으면 null
   static restore(saved) {
     try {
-      const data = upgrade(saved);
+      const data = upgrade(upgradeFirst(saved));
       if (data.shape !== SAVE_SHAPE || data.cols > COLS) return null;
       if (data.sides.some(({ cells }) => cells.length !== ROWS * data.cols)) return null;
       const now = data.names.map((name) => UNITS.findIndex((unit) => unit.name === name));
@@ -254,15 +246,14 @@ export class Match {
       match.tick = data.tick;
       match.spawnAt = data.spawnAt;
       match.winner = data.winner;
-      match.battle.load(data.battle, renew, WALL / data.wall, HALF_DEPTH / data.halfDepth);
+      match.battle.load(data.battle, renew, EDGE / data.edge, HALF_DEPTH / data.halfDepth);
       match.sides.forEach((me, side) => {
-        const { levels, kinds, ...rest } = copySide(data.sides[side]);
+        const { kinds, ...rest } = copySide(data.sides[side]);
         Object.assign(me, rest);
-        me.hp *= BASE_HP / data.baseHp;
-        me.hand = me.hand.map(renew);
+        me.hp *= TOWER_HP / data.towerHp;
+        me.walls = me.walls.map((hp) => hp * (WALL_HP / data.wallHp));
         for (const b of me.cells) if (b) b.kind = renew(b.kind);
         me.cells = widen(me.cells, data.cols);
-        me.levels.state = levels;
         me.kinds.state = kinds;
       });
       return match;
@@ -272,16 +263,39 @@ export class Match {
   }
 }
 
-// 2026-12-25 01:06에 올린 두 종족 판의 저장을 지금 모양으로 바꾼다. 다음에 판을 올릴 때 지운다.
+// 무작위로 소환하던 판의 저장을 지금 모양으로 바꾼다. 보관함에 있던 건물은 지금 값으로 쳐서 골드로 돌려준다.
+// 그때는 성벽이 전장의 끝에 있었고 무너지면 졌다. 그 체력은 탑이 이어받고, 새 성벽은 온전하게 선다.
 function upgrade(data) {
+  if (data.shape !== 1) return data;
+  const cost = (kind) => BUILD_COST[UNITS.find(({ name }) => name === data.names[kind]).level];
+  const { units } = data.battle;
+  return {
+    ...data,
+    shape: SAVE_SHAPE,
+    names: data.names.map((name) => (name === '성벽' ? '탑' : name)), // 스스로 쏘던 성벽
+    towerHp: data.baseHp,
+    wallHp: WALL_HP,
+    edge: data.wall,
+    battle: { ...data.battle, units: { ...units, healedUntil: units.id.map(() => 0) } },
+    sides: data.sides.map(({ hand, levels, summons, gold, ...me }) => ({
+      ...me,
+      gold: gold + hand.reduce((sum, kind) => sum + cost(kind), 0),
+      built: summons,
+      walls: new Array(ROWS).fill(WALL_HP),
+    })),
+  };
+}
+
+// 2026-12-25 01:06에 올린 두 종족 판의 저장을 그다음 판의 모양으로 바꾼다
+function upgradeFirst(data) {
   if (data.version !== 4185669005) return data;
   const { units } = data.battle;
   const every = (value) => units.id.map((id) => (id ? value : 0));
   return {
     ...data,
-    shape: SAVE_SHAPE,
+    shape: 1,
     names: [...RACES.undead.kinds.flat(), ...RACES.machine.kinds.flat(), RISEN, TOWER].map((kind) => UNITS[kind].name),
-    baseHp: BASE_HP,
+    baseHp: 800000,
     wall: 44,
     halfDepth: 15,
     cols: 10,

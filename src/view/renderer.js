@@ -1,7 +1,8 @@
 // WebGL2 렌더러. 그래픽 API 호출은 이 파일에만 둔다.
 // 장면은 프레임마다 begin → model, cube, light, mark → end 순서로 부른다.
 
-import { HALF_DEPTH, LANE_WIDTH, WALL } from '../rules/data.js';
+import { EDGE, HALF_DEPTH, LANE_WIDTH, WALL } from '../rules/data.js';
+import { FORT_BACK } from './fort.js';
 import { BASE_BACK, BASE_HEIGHT, BASE_SPLIT, CLIFF, HALF_WIDTH } from './layout.js';
 import { JOINT_GLSL, SHADE_GLSL, SUN, TEAM_COLORS } from './look.js';
 import { lookAt, multiply, perspective } from './matrix.js';
@@ -16,7 +17,7 @@ const MARK_KINDS = { cell: 0, ring: 1, disc: 2, lane: 3, glow: 2 }; // 셰이더
 
 // 셰이더에서 쓰는 배치의 숫자
 const PLACE_GLSL = Object.entries({
-  HALF_DEPTH, LANE_WIDTH, WALL, BASE_BACK, BASE_HEIGHT, BASE_SPLIT, CLIFF, HALF_WIDTH,
+  HALF_DEPTH, LANE_WIDTH, EDGE, WALL, FORT_BACK, BASE_BACK, BASE_HEIGHT, BASE_SPLIT, CLIFF, HALF_WIDTH,
 }).map(([name, value]) => `#define ${name} (${value.toFixed(3)})\n`).join('');
 
 // 전장과 기지의 바깥은 색을 가라앉혀 싸움보다 눈에 덜 띄게 한다
@@ -218,7 +219,7 @@ void main() {
   float broad = noise(at * 0.08 + 9.0), fine = noise(at * 0.27 + 40.0), grain = hash(cell * 2.0 + upper);
   vec3 color = mix(vec3(0.43, 0.58, 0.28), vec3(0.62, 0.72, 0.37), broad * 0.55 + fine * 0.45);
   vec3 soil = (vPos.x < 0.0 ? uSoil[0] : uSoil[1]) * (0.88 + 0.24 * broad);
-  float away = outside(at) + (fine - 0.5) * 2.5;
+  float away = outside(at) + (fine - 0.5) * 2.5, road = 0.0;
 
   if (vPaint > 0.0) {
     // 절벽의 바위. 밑으로 갈수록 그늘진다.
@@ -229,16 +230,23 @@ void main() {
       // 언덕 위에는 두 기지의 땅이 있고, 가운데 풀밭 띠가 둘을 나눈다
       color = mix(color, soil, step(BASE_SPLIT - 0.7 + (fine - 0.5), abs(at.x)));
     } else {
-      // 성문마다 뻗은 흙길. 성문에서 멀어질수록 옅어지다가, 싸움이 벌어지는 가운데의 닳은 땅에서 하나가 된다.
+      // 성벽 뒤는 그 종족의 땅이고, 두 성벽 사이는 싸움으로 닳은 땅이다. 길마다 흙길이 맵의 끝에서 성문을 지나 거기까지 이어진다.
+      float far = abs(at.x);
       float off = abs(at.y - LANE_WIDTH * round(at.y / LANE_WIDTH));
-      float lane = 0.6 * (1.0 - smoothstep(0.9, 3.2, off + (fine - 0.5) * 2.4)) * smoothstep(0.27 * WALL, WALL, abs(at.x));
-      float middle = 0.45 * (1.0 - smoothstep(0.11, 0.6, abs(at.x) / WALL + (fine - 0.5) * 0.5));
-      color = mix(color, vec3(0.80, 0.69, 0.49), max(lane, middle));
-      // 성벽 언저리는 그 종족의 땅이고, 절벽 밑은 그늘진다
-      color = mix(color, soil, step(WALL - 4.5 + (fine - 0.5) * 6.0, abs(at.x)));
-      color *= 0.7 + 0.3 * smoothstep(CLIFF + 0.9, CLIFF + 3.0, vPos.z);
+      road = 0.62 * (1.0 - smoothstep(1.5, 3.2, off + (fine - 0.5) * 2.2)) * smoothstep(0.6 * WALL, WALL, far) * step(abs(at.y), HALF_DEPTH);
+      float worn = 0.5 * (1.0 - smoothstep(0.5 * WALL, 1.1 * WALL, far + (fine - 0.5) * 9.0));
+      color = mix(color, soil, 0.55 * smoothstep(-1.0, 2.5, far - WALL + (fine - 0.5) * 4.0));
+      color = mix(color, mix(vec3(0.80, 0.69, 0.49), soil, 0.35 * step(WALL, far)), max(road, worn));
+      // 성벽이 선 돌바닥. 밝은 돌에 짙은 테두리를 둘러서, 유닛이 몰려도 무너진 뒤에도 성벽이 선 줄이 보인다.
+      float aside = abs(abs(vPos.x) - WALL - FORT_BACK);
+      if (aside < 2.3 && abs(vPos.z) < HALF_DEPTH + 1.2) {
+        float block = hash(floor(vec2(abs(vPos.x) - WALL, vPos.z) / vec2(1.15, 1.05)) + 7.0);
+        color = mix(vec3(0.86, 0.84, 0.78), soil, 0.2) * (aside > 1.95 ? 0.42 : 0.9 + 0.14 * block);
+        road = 1.0;
+      }
+      color *= 0.7 + 0.3 * smoothstep(CLIFF + 0.9, CLIFF + 3.0, vPos.z); // 절벽 밑은 그늘진다
     }
-    color = mix(color, vec3(0.33, 0.46, 0.25), smoothstep(0.0, 1.6, away)); // 바깥의 숲 바닥
+    color = mix(color, vec3(0.33, 0.46, 0.25), smoothstep(0.0, 1.6, away) * (1.0 - road)); // 바깥의 숲 바닥
     if (vPaint < -1.5) color *= 1.16;
     else if (vPaint < 0.0) color *= 0.8;
   }
@@ -400,6 +408,7 @@ export class Renderer {
     this.addInstances(array, this.modelBuffer, [[4, 4], [5, 4], [6, 1]]);
     const mesh = {
       array, count: indices.length, list: new FloatList(MODEL_FLOATS * 32), first: 0, size: { width, height, depth },
+      fort: /^(wall|post|tower)-/.test(name), // 길 표시에 덮이지 않는 모델
     };
     this.meshes.set(name, mesh);
     return mesh;
@@ -557,6 +566,15 @@ export class Renderer {
     this.drawMarks(this.glows);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     this.drawMarks(this.guides);
+    if (this.guides.length) { // 길은 성벽과 탑의 발밑을 지나므로, 보이던 만큼만 그 위에 다시 그린다
+      gl.enable(gl.CULL_FACE);
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
+      gl.disable(gl.BLEND);
+      gl.useProgram(this.solid.program);
+      this.drawMeshes(true);
+      gl.depthFunc(gl.LESS);
+    }
     gl.bindVertexArray(null);
   }
 
@@ -605,10 +623,10 @@ export class Renderer {
     }
   }
 
-  drawMeshes() {
+  drawMeshes(onlyFort = false) {
     const { gl } = this;
     for (const mesh of this.meshes.values()) {
-      if (!mesh.list.length) continue;
+      if (!mesh.list.length || (onlyFort && !mesh.fort)) continue;
       gl.bindVertexArray(mesh.array);
       gl.drawElementsInstanced(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0, mesh.list.length / MODEL_FLOATS);
     }

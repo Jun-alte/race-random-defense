@@ -11,7 +11,7 @@
 
 import { Lobby } from '../src/net/lobby.js';
 import { Bot } from '../src/rules/bot.js';
-import { CELLS, HAND_SIZE, RACES, TICK_RATE, UNITS } from '../src/rules/data.js';
+import { CELLS, RACES, TICK_RATE, UNITS } from '../src/rules/data.js';
 import { Match } from '../src/rules/match.js';
 import { Random } from '../src/rules/random.js';
 
@@ -140,10 +140,7 @@ class FakeScreen {
     if (random.next() < 0.01) {
       // 앞의 조작이 적용되기 전에 여러 조작을 한꺼번에 한다. 안 되는 조작도 섞는다
       const cell = () => random.int(CELLS + 2);
-      this.order('summon');
-      this.order('summon');
-      this.order('place', random.int(HAND_SIZE), cell());
-      this.order('place', random.int(HAND_SIZE), cell());
+      for (let k = 0; k < 4; k++) this.order('build', random.int(UNITS.length + 2), cell());
       this.order('move', cell(), cell());
       this.order('hire', cell());
     }
@@ -175,7 +172,7 @@ async function meetUp(net, races, hp = Infinity) {
   return seats;
 }
 
-const racesFor = (seed) => [['undead', 'machine'], ['machine', 'machine'], ['machine', 'undead'], ['undead', 'undead']][seed % 4];
+const racesFor = (seed) => [['undead', 'machine'], ['kingdom', 'spirit'], ['spirit', 'undead'], ['machine', 'kingdom']][seed % 4];
 
 // 두 화면이 모두 계산한 틱까지 견주어, 처음으로 다른 틱을 돌려준다. 모두 같으면 -1
 function firstDifference([a, b]) {
@@ -287,7 +284,7 @@ async function testBreak() {
     const { net, duels, screens } = await start(1);
     duels[0].close();
     const time = await untilState(net, duels[1], ['left']);
-    print(`상대가 판을 떠남: ${verdict(duels[1].state === 'left' && time < 1500)}. ${Math.round(time)}ms 뒤 ${duels[1].state}, 떠난 쪽의 조작 ${duels[0].command('summon')}`);
+    print(`상대가 판을 떠남: ${verdict(duels[1].state === 'left' && time < 1500)}. ${Math.round(time)}ms 뒤 ${duels[1].state}, 떠난 쪽의 조작 ${duels[0].command('mine', 0)}`);
     await net.run(5000);
     print(`    방에 남은 사람 ${[...net.rooms.values()].map((room) => room.size).join(', ')} (로비, 둘만의 방), 로비 상태 ${screens.length && duels[0].closed}`);
   }
@@ -347,8 +344,9 @@ async function testBreak() {
     '골드 1': ({ match }) => { match.sides[0].gold++; },
     '유닛 하나의 위치': ({ match: { battle } }) => { battle.x[battle.id.findIndex(Boolean)] += 0.001; },
     '유닛 하나의 체력': ({ match: { battle } }) => { battle.hp[battle.id.findIndex(Boolean)] -= 0.01; },
-    '기지 체력': ({ match }) => { match.sides[1].hp = 1e9; },
-    '건물 하나': ({ match }) => { match.sides[0].cells[23] = { kind: 0, queue: 0, miners: 0 }; },
+    '탑의 체력': ({ match }) => { match.sides[1].hp = 1e9; },
+    '성벽 한 토막': ({ match }) => { match.sides[1].walls[3]--; },
+    '건물 하나': ({ match }) => { match.sides[0].cells[23] = { kind: 0, queue: 0, miners: 0, gems: 0 }; },
   };
   for (const [name, damage] of Object.entries(damages)) {
     const { net, duels } = await start(7);
@@ -372,7 +370,7 @@ const JUNK = [
   (v) => ({ ...v, log: [[v.open - 1]] }),
   (v) => ({ ...v, log: [[v.open - 1, 999999]] }), // 범위를 넘는 칸 번호
   (v) => ({ ...v, log: [[v.open - 1, -5]] }),
-  (v) => ({ ...v, log: [[v.open - 1, 'summon']] }),
+  (v) => ({ ...v, log: [[v.open - 1, 'build']] }),
   (v) => ({ ...v, log: [[v.open - 1, { a: 1 }]] }),
   (v) => ({ ...v, log: [[v.open + 3, 0]] }),
   (v) => ({ ...v, log: [[v.open - 1, 0], [v.open - 2, 0]] }),
@@ -439,7 +437,7 @@ async function testJunk() {
     const screens = seats.map((seat, i) => new FakeScreen(net, seat, { seed: 500 + i }));
     await net.run(5000);
     const view = seats[0].tab.views.get(seats[0].duel.room.name);
-    for (let i = 0; i < 100 && screens.every((s) => s.duel.state === 'play'); i++) {
+    for (let i = 0; i < 1200 && screens.every((s) => s.duel.state === 'play'); i++) {
       if (view.mine.duel.log.length) {
         view.presence({ duel: { ...view.mine.duel, log: [] } });
         view.send();
@@ -499,7 +497,7 @@ async function testLobby() {
       const begun = new Map();
       for (let i = 0; i < count; i++) {
         await net.run(random.int(400));
-        const seat = openSeat(net, names[random.int(2)], (s) => {
+        const seat = openSeat(net, names[random.int(names.length)], (s) => {
           if (seats.length === count) times.push(net.now() - begun.get(s)); // 남았다가 나중에 온 사람과 만난 것은 뺀다
         });
         seats.push(seat);
@@ -535,7 +533,7 @@ async function testLobby() {
     for (let k = 0; k < tries; k++) {
       const net = openNet(k + 7000);
       const random = new Random(k + 8000);
-      const seats = Array.from({ length: 5 }, () => openSeat(net, names[random.int(2)]));
+      const seats = Array.from({ length: 5 }, () => openSeat(net, names[random.int(names.length)]));
       for (const seat of seats) net.later(() => seat.lobby.seek(seat.race), random.int(1500));
       const [quitter, closer] = seats;
       net.later(() => quitter.lobby.cancel(), 1500 + random.int(2500));

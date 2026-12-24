@@ -3,10 +3,10 @@
 import { LocalGame, Plan } from './game.js';
 import { Lobby } from './net/lobby.js';
 import { BOT_LEVELS, Bot, fillBases } from './rules/bot.js';
-import { BASE_HP, CELLS, ELEMENTS, HALF_DEPTH, MINE, MINE_COST, RACES, TICK_RATE, UNITS } from './rules/data.js';
+import { CELLS, ELEMENTS, HALF_DEPTH, MINE, RACES, TICK_RATE, TOWER_HP, UNITS, WALL_HP } from './rules/data.js';
 import { Match } from './rules/match.js';
 import { Camera } from './view/camera.js';
-import { Hud } from './view/hud.js';
+import { CARD_KEYS, Hud } from './view/hud.js';
 import { BASE_FRONT, BASE_HEIGHT, cellAt, cellX, cellY } from './view/layout.js';
 import { projectPoint } from './view/matrix.js';
 import { Renderer } from './view/renderer.js';
@@ -19,13 +19,13 @@ function runDefense() {
   const AWAY_FPS = 60; // 다른 창을 쓰는 동안에는 이만큼만 그린다
   const STILL_FPS = 30; // 멈춰 두었을 때
   const LATE_SECONDS = 360; // #late-종족으로 열 때 미리 진행해 두는 시간
-  const ENDING_TIME = 2000; // 기지가 무너지는 모습을 보여 주는 시간 (ms)
+  const ENDING_TIME = 2000; // 탑이 무너지는 모습을 보여 주는 시간 (ms)
   const SPEEDS = [1, 2, 4];
   const NORMAL = 1; // 처음에 골라 두는 상대 (BOT_LEVELS의 번호)
   const ONLINE = BOT_LEVELS.length; // 상대 고르개에서 온라인의 번호
   const RIVAL_KEY = 'defense-rival';
   const SAVE_KEY = 'defense-save';
-  const KNOWN_KEY = 'defense-known';
+  const KNOWN_KEY = 'defense-taught';
 
   const canvas = document.getElementById('view');
   let renderer;
@@ -40,15 +40,15 @@ function runDefense() {
   const camera = new Camera();
   const sound = new Sound();
 
-  // armed: 고른 보관함 카드, mining: 광산 놓을 칸을 고르는 중, selected: 고른 건물의 칸, foe: 보고 있는 상대 건물의 칸,
-  // hover: 포인터가 가리키는 칸, lifted: 끌고 있는 건물의 칸. 없으면 -1. peeked: 이 판에서 상대 건물을 눌러 봤는지
-  const ui = { armed: -1, mining: false, selected: -1, foe: -1, hover: -1, lifted: -1, peeked: false };
+  // placing: 지으려고 카드에서 고른 건물의 종류(광산은 MINE). 없으면 null
+  // selected: 고른 내 건물의 칸, foe: 보고 있는 상대 건물의 칸, hover: 포인터가 가리키는 칸, lifted: 끌고 있는 건물의 칸. 없으면 -1
+  // peeked: 이 판에서 상대 건물을 눌러 봤는지
+  const ui = { placing: null, selected: -1, foe: -1, hover: -1, lifted: -1, peeked: false };
   let mode = 'menu'; // menu 메뉴, watch 구경, seek 상대를 기다림, play 하는 중, pause 멈춤, over 결과
   let game; // LocalGame이나 Duel
   let match; // game.match
   let online = false;
   let sent = []; // 보냈지만 아직 적용되지 않은 내 조작
-  let held = null; // 고른 카드의 건물 종류
   let watched = null; // 보고 있는 상대 건물
   let race = Object.keys(RACES)[0];
   let onShow = []; // 메뉴 뒤에서 싸우는 두 종족
@@ -101,8 +101,6 @@ function runDefense() {
     watch: () => setMode('watch'),
     openCodex: () => hud.openCodex(race),
     toggleSound,
-    summon,
-    toggleMining,
     toggleCard,
     pressCard,
     useSelected,
@@ -155,12 +153,12 @@ function runDefense() {
     if (nextMode === 'play') sound.play('start');
   }
 
-  // 처음 해 보는 종족이면 고유 규칙을 한 번 알려 준다
+  // 처음 해 보는 종족이면 고유 규칙을 한 번 알려 준다. 맨 처음에는 이기는 방법도 함께 알려 준다
   function teach() {
     if (known.has(race)) return;
     known.add(race);
     remember(KNOWN_KEY, [...known].join());
-    hud.showLesson(race);
+    hud.showLesson(race, known.size === 1);
   }
 
   // 메뉴 뒤에서는 대규모 전투가 돈다. 이미 한창 싸우는 장면부터 보여 주되, 페이지가 늦게 뜨지 않게 0.2초까지만 앞당긴다.
@@ -201,36 +199,39 @@ function runDefense() {
     const players = [0, 1].map((side) => new Bot(grown, side, BOT_LEVELS[level]));
     while (grown.tick < seconds * TICK_RATE) {
       for (const bot of players) bot.step();
-      for (const base of grown.sides) base.hp = BASE_HP; // 다 키우기 전에 끝나지 않게 한다
+      for (const base of grown.sides) { // 다 키우기 전에 끝나지 않게 한다
+        base.hp = TOWER_HP;
+        base.walls.fill(WALL_HP);
+      }
       grown.step();
     }
     const next = new Match(newSeed(), races);
     next.tick = grown.tick;
     next.spawnAt = next.tick + 1;
     next.sides.forEach((base, side) => {
-      const { gold, hand, cells, summons } = grown.sides[side];
-      Object.assign(base, { gold, hand, cells, summons });
+      const { gold, cells, built } = grown.sides[side];
+      Object.assign(base, { gold, cells, built });
     });
     for (let i = 0; i < 12 * TICK_RATE; i++) next.step();
     return next;
   }
 
-  // 승패를 가린다. 결과 창은 기지가 무너지는 모습을 보여 준 다음에 띄운다.
+  // 승패를 가린다. 결과 창은 탑이 무너지는 모습을 보여 준 다음에 띄운다.
   function judge(now) {
-    const { hand, cells, summons } = mine();
-    for (const kind of [...hand, ...cells.map((b) => b?.kind)]) best = Math.max(best, UNITS[kind]?.level ?? 0);
+    const { cells, built } = mine();
+    for (const building of cells) best = Math.max(best, UNITS[building?.kind]?.level ?? 0);
     if (!ending) {
       if (match.winner >= 0) ending = match.winner === game.me ? 'win' : 'lose';
       else if (game.state === 'left') {
         ending = 'left';
-        match.winner = game.me; // 장면에서도 상대 기지가 무너진다
+        match.winner = game.me; // 장면에서도 상대의 탑이 무너진다
       } else if (game.state === 'broken') ending = 'broken';
       if (!ending) return;
       endsAt = ending === 'broken' ? now : now + ENDING_TIME;
       if (!online) forget();
     }
     if (now < endsAt) return;
-    hud.showResult({ ending, rival: online ? ONLINE : level, seconds: match.tick / TICK_RATE, summons, best });
+    hud.showResult({ ending, rival: online ? ONLINE : level, seconds: match.tick / TICK_RATE, built, best });
     setMode('over');
     if (ending !== 'broken') sound.play(ending === 'lose' ? 'lose' : 'win');
   }
@@ -327,14 +328,11 @@ function runDefense() {
 
   // ---- 조작 ----
 
-  // 놓으려는 건물 종류. 없으면 null
-  const placing = () => (ui.mining ? MINE : ui.armed >= 0 ? held : null);
   const plan = () => new Plan(match, game.me, sent);
 
   // 한 번에 하나만 고른다. 적지 않은 것은 풀린다
-  function pick({ armed = -1, mining = false, selected = -1, foe = -1 } = {}) {
-    Object.assign(ui, { armed, mining, selected, foe, lifted: -1 });
-    held = mine().hand[armed] ?? null;
+  function pick({ placing = null, selected = -1, foe = -1 } = {}) {
+    Object.assign(ui, { placing, selected, foe, lifted: -1 });
     watched = theirs().cells[foe] ?? null;
   }
 
@@ -349,13 +347,13 @@ function runDefense() {
     pick();
   }
 
-  // 조작을 보내고, 보냈는지를 돌려준다. 할 수 없는 것이면 소리로 알린다.
+  // 조작을 보내고, 보냈는지를 돌려준다. 할 수 없는 것이면 소리와 붉은 안내 글로 알린다.
   function order(action, a, b) {
     if (mode !== 'play' || match.winner >= 0) return false;
-    const { hand, cells } = mine();
-    const kind = action === 'place' ? hand[a] : cells[a]?.kind; // 쓰이는 카드나 건물의 종류
+    const kind = action === 'build' ? a : mine().cells[a]?.kind; // 쓰이는 건물의 종류
     if (!plan().can(action, a, b) || !game.command(action, a, b)) {
       sound.play('deny');
+      hud.refuse();
       return false;
     }
     sent.push({ action, a, b, kind });
@@ -366,27 +364,17 @@ function runDefense() {
   // 적용된 조작을 마무리한다. 컴퓨터와 하는 판에서는 보내자마자, 온라인에서는 0.2~0.5초 뒤다.
   function settle() {
     while (sent.length > game.busy) finishOrder(sent.shift());
-    // 보관함에서 카드가 빠지면 고른 카드를 따라간다. 같은 종류의 카드는 어느 것이든 똑같다.
-    const { hand } = mine();
-    if (ui.armed >= 0 && hand[ui.armed] !== held) ui.armed = hand.lastIndexOf(held, ui.armed);
     if (ui.foe >= 0 && theirs().cells[ui.foe] !== watched) pick(); // 보고 있던 상대 건물이 합쳐지거나 옮겨졌다
   }
 
   function finishOrder({ action, a, b }) {
-    const { hand, cells } = mine();
-    const idle = ui.armed < 0 && !ui.mining && ui.lifted < 0; // 그사이에 다른 것을 고르지 않았는지
-    if (action === 'summon') {
-      const drawn = UNITS[hand.at(-1)]?.level;
-      sound.play(drawn === 3 ? 'legend' : drawn ? 'rare' : 'summon');
-      if (idle) pick({ armed: hand.length - 1 });
-    } else if (action === 'merge') {
-      sound.play(UNITS[cells[a]?.kind]?.level === 3 ? 'legend' : 'merge');
-      if (idle) pick({ selected: a });
-    } else {
-      sound.play(action);
-      if (idle && action === 'mine') pick({ selected: a });
-      if (idle && action === 'move') pick({ selected: b });
-    }
+    const at = action === 'build' || action === 'move' ? b : a; // 조작한 건물이 있는 칸
+    const level = UNITS[mine().cells[at]?.kind]?.level;
+    const made = action === 'build' || action === 'merge';
+    if (made && level >= 2) sound.play(level === 3 ? 'legend' : 'rare');
+    else sound.play(action === 'build' ? 'place' : action);
+    // 그사이에 다른 것을 고르지 않았으면 결과를 보여 준다. 지은 건물은 무엇인지 이미 알고 있다
+    if (action !== 'build' && ui.placing === null && ui.lifted < 0) pick({ selected: at });
   }
 
   function pause() {
@@ -395,19 +383,10 @@ function runDefense() {
     setMode('pause');
   }
 
-  function summon() {
-    order('summon');
-  }
-
-  function toggleMining() {
-    if (ui.mining) pick();
-    else if (plan().gold >= MINE_COST && mine().cells.includes(null)) choose({ mining: true });
-    else sound.play('deny');
-  }
-
-  function toggleCard(i) {
-    if (ui.armed === i) pick();
-    else if (plan().hand.includes(i)) choose({ armed: i });
+  // 골드가 모자라도 고를 수 있다. 정보를 보거나 모일 때까지 들고 기다린다
+  function toggleCard(kind) {
+    if (ui.placing === kind) pick();
+    else choose({ placing: kind });
   }
 
   function toggleSound() {
@@ -421,20 +400,21 @@ function runDefense() {
     press = { type, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, moved: false, ...more };
   }
 
-  // 카드를 누르면 고르고, 그대로 끌고 가서 놓을 수도 있다
-  function pressCard(i, e) {
-    if (!plan().hand.includes(i)) return;
-    hold('card', e, { again: ui.armed === i });
-    if (ui.armed !== i) choose({ armed: i });
+  // 카드를 누르면 고르고, 그대로 끌고 가서 지을 수도 있다
+  function pressCard(kind, e) {
+    hold('card', e, { again: ui.placing === kind });
+    if (ui.placing !== kind) choose({ placing: kind });
   }
 
-  function placeCard(cell) {
-    const card = ui.armed;
-    if (!order('place', card, cell)) return;
-    // 남은 카드가 있으면 이어서 놓을 수 있게 다음 카드를 고른다
-    const rest = plan().hand.filter((i) => i >= 0);
-    const next = sent.length ? card + 1 : card; // 적용되기 전에는 쓴 카드가 아직 제자리에 있다
-    pick({ armed: rest.find((i) => i >= next) ?? rest.at(-1) });
+  // 고른 건물을 이 칸에 짓는다. 카드는 고른 채로 두어 이어서 지을 수 있다.
+  // 끌어다 지은 것은 하나로 끝내고, 광산은 바로 광부를 고용할 수 있게 지은 것을 골라 둔다.
+  function buildAt(cell, dragged) {
+    const { placing } = ui;
+    const once = dragged || placing === MINE;
+    if (once) pick();
+    const done = placing === MINE ? order('mine', cell) : order('build', placing, cell);
+    if (once && !done) pick({ placing });
+    if (mine().cells[cell] && !done) hud.refuse('빈칸에만 지을 수 있습니다.');
   }
 
   // E로 합칠 칸. 고른 건물이 먼저고, 없으면 속성이 가장 많이 남는 곳이다. 합칠 것이 없으면 undefined
@@ -459,21 +439,6 @@ function runDefense() {
     const building = mine().cells[ui.selected];
     if (building?.kind === MINE) order('hire', ui.selected);
     else if (building) mergeAt(ui.selected);
-  }
-
-  function dropCard(cell, dragged) {
-    if (cell < 0) return;
-    const building = mine().cells[cell];
-    if (ui.mining) {
-      pick(building ? { selected: cell } : {});
-      if (!building && !order('mine', cell)) pick({ mining: true });
-    } else if (!building) {
-      placeCard(cell);
-    } else if (building.kind === held && match.canMerge(game.me, cell)) {
-      mergeAt(cell);
-    } else if (!dragged) {
-      choose({ selected: cell });
-    }
   }
 
   // 상대 건물의 정보를 본다. 보고 있던 건물이나 빈 곳이면 닫는다
@@ -520,22 +485,34 @@ function runDefense() {
     return cells[cell] ? cell : -1;
   }
 
+  // 카드에서 고른 건물을 지을 빈칸. 고른 것이 없거나 찬 칸이면 -1
+  function openCell(px, py) {
+    const cell = ui.placing === null ? -1 : groundCell(px, py);
+    return mine().cells[cell] === null ? cell : -1;
+  }
+
   const overField = (e) => document.elementFromPoint(e.clientX, e.clientY) === canvas;
 
   function point(e) {
     ui.hover = -1;
     let foe = -1;
     if (mode === 'play' && overField(e)) {
-      const busy = placing() !== null || ui.lifted >= 0;
-      ui.hover = busy ? groundCell(e.clientX, e.clientY) : buildingCell(e.clientX, e.clientY);
-      if (!busy) foe = buildingCell(e.clientX, e.clientY, 1 - game.me);
+      const spot = [e.clientX, e.clientY];
+      if (ui.lifted >= 0) {
+        ui.hover = groundCell(...spot);
+      } else {
+        const open = openCell(...spot);
+        ui.hover = open >= 0 ? open : buildingCell(...spot);
+        foe = buildingCell(...spot, 1 - game.me);
+      }
     }
     canvas.style.cursor = ui.lifted >= 0 ? 'grabbing' : ui.hover >= 0 || foe >= 0 ? 'pointer' : '';
   }
 
   canvas.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
-    const cell = mode === 'play' && placing() === null ? buildingCell(e.clientX, e.clientY) : -1;
+    const free = mode !== 'play' || openCell(e.clientX, e.clientY) >= 0;
+    const cell = free ? -1 : buildingCell(e.clientX, e.clientY);
     hold(cell >= 0 ? 'building' : 'ground', e, { cell });
   });
 
@@ -567,15 +544,17 @@ function runDefense() {
       const inField = overField(e);
       const cell = inField ? groundCell(e.clientX, e.clientY) : -1;
       if (done.type === 'card') {
-        if (done.moved) dropCard(cell, true);
-        else if (done.again) pick();
+        if (!done.moved && done.again) pick();
+        if (done.moved && cell >= 0) buildAt(cell, true);
       } else if (done.type === 'building') {
         if (done.moved) dropBuilding(done.cell, cell);
         else if (ui.selected === done.cell) pick();
         else choose({ selected: done.cell });
-      } else if (!done.moved) {
-        if (placing() !== null) dropCard(cell, false);
-        else peek(inField ? buildingCell(e.clientX, e.clientY, 1 - game.me) : -1);
+      } else if (!done.moved && inField) {
+        const open = openCell(e.clientX, e.clientY);
+        const foe = buildingCell(e.clientX, e.clientY, 1 - game.me);
+        if (open >= 0) buildAt(open, false);
+        else if (foe >= 0 || ui.placing === null) peek(foe); // 카드를 들고 빈 땅을 눌러도 카드는 그대로 둔다
       }
     }
     point(e);
@@ -601,23 +580,21 @@ function runDefense() {
       if (mode === 'pause') return setMode('play');
     }
     if (mode !== 'play') return;
-    // 한글 자판에서도 되도록 글자가 아니라 자판의 자리(code)를 본다
-    if (e.code === 'Space') {
-      if (e.target instanceof HTMLButtonElement) return; // 초점이 있는 버튼을 누르는 것이다
-      e.preventDefault();
-      summon();
+    // 한글 자판에서도 되도록 글자가 아니라 자판의 자리(code)를 본다. 숫자판의 숫자도 된다
+    const card = Object.keys(CARD_KEYS).indexOf(e.code.replace('Numpad', 'Digit'));
+    if (card >= 0) {
+      const kind = RACES[mine().race].kinds.flat()[card];
+      if (kind !== undefined) toggleCard(kind);
     } else if (e.code === 'KeyM') {
-      toggleMining();
+      toggleCard(MINE);
     } else if (e.code === 'KeyE') {
       const cell = mergeCell();
       if (cell === undefined) sound.play('deny');
       else mergeAt(cell);
     } else if (e.code === 'Escape') {
       // 고른 것이 있으면 취소하고, 없으면 멈춘다
-      if (placing() !== null || ui.selected >= 0 || ui.foe >= 0 || ui.lifted >= 0) cancel();
+      if (ui.placing !== null || ui.selected >= 0 || ui.foe >= 0 || ui.lifted >= 0) cancel();
       else pause();
-    } else if (/^(Digit|Numpad)[1-9]$/.test(e.code)) {
-      toggleCard(Number(e.code.at(-1)) - 1);
     }
   });
 
@@ -707,7 +684,7 @@ function runDefense() {
         hover: ahead.cells.has(ui.hover) ? -1 : ui.hover, // 적용을 기다리는 칸에는 놓을 수 없다
         selected: ui.selected,
         foe: ui.foe, // 상대 기지의 칸
-        placing: placing(),
+        placing: ui.placing,
         lifted: ui.lifted,
       },
       me: game.me,

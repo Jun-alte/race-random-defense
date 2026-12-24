@@ -21,7 +21,7 @@ const MACHINE_CLOSED = [0, 0, 0]; // 팔을 쳐들면 밑면이 드러나는 조
 
 // 톱니바퀴나 톱날. axis는 원판이 보는 방향이고 (x, y, z)는 한가운데다.
 // 이는 원판보다 조금 긴 막대를 여러 개 겹쳐서 만든다.
-function machineGear(s, axis, x, y, z, size, thick, color, bars = 4) {
+export function machineGear(s, axis, x, y, z, size, thick, color, bars = 4) {
   const long = size * 1.26;
   const wide = size * 0.25;
   const flat = thick * 0.8;
@@ -346,20 +346,6 @@ export const MACHINE_MODELS = {
   machine1: (s) => machineBase(s, 1),
   machine2: (s) => machineBase(s, 2),
   machine3: (s) => machineBase(s, 3),
-
-  // 강철 성벽 한 토막 (z 방향 길이 4.2)
-  wallMachine(s) {
-    s.box(0, 0, 0, 0.8, 1.6, 4, MACHINE_STEEL);
-    s.box(0, 0.62, 0, 0.94, 0.5, 4, MACHINE_LIGHT, { team: 1 });
-    s.box(0, 1.6, 0, 1.06, 0.2, 4.1, MACHINE_LIGHT, { team: 1 });
-    s.box(0, 1.8, -0.62, 0.86, 0.34, 0.62, MACHINE_STEEL);
-    s.box(0, 1.8, 0.62, 0.86, 0.34, 0.62, MACHINE_STEEL);
-    for (const z of [-1.78, 1.78]) {
-      s.box(0, 0, z, 1.16, 2, 0.64, MACHINE_DEEP);
-      s.box(0, 2, z, 1.2, 0.18, 0.64, MACHINE_BRASS);
-      s.prism(6, 0, 2.18, z, 0.44, 0.34, 0.44, MACHINE_GLOW, { glow: true, top: 0.6 });
-    }
-  },
 
   // 고철 더미
   scrap(s) {

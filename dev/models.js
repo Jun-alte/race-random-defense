@@ -1,22 +1,12 @@
 // 모델을 한눈에 보는 페이지. 큰 그림은 돌아가는 모습, 오른쪽 아래 작은 그림은 게임 화면에서 보이는 크기다.
 // 콘솔에서 showModels('machine') 또는 showModels('undead', ['knight', 'dragon'])처럼 골라 볼 수 있다.
 
+import { fortNames } from '../src/view/fort.js';
 import { JOINT_GLSL, SHADE_GLSL, TEAM_COLORS } from '../src/view/look.js';
 import { lookAt, multiply, perspective } from '../src/view/matrix.js';
-import { MODEL_NAMES, buildModel } from '../src/view/models.js';
-import { KINGDOM_MODELS } from '../src/view/models-kingdom.js';
-import { SPIRIT_MODELS } from '../src/view/models-spirit.js';
-import { Shape, VERTEX_FLOATS } from '../src/view/shape.js';
-
-const COMING = { kingdom: KINGDOM_MODELS, spirit: SPIRIT_MODELS }; // 아직 게임에 넣지 않은 종족
-
-function viewModel(race, name) {
-  const build = COMING[race]?.[name];
-  if (!build) return buildModel(name);
-  const shape = new Shape();
-  build(shape);
-  return shape.finish();
-}
+import { MODEL_NAMES } from '../src/view/models.js';
+import { buildScenery } from '../src/view/scenery.js';
+import { VERTEX_FLOATS } from '../src/view/shape.js';
 
 const canvas = document.getElementById('view');
 const labels = document.getElementById('labels');
@@ -64,14 +54,14 @@ let tiles = [];
 let tile = 200;
 
 window.showModels = (race = 'undead', only = null) => {
-  const list = only ?? MODEL_NAMES[race] ?? Object.keys(COMING[race]);
+  const list = only ?? [...MODEL_NAMES[race], ...fortNames(race)];
   tile = only ? 360 : 200;
   const columns = Math.max(1, Math.floor(innerWidth / tile));
   canvas.width = columns * tile;
   canvas.height = Math.ceil(list.length / columns) * tile;
   labels.replaceChildren();
   tiles = list.map((name, i) => {
-    const model = viewModel(race, name);
+    const model = buildScenery(name);
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
