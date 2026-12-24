@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<title>소환·합성 시뮬레이션</title>
+<style>
+  body { font: 15px/1.7 system-ui, sans-serif; margin: 24px; }
+  pre { font: inherit; white-space: pre-wrap; }
+</style>
+<pre id="out">계산 중입니다. 몇 초 걸립니다.</pre>
+<script>
+  {
+    // console.log로 찍는 결과를 화면에도 보여 준다
+    const out = document.getElementById('out');
+    const lines = [];
+    const log = console.log;
+    console.log = (...args) => {
+      lines.push(args.join(' '));
+      out.textContent = lines.join('\n');
+      log(...args);
+    };
+
+    // 안내 문구가 먼저 그려진 다음 계산을 시작한다
+    setTimeout(() => {
+      
+// 소환·합성 시뮬레이션
+// 실행: sim/index.html을 브라우저로 연다.
+//
+// 1) 기획서에 적혀 있던 수치가 다시 나오는지 확인한다.
+// 2) 레벨별 유닛 수에 따라 전장에 유닛이 몇 명이나 모이는지 계산한다.
+//
+// 가정: 같은 건물 3채가 모이면 바로 합성하고, 한 레벨 위 건물이 무작위로 나온다.
+
+const GAMES = 200_000;
+
+// 실행할 때마다 같은 결과가 나오도록 시작값을 고정한 난수
+function makeRandom(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function pickLevel(random, odds) {
+  let r = random();
+  for (let level = 0; level < odds.length; level++) {
+    r -= odds[level];
+    if (r < 0) return level;
+  }
+  return 0;
+}
+
+// 한 판을 돌린다. 소환할 때마다 onSummon(소환 횟수, 레벨별 건물 수)을 부른다.
+function playGame(random, kinds, odds, summons, onSummon) {
+  const last = kinds.length - 1;
+  const owned = kinds.map((n) => new Array(n).fill(0));
+  const perLevel = new Array(kinds.length).fill(0);
+  for (let i = 1; i <= summons; i++) {
+    let level = pickLevel(random, odds);
+    for (;;) {
+      const kind = Math.floor(random() * kinds[level]);
+      owned[level][kind]++;
+      perLevel[level]++;
+      if (level === last || owned[level][kind] < 3) break;
+      owned[level][kind] = 0;
+      perLevel[level] -= 3;
+      level++;
+    }
+    onSummon(i, perLevel);
+  }
+}
+
+function percentile(values, p) {
+  const sorted = Float64Array.from(values).sort();
+  return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))];
+}
+
+function average(values) {
+  let sum = 0;
+  for (const v of values) sum += v;
+  return sum / values.length;
+}
+
+const total = (perLevel) => perLevel[0] + perLevel[1] + perLevel[2] + perLevel[3];
+
+console.log('[1] 기획서 수치 확인 (1레벨만 소환)');
+for (const kinds of [[3, 3, 2, 1], [4, 3, 3, 2], [5, 4, 3, 2], [6, 5, 4, 3]]) {
+  const random = makeRandom(1);
+  const first = new Int32Array(GAMES);
+  let peak = 0;
+  for (let g = 0; g < GAMES; g++) {
+    playGame(random, kinds, [1], 120, (i, perLevel) => {
+      if (first[g] === 0 && perLevel[3] > 0) first[g] = i;
+      if (i <= 80) peak = Math.max(peak, total(perLevel));
+    });
+  }
+  console.log(
+    `${kinds.join('-')}: 첫 전설 중앙값 ${percentile(first, 0.5)}번, ` +
+      `가운데 80% ${percentile(first, 0.1)}~${percentile(first, 0.9)}번, 최대 ${peak}채`,
+  );
+}
+
+const KINDS = [4, 3, 3, 2]; // 레벨별 건물 종류 수 (1·2·3레벨·전설)
+const ODDS = [0.9, 0.08, 0.02]; // 소환할 때 1·2·3레벨이 바로 나올 확률
+const MARKS = [20, 40, 60, 80]; // 이만큼 소환했을 때를 본다
+const PLANS = [
+  // 건물 1채가 한 번에 내보내는 유닛 수
+  ['4배씩 5-20-80-320', [5, 20, 80, 320]],
+  ['3배씩 5-20-60-180', [5, 20, 60, 180]],
+  ['완만하게 5-20-40-60', [5, 20, 40, 60]],
+  ['전설은 거대 유닛 5-20-60-1', [5, 20, 60, 1]],
+];
+const SPAWN_EVERY = 20; // 유닛이 나오는 간격(초), 가정
+const LIFETIME = 30; // 유닛 하나가 평균적으로 살아 있는 시간(초), 가정
+
+const random = makeRandom(2);
+const first = new Int32Array(GAMES);
+const strength60 = new Int32Array(GAMES);
+const buildings80 = [0, 0, 0, 0];
+const units = PLANS.map(() => MARKS.map(() => new Int32Array(GAMES)));
+let peak = 0;
+
+for (let g = 0; g < GAMES; g++) {
+  playGame(random, KINDS, ODDS, 81, (i, perLevel) => {
+    if (first[g] === 0 && perLevel[3] > 0) first[g] = i;
+    if (i > 80) return;
+    peak = Math.max(peak, total(perLevel));
+    if (i === 60) {
+      strength60[g] = perLevel[0] + 3 * perLevel[1] + 9 * perLevel[2] + 27 * perLevel[3];
+    }
+    if (i === 80) perLevel.forEach((n, level) => (buildings80[level] += n));
+    const mark = MARKS.indexOf(i);
+    if (mark < 0) return;
+    PLANS.forEach(([, perBuilding], p) => {
+      units[p][mark][g] = perLevel.reduce((sum, n, level) => sum + n * perBuilding[level], 0);
+    });
+  });
+}
+
+console.log('\n[2] 높은 레벨이 10% 확률로 바로 나올 때');
+console.log(
+  `첫 전설 중앙값 ${percentile(first, 0.5)}번, ` +
+    `가운데 80% ${percentile(first, 0.1)}~${percentile(first, 0.9)}번, 최대 ${peak}채`,
+);
+console.log(
+  `60번 소환했을 때 운에 따른 병력 차이 ` +
+    `${(percentile(strength60, 0.9) / percentile(strength60, 0.1)).toFixed(2)}배`,
+);
+console.log(
+  `80번 소환했을 때 평균 건물 수 (1·2·3레벨·전설): ` +
+    buildings80.map((n) => (n / GAMES).toFixed(1)).join(', '),
+);
+
+console.log(
+  `\n[3] 한쪽이 한 번에 내보내는 유닛 수 → 전장 전체 유닛 수 ` +
+    `(양쪽 합계, ${SPAWN_EVERY}초마다 나오고 평균 ${LIFETIME}초 산다고 가정)`,
+);
+PLANS.forEach(([name], p) => {
+  const cells = MARKS.map((mark, m) => {
+    const perSpawn = average(units[p][m]);
+    const onField = (perSpawn * 2 * LIFETIME) / SPAWN_EVERY;
+    return `소환 ${mark}번: ${Math.round(perSpawn)} → ${Math.round(onField)}`;
+  });
+  console.log(`${name} | ${cells.join(' | ')}`);
+});
+    }, 50);
+  }
+</script>
+</html>

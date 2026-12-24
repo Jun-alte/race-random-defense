@@ -1,0 +1,172 @@
+# 코드 구조와 약속
+
+## 환경
+
+- 이 PC에는 Node, Python, git이 없다. PowerShell 5.1과 브라우저만 쓴다.
+- 외부 라이브러리, 이미지, 모델 파일, 네트워크를 쓰지 않는다. 모든 것을 코드로 만든다.
+- 빌드: `powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1 [페이지] [결과]`
+  - 기본은 `index.html` → `play.html`. 시험 페이지는 `dev/이름.html` → `dev/out/이름.html`로 만든다.
+  - 페이지에는 `<script type="module" src="..."></script>`가 정확히 이 모양으로 하나 있어야 한다.
+  - 모든 모듈을 한 파일로 이어 붙이므로 **파일 맨 바깥의 이름은 전체에서 하나뿐**이어야 한다. 겹치면 빌드가 멈춘다.
+  - `import { a, b } from './x.js';`와 `export const/function/class`만 쓴다. default, `as`, `* as`, 재수출은 쓰지 않는다.
+- 확인: `powershell -NoProfile -ExecutionPolicy Bypass -File dev/shot.ps1 dev/out/이름.html 결과.png -Hash 값 -Width 1600 -Height 900 -Wait 3000`
+  - 화면 없이 Chrome을 띄워 PNG로 저장한다. `-Text`를 붙이면 페이지의 글자를 출력한다. 캡처한 그림은 스크래치패드에 둔다.
+  - `Wait`는 가상 시간(ms)이다. 실제 속도(fps)는 이 방법으로 잴 수 없다. `performance.now()`로 함수 실행 시간을 직접 잰다.
+- 앱 안의 브라우저 창은 여러 명이 함께 쓰고 크기도 작다. 꼭 필요할 때만 자기 탭을 새로 열어 쓰고 `tabId`를 항상 넘긴다.
+- 주석과 화면 글자는 한국어로 쓴다. `.ps1` 파일은 영어로만 쓴다.
+
+## 좌표
+
+- 규칙의 (x, y)는 화면의 (x, 0, z = y)다. 위는 +y, 카메라는 +z 쪽 위에서 내려다본다.
+- 0번 진영은 왼쪽, 1번 진영은 오른쪽이다. 내가 1번 진영이면 좌우를 뒤집어(x → −x) 보여 준다. 그래서 내 기지는 늘 왼쪽에 파란색으로 보인다.
+- **기지와 전장은 따로 떨어져 있다.** 전장은 화면 아래쪽(높이 0), 두 기지는 화면 위쪽의 언덕(높이 `BASE_HEIGHT`) 위에 나란히 있고, 그 사이는 절벽이다.
+  - 전장: 두 성벽(x = ±`WALL`) 사이, y는 ±`HALF_DEPTH`. 앞뒤로 다섯 길(`laneY(row)`)로 나뉘고, 길마다 성문이 하나씩 있다. 유닛은 두 성벽 사이에만 있다.
+  - 스스로 쏘는 성벽 토막은 성문 사이와 양 끝에 여섯 개(`towerY(n)`, n = 0~`TOWERS`−1) 있다.
+  - 기지: 진영마다 5줄 × 13열 = 65칸. 줄은 유닛이 나갈 길을(0번 줄 → 맨 뒤 길), 열은 나가는 차례를 정한다(가운데에 가까운 0번 열이 먼저).
+  - 규칙은 칸 번호만 안다. 칸이 보이는 자리 `cellX`, `cellY`, `cellAt`은 `view/layout.js`에 있다.
+- 모델은 앞이 +z, 발바닥이 y = 0이다. 방향 angle은 `Math.atan2(dx, dz)`다.
+- 1920×1080에서 1칸은 약 14픽셀이다. 보통 병사는 키 2칸, 화면에서 17픽셀쯤이다.
+
+## 파일
+
+| 파일 | 내용 |
+|---|---|
+| `src/rules/*` | 게임 규칙. 화면과 브라우저 기능을 쓰지 않고, 같은 입력이면 항상 같은 결과가 나온다. |
+| `src/view/layout.js` | 기지의 칸이 보이는 자리, 언덕과 절벽 |
+| `src/view/matrix.js`, `camera.js` | 행렬 계산, 고정 카메라 |
+| `src/view/look.js` | 모델 보기 페이지와 렌더러가 함께 쓰는 셰이더 조각과 진영 색 |
+| `src/view/shape.js` | 모델 조립 도구 |
+| `src/view/models.js` | 필요한 모델 이름과 `buildModel(name)` |
+| `src/view/models-undead.js`, `models-machine.js`, `models-kingdom.js`, `models-spirit.js` | 종족별 모델 |
+| `src/view/renderer.js` | WebGL2 렌더러. **그래픽 API 호출은 이 파일에만 둔다.** 나중에 WebGPU로 바꿀 때 이 파일만 갈아 끼운다. |
+| `src/view/scene.js` | 판의 상태를 렌더러 호출로 바꾼다. 유닛, 건물, 효과 |
+| `src/view/scenery.js` | 땅과 절벽, 성문, 성벽 양 끝의 탑, 낮춘 받침대 |
+| `src/view/sound.js` | 소리. 음원 파일 없이 WebAudio로 만든다. |
+| `index.html`, `src/main.js`, `src/view/hud.js` | 메뉴, 조작, 글자와 버튼 |
+| `src/game.js` | `LocalGame`: 컴퓨터와 하는 판을 이끈다. |
+| `src/net/lobby.js`, `src/net/duel.js` | 온라인 대전. 상대를 찾고, 조작만 주고받으며 같은 판을 함께 계산한다. |
+| `dev/*` | 시험 페이지 |
+
+## 함수 약속
+
+### Renderer (`renderer.js`)
+
+```js
+new Renderer(canvas)              // WebGL2를 쓸 수 없으면 Error
+renderer.resize(width, height)    // CSS 픽셀. 화면 배율은 안에서 처리한다 (최대 2)
+renderer.begin(camera, time, mirrored = false)   // 한 프레임 시작. time은 초. mirrored면 좌우를 뒤집어 그린다
+renderer.soil(left, right)        // 양쪽 기지의 땅 색 [r, g, b]. 장면이 프레임마다 정한다
+renderer.model(name, x, y, z, angle, scale, side, walk = 0, hit = 1, fall = 0, cold = 0)
+  // walk 걸음(라디안), hit 공격 진행 0~1(1이면 쉬는 자세), fall 0 살아 있음, 0~1 쓰러지는 중, 음수면 하얗게 번쩍이는 정도
+  // cold 0~1. 추위에 느려진 유닛이 푸르스름해지는 정도
+renderer.cube(x, y, z, yaw, pitch, w, h, d, r, g, b, glow = 0)   // 작은 상자: 화살, 파편, 연결선. 가운데가 (x, y, z)
+renderer.mark(kind, x, z, w, d, r, g, b, a)   // 바닥에 그리는 표시. kind: 'cell' 둥근 네모, 'ring' 고리, 'disc' 부드러운 원, 'lane' 성문에서 뻗는 길 화살표(w가 음수면 -x쪽으로),
+                                  // 'glow' 바닥이 아니라 유닛 위에 덧칠해 둘레를 밝힌다
+renderer.end()                    // 모아 둔 것을 그린다
+renderer.portrait(names, side, width, height, background)  // 모델 그림을 PNG data URL로 돌려준다. names는 배열, background는 [r, g, b]
+renderer.size(name)               // { width, height, depth }
+```
+
+### Scene (`scene.js`)
+
+```js
+new Scene(renderer)
+scene.reset()                     // 새 판을 시작할 때 효과를 비운다
+scene.absorb(match)               // match.step()을 한 번 부를 때마다 부른다. match.battle.events를 효과로 바꾸고 비운다
+scene.draw(match, camera, { time, part, ticks, look, me = 0 })
+  // part 틱과 틱 사이의 진행 0~1, ticks 지난 프레임 뒤에 흐른 틱(소수 가능, 멈추면 0)
+  // me 내 진영. 1이면 좌우를 뒤집어서(규칙의 (x, y) → 화면의 (-x, y)) 내 기지가 왼쪽에, 파란색으로 보인다
+  // look { side, hover, selected, placing, lifted, foe } 칸 번호는 없으면 -1.
+  //   placing: 놓으려는 건물 종류(광산은 MINE), 없으면 null. lifted: 끌고 있는 건물의 칸
+  //   foe: 상대 기지(1 - side)에서 고른 칸. selected처럼 고리와 줄, 성문, 길을 표시하되 붉다(광산이면 고리만). 빼도 된다.
+  //     그 칸이 비면(합성 재료로 쓰이면) 아무것도 표시하지 않는다
+```
+
+`match.battle.events = []`를 넣어야 사건이 쌓인다. 사건: `die {slot, type, side, x, y}`, `burst {type, x, y}`, `rise {x, y}`, `wall {side, x, y}`, `merge {side, cell}`, `heal {side, x, y}`(둘레 `HEAL_RANGE` 안의 아군을 치료했다).
+
+### 종족의 고유 규칙 (`rules/data.js`의 `RACES`)
+
+| 종족 | 켜진 값 | 화면이 읽는 것 |
+|---|---|---|
+| 언데드 | `raises` | 사건 `rise` |
+| 기계족 | `links` | `match.neighbors(side, cell)` |
+| 왕국군 | `pays` | `match.income(side)`: 유닛이 나올 때 버는 골드. 살아 있는 유닛 `UNITS_PER_GOLD`명마다 1, 최대 `MOST_PAY`를 더 번다 |
+| 정령족 | `gems` | 건물의 `gems`: 합성 재료에서 물려받은 속성. `ELEMENTS`의 `bit`를 더한 값이다 |
+
+```js
+match.power(side, cell)      // 그 건물에서 나오는 유닛이 더 받는 힘 { hp, atk, haste, chill }. 앞의 셋은 곱하는 값, chill은 맞은 적을 느리게 하는지
+match.materials(side, cell)  // canMerge가 참일 때만 부른다. 그 칸에서 합성할 때 쓰는 재료와 결과 { hand: 보관함 번호들, cells: 칸 번호들, gems: 새 건물에 남을 속성 }
+ELEMENTS                     // { fire: { bit, name: '불', gem: 'gemFire', effect: '공격력 +12%' }, ice, wind, earth }
+UNITS[kind].element          // 'fire' | 'ice' | 'wind' | 'earth' | null. 정령족 건물의 타고난 속성. 자기 유닛은 강하게 하지 않고, 합성하면 새 건물에 남는다
+UNITS[kind].heal             // 공격할 때마다 둘레의 아군이 되찾는 체력. 치료하지 않으면 0
+battle.coldUntil[i] > match.tick   // 얼음에 맞아 느려진 유닛
+```
+
+### 판을 이끄는 것 (`game.js`의 LocalGame, `net/duel.js`의 Duel)
+
+`main.js`는 혼자 하는 판과 온라인 대전을 똑같이 다룬다. 둘 다 아래 모양을 지킨다.
+
+```js
+game.match                  // Match
+game.me                     // 내 진영 번호 (혼자 하는 판은 0)
+game.command(action, a, b)  // 내 조작. LocalGame은 바로 적용하고 됐는지를 돌려준다.
+                            // Duel은 상대에게 보내고, 보냈으면 true. 0.2~0.5초 뒤 양쪽에서 같은 틱에 적용된다
+game.busy                   // 보냈지만 아직 적용되지 않은 내 조작의 수 (LocalGame은 늘 0)
+game.advance(want, each)    // 최대 want틱을 계산하고 실제로 계산한 틱 수를 돌려준다. 한 틱마다 each()를 부른다
+game.state                  // 'play' 진행 중, 'wait' 상대의 신호를 기다림, 'left' 상대가 나감, 'broken' 두 화면의 계산이 어긋남
+game.close()                // 판을 떠난다
+```
+
+### 화면을 그리는 때와 새 판이 올라올 때 (`main.js`)
+
+- 모니터가 빠르면 건너뛰며 그린다. 보고 있을 때는 1초에 120장면(`ENOUGH_FPS`), 다른 창을 쓰는 동안에는 60장면(`AWAY_FPS`), 멈춰 두었을 때는 30장면(`STILL_FPS`) 아래로는 내려가지 않는다. 게임의 시간은 그대로 흐른다.
+- 판은 브라우저의 `defense-save`에 저장한다. claude.ai에 새 판을 올리면 열려 있던 페이지가 저절로 새로 열리는데, 그때 컴퓨터와 하던 판이 있으면 멈춘 채로 다시 연다(`window.claude.hot`).
+
+### Lobby (`net/lobby.js`)
+
+```js
+new Lobby(room, { onChange, onDuel })  // room은 claude.use('room')이 준 것
+lobby.here                  // 나 말고 지금 이 페이지를 열어 둔 창의 수
+lobby.waiting               // 나 말고 상대를 기다리는 창의 수
+lobby.seek(race)            // 상대를 기다린다. 짝이 맞으면 onDuel(duel)을 부른다. duel은 바로 시작할 수 있는 상태다
+lobby.cancel()              // 그만 기다린다
+```
+
+### Bot과 저장 (`rules/bot.js`, `rules/match.js`)
+
+```js
+BOT_LEVELS                  // [{ name: '쉬움', ... }, { name: '보통', ... }, { name: '어려움', ... }]
+new Bot(match, side, BOT_LEVELS[k])    // Bot은 상태를 갖지 않는다. 판의 상태와 틱만 보고 정한다
+match.save()                // JSON으로 바꿀 수 있는 객체. 이어하기에 쓴다
+Match.restore(data)         // 저장한 판을 되살린다. 그사이 숫자가 바뀌었으면 남은 판은 지금 숫자로 이어 간다. 형식이 맞지 않으면 null
+                            // 저장하는 값의 종류를 바꾸면 match.js의 SAVE_SHAPE를 올린다. 유닛 이름을 바꾸면 그 유닛이 있는 판은 이어할 수 없다
+```
+
+### Sound (`view/sound.js`)
+
+```js
+new Sound()                 // 소리는 아직 나지 않는다
+sound.unlock()              // 첫 클릭이나 키 입력에서 부른다. 여러 번 불러도 된다
+sound.muted                 // 읽고 쓸 수 있다
+sound.play(name)            // 'pick' 'summon' 'rare'(2레벨 이상이 나옴) 'place' 'move' 'merge' 'legend' 'mine' 'hire' 'deny' 'start' 'win' 'lose'
+sound.absorb(match)         // 한 틱마다 scene.absorb보다 먼저 부른다. 사건을 읽기만 하고 비우지 않는다
+sound.update({ match, mode, speed })   // 프레임마다. 싸움의 크기에 맞춰 배경 소리를 바꾼다
+```
+
+### Camera (`camera.js`, 완성)
+
+```js
+camera.fit(width, height, top, bottom)   // CSS 픽셀. top, bottom은 글자와 버튼이 가리는 높이
+camera.zoomAt(factor, px, py)            // 포인터를 중심으로 확대 (1~5배)
+camera.pan(dx, dy)
+camera.ground(px, py, height = 0)        // 그 자리의 바닥 { x, y }. 기지의 칸을 찾을 때는 BASE_HEIGHT를 넘긴다
+                                         // cellAt(side, x, y)에 넘기면 칸 번호가 나온다. 내가 1번 진영이면 x의 부호를 바꾼다
+camera.toScreen(x, y, height = 0)        // 화면 위치 { x, y } (CSS 픽셀)
+camera.matrix
+```
+
+### 모델 (`models.js`)
+
+`buildModel(name)` → `{ vertices, indices, width, height, depth }`. 꼭짓점 하나는 실수 14개다: 위치 3, 법선 3, 색 3, 칠 1(0~1 진영 색, 2 빛남), 회전축 3, 관절 번호 1.
+관절을 움직이는 셰이더 `JOINT_GLSL`과 색을 정하는 `SHADE_GLSL`은 `look.js`에 있다. 렌더러도 그대로 가져다 쓴다.
+`PLINTH[level]`은 건물 받침대의 높이다. 건물은 받침대 모델(`undead0`~`3`, `machine0`~`3`) 위에 그 건물이 내보내는 유닛을 동상처럼 크게 세워서 그린다.
