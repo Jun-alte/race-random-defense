@@ -4,6 +4,16 @@
 <meta charset="utf-8">
 <title>종족 랜덤 디펜스</title>
 <meta name="claude:search" content="종족을 골라 컴퓨터나 같은 링크를 연 사람과 겨루는 3D 웹 디펜스 게임이다. 종족마다 열두 가지인 건물 가운데 원하는 것을 골라 기지에 짓고, 같은 건물 3채를 합쳐 레벨을 올리고, 광산에서 골드를 벌어 수백 명의 군대로 상대의 성벽과 탑을 무너뜨린다. 초록 게임 테이블 위에서 로우폴리 장난감 병사들이 싸우는 모습이고, 캐슬 파이트와 랜덤 디펜스를 섞은 방식이다.">
+<meta name="description" content="종족을 골라 건물을 지으면 수백 명의 유닛이 쏟아져 나와 맞붙는 3D 웹 게임. 설치 없이 브라우저에서 바로 합니다.">
+<!-- 공개 페이지(dev/pages.ps1)의 주소를 메신저로 보냈을 때 함께 뜨는 글과 그림 -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="종족 랜덤 디펜스">
+<meta property="og:description" content="원하는 건물을 골라 지으면 수백 명의 유닛이 쏟아져 나와 맞붙습니다. 설치 없이 브라우저에서 바로 합니다.">
+<meta property="og:url" content="https://jun-alte.github.io/race-defense/">
+<meta property="og:image" content="https://jun-alte.github.io/race-defense/preview.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 :root {
@@ -307,6 +317,8 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
   #infoStats:has(> :nth-child(5)) { grid-template-columns: repeat(3, 70px); }
   #infoStats:empty { display: none; }
   #infoNote, #infoAction { width: 142px; }
+  #lesson { gap: 4px; width: min(940px, calc(100vw - 24px)); padding: 4px 18px 8px; }
+  #lessonGoal { padding-top: 4px; }
 }
 @media (max-width: 939px) {
   #tray { grid-template: "purse system" "cards cards" "info info" 100px / minmax(0, 1fr) auto; }

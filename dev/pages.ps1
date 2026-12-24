@@ -1,7 +1,7 @@
 # Puts the built play.html on the public game page: https://jun-alte.github.io/race-defense/
 #   powershell -NoProfile -ExecutionPolicy Bypass -File dev\pages.ps1 -Message C:\path\message.txt
-# This repository is private. Only the branch "pages" goes to the public repository, and it holds three files:
-# index.html (= play.html), README.md (= dev\pages.md) and .nojekyll. The branch is built without touching the working folder.
+# This repository is private. Only the branch "pages" goes to the public repository, and it holds four files:
+# index.html (= play.html), README.md (= dev\pages.md), preview.jpg (= dev\preview.jpg, shown with the link) and .nojekyll. The branch is built without touching the working folder.
 param([Parameter(Mandatory = $true)][string]$Message)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
@@ -15,12 +15,14 @@ if (-not ((& $git -C $root remote) -contains 'pages')) { Invoke-Git remote add p
 $empty = [IO.Path]::GetTempFileName()
 $game = Invoke-Git hash-object -w --no-filters "$root\play.html"
 $about = Invoke-Git hash-object -w --no-filters "$root\dev\pages.md"
+$cover = Invoke-Git hash-object -w --no-filters "$root\dev\preview.jpg"
 $plain = Invoke-Git hash-object -w --no-filters $empty # without this file GitHub runs the page through Jekyll first
 Remove-Item $empty
 $env:GIT_INDEX_FILE = Join-Path $env:TEMP ('pages-' + [Guid]::NewGuid().ToString('N'))
 try {
   Invoke-Git update-index --add --cacheinfo "100644,$game,index.html"
   Invoke-Git update-index --add --cacheinfo "100644,$about,README.md"
+  Invoke-Git update-index --add --cacheinfo "100644,$cover,preview.jpg"
   Invoke-Git update-index --add --cacheinfo "100644,$plain,.nojekyll"
   $tree = Invoke-Git write-tree
 } finally {

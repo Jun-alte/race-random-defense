@@ -2,6 +2,8 @@
 
 **[지금 해 보기](https://jun-alte.github.io/race-defense/)**
 
+[![언데드와 정령족이 맞붙는 장면](preview.jpg)](https://jun-alte.github.io/race-defense/)
+
 종족을 골라 건물을 지으면, 거기서 쏟아져 나오는 수백 명의 유닛이 상대와 맞붙는 3D 웹 게임입니다. 상대의 성벽을 뚫고 탑을 먼저 무너뜨리면 이깁니다.
 
 - PC의 Chrome이나 Edge에서 여는 것이 좋습니다. 설치할 것은 없습니다.
