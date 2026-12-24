@@ -1,8 +1,8 @@
 // 컴퓨터 상대. 사람과 똑같이 Match.command로만 조작한다.
 
 import {
-  BUILD_COST, CELLS, COLS, EDGE, MINE, MINERS_PER_MINE, MINE_COST, RACES, ROWS, SPAWN_EVERY, SPAWN_INCOME, TICK_RATE,
-  UNITS, UNITS_PER_BUILDING,
+  BUILD_COST, CELLS, COLS, EDGE, MINE, MINERS_PER_MINE, MINE_COST, RACES, ROWS, SPAWN_EVERY, SPAWN_INCOME, TICK_RATE, TOWER_HP,
+  UNITS, UNITS_PER_BUILDING, UPGRADE_COST,
 } from './data.js';
 import { Random } from './random.js';
 
@@ -14,17 +14,19 @@ const NEXT_MINE = 8; // 광산을 하나 더 짓기 전에 더 갖출 군대
 // 난이도. 골드를 더 받지 않고 빠르기와 판단만 다르다.
 // delay: 조작과 조작 사이의 틱 수, mines: 지을 광산 수, merges: 유닛이 몇 번 나올 때마다 합성을 살피는지,
 // patient: 재료 건물의 유닛이 다 나오기를 기다렸다가 합성하는지, buys: 1레벨 셋을 모으는 대신 높은 레벨 건물을 제값에 사는 비율(%),
-// finishes: 높은 레벨 건물이 둘 모이면 늘 셋째를 사서 합치는지, neat: 칸을 골라서 짓는지
+// finishes: 높은 레벨 건물이 둘 모이면 늘 셋째를 사서 합치는지, neat: 칸을 골라서 짓는지,
+// arms: 업그레이드의 값이 군대의 값에 이것을 곱한 것보다 싸지면 산다(0.05~0.08이 가장 좋다. 0이면 사지 않는다),
+// bombs: 우리 쪽에 들어온 적의 값이 이만큼이면 폭탄을 쓴다
 export const BOT_LEVELS = [
-  { name: '쉬움', delay: 120, mines: 1, merges: 2, patient: false, buys: 0, finishes: false, neat: false },
-  { name: '보통', delay: 60, mines: 1, merges: 1, patient: false, buys: 20, finishes: false, neat: true },
-  { name: '어려움', delay: 10, mines: 1, merges: 1, patient: true, buys: 0, finishes: true, neat: true },
+  { name: '쉬움', delay: 120, mines: 1, merges: 2, patient: false, buys: 0, finishes: false, neat: false, arms: 0, bombs: 1000 },
+  { name: '보통', delay: 60, mines: 1, merges: 1, patient: false, buys: 20, finishes: false, neat: true, arms: 0.1, bombs: 500 },
+  { name: '어려움', delay: 10, mines: 1, merges: 1, patient: true, buys: 0, finishes: true, neat: true, arms: 0.06, bombs: 500 },
 ];
 
 // 양쪽 기지를 후반처럼 채우고 끝나지 않는 판으로 만든다. 메뉴 뒤에서 도는 전투와 시험 페이지에 쓴다.
 export function fillBases(match, count = 80) {
   for (const side of [0, 1]) {
-    const bot = new Bot(match, side, { mines: 0 });
+    const bot = new Bot(match, side, { mines: 0, arms: 0 });
     const me = match.sides[side];
     me.gold = count * BUILD_COST[0];
     while (bot.act());
@@ -49,12 +51,12 @@ export class Bot {
   step() {
     const { match, side } = this;
     const delay = Math.round((this.delay * SPAWN_INCOME) / match.income(side));
-    if (match.tick % delay === 0) this.act();
+    if (match.tick % delay === 0 && !this.defend()) this.act();
   }
 
   // 급한 일부터 하나만 한다. 할 일이 없거나 골드를 모으는 중이면 false를 돌려준다.
   act() {
-    return this.merge() ?? this.invest() ?? this.build();
+    return this.merge() ?? this.invest() ?? this.arm() ?? this.build();
   }
 
   merge() {
@@ -83,12 +85,34 @@ export class Bot {
     return me.gold >= MINE_COST && match.command(side, 'mine', cell);
   }
 
+  // 업그레이드는 군대가 클수록 이득이다. 덜 올린 것부터, 같으면 공격력부터 올린다
+  arm() {
+    const { match, side, me } = this;
+    const next = me.upgrades.indexOf(Math.min(...me.upgrades));
+    const cost = UPGRADE_COST[me.upgrades[next]] ?? Infinity;
+    if (cost > this.army() * BUILD_COST[0] * this.arms) return undefined;
+    return me.gold >= cost && match.command(side, 'upgrade', next);
+  }
+
+  // 우리 쪽에 적이 많이 들어왔으면 폭탄을 쓴다. 탑이 위험하면 적이 적어도 쓴다
+  defend() {
+    const { match, side, me } = this;
+    if (!match.canBomb(side)) return false;
+    const { battle } = match;
+    let worth = 0; // 우리 쪽에 들어온 적을 내보내는 데 든 골드
+    for (let i = 0; i < battle.top; i++) {
+      if (!battle.id[i] || battle.side[i] === side || (side === 0 ? battle.x[i] : -battle.x[i]) > 0) continue;
+      const { level, building } = UNITS[battle.type[i]];
+      if (building) worth += BUILD_COST[level] / UNITS_PER_BUILDING[level];
+    }
+    return worth >= this.bombs * (me.hp < TOWER_HP * 0.5 ? 0.3 : 1) && match.command(side, 'bomb');
+  }
+
   build() {
     const kind = this.wanted();
     const cell = this.bestCell(kind);
     return cell >= 0 && this.match.command(this.side, 'build', kind, cell);
   }
-
 
   // 가진 건물이 1레벨 건물 몇 채에 해당하는지
   army() {

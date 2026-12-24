@@ -32,10 +32,10 @@ const fire = (el, type, x, y, more = {}) => el.dispatchEvent(new PointerEvent(ty
   bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: 1, pointerId: 1, pointerType: 'mouse', isPrimary: true, ...more,
 }));
 const under = (x, y) => document.elementFromPoint(x, y);
-let over = null; // 포인터가 올라가 있는 카드
+let over = null; // 포인터가 올라가 있는 카드나 폭탄 단추
 const move = (x, y) => {
   const el = under(x, y) ?? canvas;
-  const now = el.closest('.card');
+  const now = el.closest('.card, #bomb');
   if (now !== over) {
     over?.dispatchEvent(new PointerEvent('pointerleave'));
     over = now;
@@ -147,7 +147,7 @@ function problems() {
       if (r.top < front - 1 || r.bottom > back + 1) found.push(`${id}이 절벽을 벗어남 ${[r.top - front, back - r.bottom].map(Math.round)}`);
     }
   }
-  const boxes = ['purse', 'cards', 'info', 'infoEmpty', 'speed', 'stop', 'leave', 'sound', 'meter', 'tip', 'band', 'lesson', 'home', 'clock', 'foe', 'intro', 'rivalPicks', 'rivalNote', 'races']
+  const boxes = ['purse', 'cards', 'info', 'infoEmpty', 'speed', 'stop', 'leave', 'bomb', 'sound', 'meter', 'tip', 'band', 'lesson', 'home', 'clock', 'foe', 'intro', 'rivalPicks', 'rivalNote', 'races']
     .map((id) => $(id)).concat([...document.querySelectorAll('claude-share')]).filter((el) => el && shown(el) && !el.closest('[inert]') && !(el.id === 'tip' && !el.textContent)); // 창에 덮인 것은 겹쳐도 된다
   boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => {
     if (a.contains(b) || b.contains(a)) return;

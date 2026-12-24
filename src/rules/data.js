@@ -46,6 +46,23 @@ export const MINERS_PER_MINE = 5;
 export const MINER_PERIOD = 7 * TICK_RATE; // 광부 한 명이 골드 1을 캐 오는 간격
 export const MINE = -1; // 건물 종류 자리에 들어가는 광산 번호
 
+// 업그레이드. 진영의 모든 유닛이 바로 강해지고, 이미 전장에 나간 유닛도 함께 오른다. command('upgrade', 번호)의 번호는 이 차례다
+export const UPGRADES = ['공격력', '체력'];
+export const UPGRADE_COST = [40, 70, 100]; // 단계마다의 값. 둘을 따로 올린다
+export const UPGRADE_POWER = [1, 1.25, 1.5, 1.75]; // 단계마다 공격력이나 체력에 곱하는 값
+
+// 폭탄. 밀리는 쪽이 한 판에 한 번 만회할 기회다. 우리 성벽이 한 토막이라도 뚫리면 쓸 수 있고,
+// 전장의 가운데에서 우리 쪽 끝까지 들어온 적을 모두 쓰러뜨린다
+export const BOMB_PAST = 4; // 가운데를 이만큼 넘은 자리까지 닿는다
+export const BOMB_HP = TOWER_HP / 2; // 나는 유닛에게 밀려 성벽이 그대로여도, 탑의 체력이 이 아래로 내려가면 쓸 수 있다
+
+// 골드 상자. 전장의 한가운데, 다섯 길 가운데 하나에 잠긴 채로 나타난다. 자물쇠가 풀리면 가장 가까이 있는 유닛의 진영이 가져간다
+export const CHEST_FIRST = 40 * TICK_RATE; // 첫 상자가 나타나는 때
+export const CHEST_WAIT = 40 * TICK_RATE; // 잠겨 있는 시간. 그 길에 건물을 지어 유닛을 보낼 수 있을 만큼이다
+export const CHEST_EVERY = 50 * TICK_RATE; // 누가 가져간 뒤 다음 상자가 나타날 때까지
+export const CHEST_GOLD = 40;
+export const CHEST_REACH = 3; // 상자에서 이만큼 안에 있어야 연다
+
 export const LEVEL_NAMES = ['1레벨', '2레벨', '3레벨', '전설'];
 
 export const UNITS_PER_BUILDING = [5, 20, 40, 60];
@@ -53,7 +70,7 @@ export const UNITS_PER_BUILDING = [5, 20, 40, 60];
 // 3레벨부터는 유닛 수가 천천히 늘어서, 능력치가 크게 올라야 합성이 이득이 된다.
 export const LEVEL_POWER = [1, 1.2, 2, 3.5];
 // 종족마다 체력과 공격력에 곱하는 값. 유닛 하나하나를 고치지 않고 종족끼리의 세기를 맞춘다. 0.05만 달라도 승률이 크게 바뀐다.
-const RACE_POWER = { undead: 1.07, machine: 0.955, kingdom: 0.94, spirit: 1.06 };
+const RACE_POWER = { undead: 1.085, machine: 0.955, kingdom: 0.935, spirit: 1.06 };
 
 export const RISE_EVERY = 5; // 언데드: 적이 이만큼 쓰러질 때마다 해골병 하나가 일어난다
 export const RISEN_TICKS = 12 * TICK_RATE; // 일어난 해골병이 싸우는 시간

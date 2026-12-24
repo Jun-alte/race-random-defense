@@ -97,7 +97,7 @@ async function scenario() {
   say(`안내 3: ${$('tip').textContent}`);
   tapCell(at(2, 1)); await frames();
   check('이어서 짓기', me().cells[at(2, 1)]?.kind === bones && me().built === 2 && $('gold').textContent === String(gold - 2 * BUILD_COST[0]));
-  check('같은 건물의 수가 점으로 보인다', card(bones).dataset.copies === '2' && card(zombie).dataset.copies === '0' && card(bones).getAttribute('aria-label').includes('기지에 2채') && $('infoNote').textContent === '같은 건물 2/3채');
+  check('같은 건물의 수가 점으로 보인다', card(bones).dataset.copies === '2' && card(zombie).dataset.copies === '0' && card(bones).getAttribute('aria-label').includes('기지에 2채'));
   say(`안내 4: ${$('tip').textContent}`);
   press(card(bones)); await frames();
   check('같은 카드를 다시 누르면 내려놓는다', d.ui.placing === null);
@@ -145,6 +145,7 @@ async function scenario() {
   check('골드가 모이면 바로 지어진다', me().cells[at(3, 0)]?.kind === golem && me().gold === 0 && heard() === 'rare');
   me().gold = BUILD_COST[3]; key('Equal'); tapCell(at(3, 1)); await frames();
   check('전설도 골라 짓는다', me().cells[at(3, 1)]?.kind === all[11] && heard() === 'pick,legend');
+  move(...centre(card(all[11]))); await frames();
   check('전설에는 모은 수를 적지 않는다', $('infoNote').textContent === '' && !shown($('infoNote')), flat($('info')));
 
   // 카드를 들고 다른 것 누르기
@@ -315,10 +316,17 @@ async function scenario() {
     checkLayout('성벽이 무너진 소식');
     me().walls[0] = 0; me().walls[4] = 0; await frames();
     const news = [];
-    for (let i = 0; i < 90; i++) { const line = $('tip').textContent; if (news.at(-1) !== line) news.push(line); await wait(100); }
-    check('소식이 차례로 뜨고 사라진다', news.slice(0, 3).join() === '위쪽 길의 상대 성벽이 무너졌습니다.,맨 위 길의 우리 성벽이 무너졌습니다.,맨 아래 길의 우리 성벽이 무너졌습니다.' && news.length === 4, news.join(' → '));
+    for (let i = 0; i < 130; i++) { const line = $('tip').textContent; if (news.at(-1) !== line) news.push(line); await wait(100); }
+    const wanted = ['위쪽 길의 상대 성벽이 무너졌습니다.', '이제 상대도 폭탄을', '맨 위 길의 우리 성벽이 무너졌습니다.', '맨 아래 길의 우리 성벽이 무너졌습니다.', '이제 폭탄을 쓸 수 있습니다.'];
+    check('소식이 차례로 뜨고 사라진다', wanted.every((line, i) => news[i]?.startsWith(line)) && news.length === 6, news.join(' → '));
     check('무너진 성벽은 비어 있다', marks('homeWalls') === 'x,0.500,0.004,1.000,x', marks('homeWalls'));
-    d.match().tick = CRUMBLE_FROM - 30; d.match().spawnAt = CRUMBLE_FROM + 300;
+    d.match().chest = -1; d.match().chestAt = CRUMBLE_FROM + 600;
+    await frames(3); await until(() => $('tip').dataset.tone === '', 15000); // 상자 소식이 떠 있으면 지나갈 때까지
+    d.match().tick = CRUMBLE_FROM - 60 * LAYOUT.TICK_RATE - 30; d.match().spawnAt = CRUMBLE_FROM + 300;
+    await until(() => $('tip').dataset.tone === 'warn', 5000);
+    check('탑이 저절로 무너지기 1분 전에 알려 준다', $('tip').textContent.startsWith('1분 뒤부터 양쪽 탑이 저절로 조금씩 무너집니다.'), $('tip').textContent);
+    await until(() => $('tip').dataset.tone !== 'warn', 8000);
+    d.match().tick = CRUMBLE_FROM - 30;
     await until(() => $('tip').dataset.tone === 'warn', 5000);
     check('탑이 저절로 무너지기 시작하면 알려 준다', $('tip').textContent === `${CRUMBLE_FROM / LAYOUT.TICK_RATE / 60}분이 지나 양쪽 탑이 조금씩 무너집니다.`, $('tip').textContent);
     checkLayout('탑이 무너지기 시작하는 소식');

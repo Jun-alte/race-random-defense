@@ -29,6 +29,7 @@ const KINGDOM_LION = 0xe8ae58;
 const KINGDOM_LIGHT = 0xfff0a0; // 성스러운 빛
 const KINGDOM_FIRE = 0xff8b2c;
 const KINGDOM_FIRE_CORE = 0xffe07a;
+const KINGDOM_IRON = 0x353c4a; // 폭탄의 무쇠
 
 // 조각 겉에 칠한 납작한 무늬(눈, 문장). (x, y, z)는 아래 변의 가운데다.
 // side가 0이면 앞(+z)을, 1이나 -1이면 그쪽 옆(x)을 본다.
@@ -113,6 +114,12 @@ function KINGDOM_base(s, level) {
   for (const x of [-0.42, 0, 0.42]) s.prism(4, x, 2.12, -1.82, 0.36, x ? 0.44 : 0.62, 0.5, KINGDOM_GOLD, { top: 0 });
   s.box(0, 0.24, 1.96, 1.7, 0.3, 0.36, KINGDOM_GOLD);
   for (const x of [-0.64, 0, 0.64]) s.prism(4, x, 0.52, 1.96, 0.42, x ? 0.4 : 0.56, 0.34, KINGDOM_GOLD, { top: 0 });
+}
+
+// 골드 상자의 아래쪽
+function KINGDOM_chest(s) {
+  s.box(0, 0, 0, 1.9, 0.98, 1.25, KINGDOM_WOOD, { top: 1.04 });
+  for (const x of [-0.72, 0.72]) s.box(x, 0, 0, 0.2, 1, 1.34, KINGDOM_GOLD, { top: 1.04 });
 }
 
 export const KINGDOM_MODELS = {
@@ -444,6 +451,34 @@ export const KINGDOM_MODELS = {
   coin(s) {
     s.prism(10, 0, 0.55, -0.1, 1.1, 0.2, 1.1, KINGDOM_GOLD, { turn: [90, 0, 0], glow: true });
     for (const z of [-0.13, 0.1]) s.prism(10, 0, 0.55, z, 0.74, 0.03, 0.74, KINGDOM_STRAW_DEEP, { turn: [90, 0, 0], glow: true });
+  },
+
+  // 골드 상자. 잠겨 있을 때와 열렸을 때
+  chest(s) {
+    KINGDOM_chest(s);
+    s.prism(8, 0.97, 0.98, 0, 1.25, 1.94, 1.25, KINGDOM_WOOD, { turn: [0, 0, 90] });
+    for (const x of [-0.72, 0.72]) s.prism(8, x + 0.1, 0.98, 0, 1.36, 0.2, 1.36, KINGDOM_GOLD, { turn: [0, 0, 90] });
+    s.box(0, 0.62, 0.68, 0.46, 0.5, 0.16, KINGDOM_GOLD, { glow: true });
+    s.box(0, 0.72, 0.77, 0.12, 0.2, 0.04, KINGDOM_EYE);
+  },
+  chestOpen(s) {
+    KINGDOM_chest(s);
+    s.prism(8, 0, 0.82, 0, 1.6, 0.4, 1.05, KINGDOM_GOLD, { top: 0.55, glow: true });
+    for (const [x, z, turn] of [[-0.45, 0.2, 20], [0.35, 0.3, -30], [0.05, -0.15, 70]]) {
+      s.prism(8, x, 1.05, z, 0.46, 0.1, 0.46, KINGDOM_STRAW_DEEP, { turn: [24, turn, 12], glow: true });
+    }
+    s.box(0, 0.92, -0.62, 1.94, 1.05, 0.32, KINGDOM_WOOD_DEEP, { turn: [-24, 0, 0] });
+    for (const x of [-0.72, 0.72]) s.box(x, 0.92, -0.6, 0.2, 1.08, 0.38, KINGDOM_GOLD, { turn: [-24, 0, 0] });
+  },
+
+  // 폭탄. 쓸 수 있는 진영의 탑 위에 떠 있다. 심지의 불꽃은 장면이 그린다
+  bomb(s) {
+    s.prism(10, 0, 0, 0, 0.8, 0.45, 0.8, KINGDOM_IRON, { top: 1.75, base: true });
+    s.prism(10, 0, 0.45, 0, 1.4, 0.5, 1.4, KINGDOM_IRON);
+    s.prism(10, 0, 0.95, 0, 1.4, 0.4, 1.4, KINGDOM_IRON, { top: 0.55 });
+    s.prism(8, 0, 1.33, 0, 0.5, 0.2, 0.5, KINGDOM_SILVER);
+    s.prism(6, 0, 0.5, 0, 1.5, 0.3, 1.5, KINGDOM_DYE, { team: 1 });
+    s.box(0.1, 1.42, 0, 0.12, 0.4, 0.12, KINGDOM_STRAW, { turn: [0, 0, -50] });
   },
 
   kingdom0: (s) => KINGDOM_base(s, 0),

@@ -3,8 +3,9 @@
 import { PLAIN } from '../rules/battle.js';
 import { BOT_LEVELS } from '../rules/bot.js';
 import {
-  BUILD_COST, COLS, CRUMBLE_FROM, ELEMENTS, FIRST_SPAWN, LEVEL_NAMES, LINK_BONUS, MINE, MINERS_PER_MINE, MINER_COST,
-  MINER_PERIOD, MINE_COST, RACES, ROWS, SPAWN_EVERY, SPAWN_INCOME, TICK_RATE, TOWER_HP, UNITS, UNITS_PER_BUILDING, WALL_HP,
+  BUILD_COST, CHEST_GOLD, CHEST_WAIT, COLS, CRUMBLE_FROM, ELEMENTS, FIRST_SPAWN, LEVEL_NAMES, LINK_BONUS, MINE, MINERS_PER_MINE,
+  MINER_COST, MINER_PERIOD, MINE_COST, RACES, ROWS, SPAWN_EVERY, SPAWN_INCOME, TICK_RATE, TOWER_HP, UNITS, UNITS_PER_BUILDING,
+  UPGRADES, UPGRADE_COST, UPGRADE_POWER, WALL_HP,
 } from '../rules/data.js';
 
 // 건물 카드를 고르는 키. 자판의 자리(code)와 카드에 적는 글자다
@@ -12,6 +13,10 @@ export const CARD_KEYS = {
   Digit1: '1', Digit2: '2', Digit3: '3', Digit4: '4', Digit5: '5', Digit6: '6',
   Digit7: '7', Digit8: '8', Digit9: '9', Digit0: '0', Minus: '-', Equal: '=',
 };
+
+// 업그레이드의 자판 자리와 글자. UPGRADES의 차례대로다
+export const ARM_KEYS = { KeyQ: 'Q', KeyW: 'W' };
+const ARM_TEXTS = UPGRADE_POWER.map((power) => `+${Math.round((power - 1) * 100)}%`); // 단계마다의 효과
 
 // 유닛 그림의 배경색. RACES에 적힌 차례대로 쓰고, 나는 유닛은 하늘색으로 알아보게 한다
 const PAPERS = [[0.78, 0.74, 0.85], [0.76, 0.82, 0.83], [0.86, 0.8, 0.7], [0.76, 0.85, 0.76]];
@@ -35,6 +40,9 @@ const RULE_ADVICE = {
 };
 const LESSON_UNTIL = FIRST_SPAWN + 5 * TICK_RATE; // 유닛이 싸우는 자리까지 오기 전에 규칙 안내를 치운다
 const PEEK_UNTIL = 180 * TICK_RATE; // 상대 건물을 눌러 볼 수 있다고 알려 주는 동안
+const BOMB_ADVICE = 40; // 적이 이만큼 들어왔으면 폭탄을 권한다
+const CRUMBLE_NOTICE = 60 * TICK_RATE; // 탑이 저절로 무너지기 시작하는 것을 이만큼 앞서 알린다
+const UPGRADE_ADVICE = 500; // 건물에 쓴 골드가 이만큼이면 업그레이드를 권한다. 이보다 이르면 건물을 짓는 편이 낫다
 const LANE_NAMES = ['맨 위', '위쪽', '가운데', '아래쪽', '맨 아래'].map((name) => `${name} 길`); // 0번 줄부터
 
 // 건물이 유닛에게 더해 주는 힘. match.power가 준 것이나 ELEMENTS의 한 줄을 넘긴다
@@ -69,6 +77,7 @@ export class Hud {
   #renderer;
   #at = {}; // id로 찾은 요소
   #cards = []; // 내 종족의 건물 카드. 레벨 순서다
+  #arms = []; // 업그레이드 단추. UPGRADES의 차례다
   #dealt = ''; // 카드에 적힌 종족
   #peep = null; // 포인터나 초점이 있는 카드의 건물 종류
   #rivals = [];
@@ -77,6 +86,8 @@ export class Hud {
   #sureUntil = 0; // 이때까지 나가기를 한 번 더 누르면 나간다
   #refusedUntil = 0; // 이때까지 짓지 못한 까닭을 붉게 보여 준다
   #refusal = ''; // 그 까닭. 비어 있으면 보통의 안내 글이 까닭이다
+  #refusedCard = true; // 카드를 들고 있을 때만 보여 줄 까닭인지
+  aiming = false; // 포인터나 초점이 폭탄 단추에 있는지. 장면이 닿는 곳을 보여 준다
   #seen = null; // 지난 프레임에 본 성벽
   #news = []; // 차례로 띄울 소식
   #comma = new Intl.NumberFormat('ko-KR');
@@ -109,6 +120,17 @@ export class Hud {
       for (const type of ['pointerenter', 'focus']) card.addEventListener(type, () => { this.#peep = kind(); });
       for (const type of ['pointerleave', 'blur']) card.addEventListener(type, () => { this.#peep = null; });
     }
+    UPGRADES.forEach((name, i) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'arm';
+      button.innerHTML = `<b>${name}<span></span></b><kbd>${Object.values(ARM_KEYS)[i]}</kbd><small></small><em></em>`;
+      button.addEventListener('click', () => actions.upgrade(i));
+      at.infoEmpty.append(button);
+      this.#arms.push(button);
+    });
+    for (const type of ['pointerenter', 'focus']) at.bomb.addEventListener(type, () => { this.aiming = true; });
+    for (const type of ['pointerleave', 'blur']) at.bomb.addEventListener(type, () => { this.aiming = false; });
     for (const walls of [at.homeWalls, at.foeWalls]) {
       for (let row = 0; row < ROWS; row++) walls.append(document.createElement('i'));
     }
@@ -116,6 +138,7 @@ export class Hud {
     for (const [buttons, action] of [
       [[at.infoAction], actions.useSelected],
       [[at.speed], actions.changeSpeed],
+      [[at.bomb], actions.dropBomb],
       [[at.stop], actions.pause],
       [[at.resume], actions.resume],
       [[at.restart], actions.restart],
@@ -184,6 +207,7 @@ export class Hud {
     at.menu.inert = mode === 'seek';
     this.#infoKey = '';
     this.#peep = null;
+    this.aiming = false;
     this.#sureUntil = 0;
     this.#refusedUntil = 0;
     // 창에 초점을 준다. 버튼에 주면 연타하던 키로 바로 눌릴 수 있다.
@@ -264,15 +288,17 @@ export class Hud {
     at.resultLevel.textContent = LEVEL_NAMES[best];
   }
 
-  // 고른 건물을 짓지 못했다. 안내 글을 잠깐 붉게 띄운다
-  refuse(reason = '') {
+  // 하려던 것을 하지 못했다. 안내 글을 잠깐 붉게 띄운다. card면 들고 있는 카드를 짓지 못한 것이라, 카드를 내려놓으면 함께 사라진다
+  refuse(reason = '', card = true) {
     this.#refusal = reason;
+    this.#refusedCard = card;
     this.#refusedUntil = performance.now() + 1500;
   }
 
   // 프레임마다 부른다. 바뀐 값만 화면에 쓴다.
   // plan: 보낸 조작까지 셈한 내 진영, waiting: 적용을 기다리는 칸의 화면 위치, stalled: 상대의 신호가 끊겼는지
-  update({ match, me: side, plan, waiting, stalled, mode, ui, speed, fps }) {
+  // reach: 지금 폭탄을 쓰면 쓰러질 적의 수
+  update({ match, me: side, plan, waiting, stalled, mode, ui, speed, fps, reach }) {
     const at = this.#at;
     const put = this.#put;
     const [left, right] = match.battle.counts;
@@ -285,6 +311,8 @@ export class Hud {
     const me = match.sides[side];
     this.#showBase(me, '우리', at.homeRace, at.homeBar, at.homeHp, at.homeWalls);
     this.#showBase(match.sides[1 - side], '상대', at.foeRace, at.foeBar, at.foeHp, at.foeWalls);
+    this.#showPerks(at.homePerks, me, match.canBomb(side));
+    this.#showPerks(at.foePerks, match.sides[1 - side], match.canBomb(1 - side));
     const wait = match.spawnAt - match.tick;
     put(at.countdown, String(Math.ceil(wait / TICK_RATE)));
     this.#stretch(at.countBar, 1 - wait / SPAWN_EVERY);
@@ -313,12 +341,14 @@ export class Hud {
     const blank = [...this.#cards, at.mine].find((card) => !card.hidden && !card.firstElementChild.hasAttribute('src'));
     if (blank) this.#paintKind(blank.firstElementChild, Number(blank.dataset.kind));
 
+    this.#showArms(plan);
+    this.#showBomb(plan, reach);
     this.#showInfo(match, side, plan, ui);
     if (match.tick >= LESSON_UNTIL) at.lesson.hidden = true;
     this.#follow(match, side);
-    const refused = ui.placing !== null && performance.now() < this.#refusedUntil;
+    const refused = (ui.placing !== null || !this.#refusedCard) && performance.now() < this.#refusedUntil;
     const news = refused || stalled ? undefined : this.#headline();
-    const text = news?.text ?? ((refused && this.#refusal) || this.#advice(match, side, plan, ui));
+    const text = news?.text ?? ((refused && this.#refusal) || this.#advice(match, side, plan, ui, reach));
     put(at.tip, stalled ? '' : text);
     const tone = refused ? 'bad' : news?.tone ?? '';
     if (at.tip.dataset.tone !== tone) at.tip.dataset.tone = tone;
@@ -437,13 +467,81 @@ export class Hud {
     });
   }
 
-  // 새로 무너진 성벽 토막과, 탑이 저절로 무너지기 시작한 것을 소식으로 모은다.
+  // 탑의 이름 옆에 올린 업그레이드와 쓸 수 있는 폭탄을 적는다. 상대가 무엇을 갖추었는지 보고 대비할 수 있게 양쪽 다 적는다
+  #showPerks(perks, { upgrades }, armed) {
+    const state = [...upgrades, armed].join();
+    if (perks.dataset.state === state) return;
+    perks.dataset.state = state;
+    const raised = upgrades.map((level, i) => (level ? `<i title="${UPGRADES[i]} ${level}단계 (${ARM_TEXTS[level]})">${UPGRADES[i][0]}${level}</i>` : ''));
+    perks.innerHTML = `${raised.join('')}${armed ? '<i class="armed" title="폭탄을 쓸 수 있습니다">폭탄</i>' : ''}`;
+  }
+
+  // 업그레이드 단추. 다음 단계의 값과 지금까지의 효과를 적는다
+  #showArms({ gold, upgrades }) {
+    this.#arms.forEach((button, i) => {
+      const level = upgrades[i];
+      const cost = UPGRADE_COST[level];
+      const poor = gold < cost;
+      const state = [level, poor].join();
+      if (button.dataset.state === state) return;
+      button.dataset.state = state;
+      button.classList.toggle('poor', poor);
+      button.disabled = cost === undefined;
+      const [name, , effect, price] = button.children;
+      const [now, next] = [ARM_TEXTS[level], ARM_TEXTS[level + 1]];
+      name.lastElementChild.textContent = level ? `${level}단계` : '';
+      effect.textContent = level && next ? `${now} → ${next}` : next ?? now;
+      price.innerHTML = cost === undefined ? '완료' : `<i class="coin"></i>${cost}`;
+      const parts = [`${UPGRADES[i]} 업그레이드`, `${UPGRADE_COST.length}단계 가운데 ${level}단계`];
+      if (level) parts.push(`지금 ${now}`);
+      if (next) parts.push(`다음 단계는 ${next}, ${cost}골드`);
+      if (poor) parts.push('골드가 모자랍니다');
+      button.setAttribute('aria-label', parts.join(', '));
+      button.title = `모든 유닛의 ${UPGRADES[i]}이 바로 오릅니다. 이미 전장에 나간 유닛도 함께 강해집니다.`;
+    });
+  }
+
+  // 폭탄 단추. 우리 성벽이 뚫리기 전에는 잠겨 있다
+  #showBomb(plan, reach) {
+    const { bomb } = this.#at;
+    const ready = plan.can('bomb');
+    const text = plan.bombed ? '씀' : ready ? `${reach}명` : '잠김';
+    if (bomb.dataset.state === text) return;
+    bomb.dataset.state = text;
+    bomb.lastElementChild.textContent = text;
+    bomb.disabled = plan.bombed;
+    bomb.classList.toggle('idle', !ready || !reach);
+    const effect = '전장의 가운데에서 우리 쪽 끝까지 들어온 적을 모두 쓰러뜨립니다. 한 판에 한 번만 쓸 수 있습니다. (B)';
+    bomb.title = plan.bombed ? '폭탄을 이미 썼습니다.' : ready ? effect : `우리 성벽이 뚫리면 쓸 수 있습니다. ${effect}`;
+    const state = plan.bombed ? '이미 썼습니다' : ready ? `지금 쓰면 적 ${reach}명이 쓰러집니다` : '우리 성벽이 뚫리면 쓸 수 있습니다';
+    bomb.setAttribute('aria-label', `폭탄, ${state}`);
+  }
+
+  // 전장에서 일어난 일 가운데 폭탄과 골드 상자를 소식으로 모은다. 틱마다 부른다
+  hear({ battle }, side) {
+    const events = battle.events ?? [];
+    for (const event of events) {
+      const ours = event.side === side;
+      const tone = ours ? 'good' : 'bad';
+      if (event.kind === 'chest') {
+        this.#news.push({ tone, text: ours ? `골드 상자를 열어 ${CHEST_GOLD}골드를 얻었습니다.` : '상대가 골드 상자를 가져갔습니다.' });
+      } else if (event.kind === 'bomb') {
+        const count = events.filter(({ bombed }) => bombed === event.side).length;
+        this.#news.push({ tone, text: ours ? `폭탄으로 적 ${count}명을 쓰러뜨렸습니다.` : `상대의 폭탄에 우리 유닛 ${count}명이 쓰러졌습니다. 이제 상대에게는 폭탄이 없습니다.` });
+      }
+    }
+  }
+
+  // 새로 무너진 성벽 토막, 쓸 수 있게 된 폭탄, 상대의 업그레이드, 새로 나타난 골드 상자, 탑이 저절로 무너지는 때를 소식으로 모은다.
   // 처음 보는 판이면(이어하기) 그 전에 있던 일은 알리지 않는다
   #follow(match, side) {
     const stands = match.sides.map(({ walls }) => walls.map((hp) => hp > 0));
-    const crumbling = match.tick >= CRUMBLE_FROM;
+    const armed = [0, 1].map((owner) => match.canBomb(owner));
+    const late = match.tick >= CRUMBLE_FROM ? 2 : match.tick >= CRUMBLE_FROM - CRUMBLE_NOTICE ? 1 : 0; // 1은 곧 무너진다, 2는 무너진다
     const before = this.#seen;
-    this.#seen = { match, stands, crumbling };
+    const { chest } = match;
+    const { upgrades } = match.sides[1 - side];
+    this.#seen = { match, stands, armed, late, chest, upgrades: [...upgrades] };
     if (before?.match !== match) {
       this.#news = [];
       return;
@@ -453,8 +551,24 @@ export class Hud {
       const [tone, whose] = owner === side ? ['bad', '우리'] : ['good', '상대'];
       this.#news.push({ tone, text: `${LANE_NAMES[row]}의 ${whose} 성벽이 무너졌습니다.` });
     }));
-    if (crumbling && !before.crumbling) {
-      this.#news.push({ tone: 'warn', text: `${CRUMBLE_FROM / TICK_RATE / 60}분이 지나 양쪽 탑이 조금씩 무너집니다.` });
+    if (armed[side] && !before.armed[side]) {
+      this.#news.push({ tone: 'good', text: '이제 폭탄을 쓸 수 있습니다. B를 누르면 가운데를 넘어온 적이 모두 쓰러집니다. 한 판에 한 번뿐입니다.' });
+    }
+    if (armed[1 - side] && !before.armed[1 - side]) {
+      this.#news.push({ tone: 'warn', text: '이제 상대도 폭탄을 쓸 수 있습니다. 가운데를 넘어간 우리 유닛이 모두 쓰러질 수 있습니다.' });
+    }
+    upgrades.forEach((level, i) => {
+      if (level > before.upgrades[i]) this.#news.push({ tone: 'warn', text: `상대가 ${UPGRADES[i]}을 ${level}단계로 올렸습니다.` });
+    });
+    if (chest >= 0 && before.chest < 0) {
+      const text = `${LANE_NAMES[chest]} 한가운데에 골드 상자가 나타났습니다. ${CHEST_WAIT / TICK_RATE}초 뒤 자물쇠가 풀릴 때 가장 가까이 있는 쪽이 ${CHEST_GOLD}골드를 얻습니다.`;
+      this.#news.push({ tone: 'warn', text });
+    }
+    if (late > before.late) {
+      const text = late === 1
+        ? `${CRUMBLE_NOTICE / TICK_RATE / 60}분 뒤부터 양쪽 탑이 저절로 조금씩 무너집니다. 탑의 체력이 적은 쪽이 집니다.`
+        : `${CRUMBLE_FROM / TICK_RATE / 60}분이 지나 양쪽 탑이 조금씩 무너집니다.`;
+      this.#news.push({ tone: 'warn', text });
     }
   }
 
@@ -509,7 +623,7 @@ export class Hud {
   // 가리키는 카드, 지으려고 고른 건물, 고른 내 건물, 보고 있는 상대 건물 가운데 하나의 정보
   #showInfo(match, side, plan, ui) {
     const at = this.#at;
-    const card = this.#peep ?? ui.placing;
+    const card = this.#peep ?? (ui.proven ? null : ui.placing);
     const theirs = card === null && ui.foe >= 0;
     const owner = theirs ? 1 - side : side;
     const cell = card !== null ? -1 : theirs ? ui.foe : ui.selected;
@@ -530,7 +644,8 @@ export class Hud {
     const gathers = kind !== MINE && !theirs && UNITS[kind].level < LEVEL_NAMES.length - 1;
     const gathered = gathers ? `같은 건물 ${Math.min(3, match.copies(side, kind))}/3채` : '';
     const note = theirs && kind !== MINE ? `${LANE_NAMES[Math.floor(cell / COLS)]}로 나옵니다` : placed ? '' : gathered;
-    const key = [kind, placed, theirs, note, links, gems, miners, gathered, mergeable, kept, hireable].join();
+    const { upgrades } = match.sides[owner];
+    const key = [kind, placed, theirs, note, links, gems, miners, gathered, mergeable, kept, hireable, upgrades].join();
     if (key === this.#infoKey) return;
     this.#infoKey = key;
 
@@ -553,6 +668,7 @@ export class Hud {
     } else {
       const unit = UNITS[kind];
       const power = placed ? match.power(owner, cell) : PLAIN;
+      const [atk, hp] = UPGRADES.map((_, i) => match.upgraded(owner, i)); // 업그레이드는 모든 유닛에 듣는다
       let more = '';
       if (links) more = `연결 ${links}채: 체력·공격력 +${Math.round(links * LINK_BONUS * 100)}%`;
       else if (gems) more = powerText(power);
@@ -568,18 +684,21 @@ export class Hud {
         ? `<span>합치기 <kbd>E</kbd></span>${kept ? `<span class="kept">${gemList(kept)}</span>` : ''}`
         : gathered;
       at.infoAction.disabled = !mergeable;
-      at.infoStats.innerHTML = this.#stats(unit, power);
+      at.infoStats.innerHTML = this.#stats(unit, { hp: power.hp * hp, atk: power.atk * atk });
     }
   }
 
   // 지금 하면 좋은 일 한 줄
-  #advice(match, side, plan, ui) {
+  #advice(match, side, plan, ui, reach) {
     const me = match.sides[side];
     const army = me.cells.filter((b) => b && b.kind !== MINE);
     const mines = me.cells.filter((b) => b?.kind === MINE).length;
     const empty = ui.placing === null; // 지으려고 든 것이 없는지
     if (match.winner >= 0) return '';
     if (ui.lifted >= 0) return '옮길 칸에 놓으세요. 건물이 있는 칸이면 자리를 맞바꿉니다.';
+    if (plan.can('bomb') && reach >= BOMB_ADVICE) {
+      return '적이 성벽을 넘어 몰려옵니다. B를 누르면 우리 쪽에 들어온 적이 모두 쓰러집니다. 한 판에 한 번뿐입니다.';
+    }
     if (!empty) {
       const short = priceOf(ui.placing) - plan.gold;
       if (!me.cells.includes(null)) return '빈칸이 없습니다. 같은 건물 3채를 합치면 자리가 납니다.';
@@ -600,6 +719,10 @@ export class Hud {
       if (!RACES[me.race].gems) return '같은 건물 3채가 모였습니다. E를 누르거나 건물을 눌러 합치세요.';
       if (plan.can('merge', ui.selected)) return '합치기 버튼에 보이는 속성이 새 건물에 남습니다. E를 누르면 합칩니다.';
       return '같은 건물 3채가 모였습니다. 건물을 누르면 합쳤을 때 남을 속성이 보입니다.';
+    }
+    if (plan.upgrades.every((level) => !level) && plan.gold >= UPGRADE_COST[0]) {
+      const worth = army.reduce((sum, { kind }) => sum + BUILD_COST[UNITS[kind].level], 0);
+      if (worth >= UPGRADE_ADVICE) return '군대가 제법 커졌습니다. Q로 공격력, W로 체력을 올리면 전장에 있는 유닛까지 모두 강해집니다.';
     }
     if (!empty) return '';
     if (!me.built) return '위에서 지을 건물을 고르세요. 비싼 건물일수록 강한 유닛이 많이 나옵니다.';

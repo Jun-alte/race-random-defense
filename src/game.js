@@ -1,6 +1,6 @@
 // 판을 이끄는 것. 온라인 대전의 Duel(net/duel.js)도 LocalGame과 모양이 같아서, main.js는 둘을 똑같이 다룬다.
 
-import { BUILD_COST, MINE, MINERS_PER_MINE, MINER_COST, MINE_COST, UNITS } from './rules/data.js';
+import { BUILD_COST, MINE, MINERS_PER_MINE, MINER_COST, MINE_COST, UNITS, UPGRADE_COST } from './rules/data.js';
 
 // 컴퓨터와 하는 판. bot이 없으면 구경만 하는 판이다.
 export class LocalGame {
@@ -34,11 +34,13 @@ export class LocalGame {
 // 온라인에서는 조작이 0.2~0.5초 뒤에 적용되므로, 그때까지 같은 골드와 칸을 두 번 쓰지 않게 막는다.
 export class Plan {
   constructor(match, side, sent) {
-    const { gold, cells } = match.sides[side];
+    const { gold, cells, upgrades, bombed } = match.sides[side];
     this.match = match;
     this.side = side;
     this.gold = gold; // 보낸 조작의 값을 뺀 골드
     this.cells = new Set(); // 적용을 기다리는 칸
+    this.upgrades = [...upgrades];
+    this.bombed = bombed;
     for (const { action, a, b, kind } of sent) {
       if (action === 'build') {
         this.gold -= BUILD_COST[UNITS[a].level];
@@ -46,6 +48,10 @@ export class Plan {
       } else if (action === 'merge') {
         // 어느 것이 재료로 쓰일지 여기서는 알 수 없으므로, 같은 건물을 모두 묶어 둔다
         cells.forEach((building, cell) => { if (building?.kind === kind) this.cells.add(cell); });
+      } else if (action === 'upgrade') {
+        this.gold -= UPGRADE_COST[this.upgrades[a]++];
+      } else if (action === 'bomb') {
+        this.bombed = true;
       } else {
         this.cells.add(a);
         if (action === 'move') this.cells.add(b);
@@ -66,6 +72,8 @@ export class Plan {
       case 'merge': return still(a) && this.match.canMerge(this.side, a);
       case 'mine': return this.gold >= MINE_COST && empty(a);
       case 'hire': return still(a) && cells[a].kind === MINE && cells[a].miners < MINERS_PER_MINE && this.gold >= MINER_COST;
+      case 'upgrade': return this.gold >= UPGRADE_COST[this.upgrades[a]]; // 다 올렸으면 값이 없어서 거짓이다
+      case 'bomb': return !this.bombed && this.match.canBomb(this.side);
       default: return false;
     }
   }

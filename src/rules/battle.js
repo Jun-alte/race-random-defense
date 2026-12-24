@@ -3,8 +3,9 @@
 // 그래서 rules 폴더에서는 Math.random, 시계, 삼각함수를 쓰지 않는다.
 
 import {
-  CHILL_SPEED, CHILL_TICKS, EDGE, FLYER_SIEGE, GATE_HALF, HALF_DEPTH, HEAL_EVERY, HEAL_RANGE, LANE_WIDTH, RISEN, RISEN_TICKS, RISE_EVERY,
-  ROWS, SHOT_SPEED, SIEGE_RANGE, SIEGE_SHARE, TICK_RATE, TOWER, TOWER_RADIUS, TOWER_X, UNITS, WALL, WALL_THICK, laneY,
+  BOMB_PAST, CHEST_REACH, CHILL_SPEED, CHILL_TICKS, EDGE, FLYER_SIEGE, GATE_HALF, HALF_DEPTH, HEAL_EVERY, HEAL_RANGE,
+  LANE_WIDTH, RISEN, RISEN_TICKS, RISE_EVERY, ROWS, SHOT_SPEED, SIEGE_RANGE, SIEGE_SHARE, TICK_RATE, TOWER, TOWER_RADIUS,
+  TOWER_X, UNITS, WALL, WALL_THICK, laneY,
 } from './data.js';
 
 export const MAX_UNITS = 6000; // 동시에 살아 있을 수 있는 유닛 수
@@ -81,6 +82,8 @@ export class Battle {
     this.guarded = true; // 탑이 쏘는지. 싸움만 따로 시험할 때 끈다.
     this.raises = [false, false]; // 쓰러진 적을 해골병으로 일으키는 진영인지
     this.fallen = [0, 0];
+    this.arms = [1, 1]; // 진영마다 업그레이드가 공격력에 곱하는 값
+    this.vigor = [1, 1]; // 진영마다 업그레이드가 체력에 곱하는 값. 체력을 늘리는 대신 받는 피해를 이것으로 나눈다
 
     const boxes = BOXES_X * BOXES_Y;
     this.start = [new Int32Array(boxes + 1), new Int32Array(boxes + 1)];
@@ -392,7 +395,7 @@ export class Battle {
   strike(i, t, tick) {
     const unit = UNITS[this.type[i]];
     const side = this.side[i];
-    const atk = unit.atk * this.boost[i];
+    const atk = unit.atk * this.boost[i] * this.arms[side];
     const chill = this.chills[i];
     this.swing(i, tick);
     // 성벽이나 탑 가까이에서 싸우면 함께 무너뜨린다
@@ -456,7 +459,7 @@ export class Battle {
   // 성벽이나 탑의 (x, y)를 때린다
   batter(i, x, y, share, tick) {
     const { atk, shot } = UNITS[this.type[i]];
-    const power = atk * this.boost[i] * share;
+    const power = atk * this.boost[i] * this.arms[this.side[i]] * share;
     this.swing(i, tick);
     if (shot) this.shoot(this.type[i], this.side[i], this.x[i], this.y[i], -1, x, y, power, tick);
     else this.crack(1 - this.side[i], x, y, power);
@@ -519,7 +522,7 @@ export class Battle {
 
   hit(t, atk, pierce, chill) {
     const armor = pierce ? 0 : UNITS[this.type[t]].armor;
-    const damage = Math.max(atk * MIN_DAMAGE, atk - armor);
+    const damage = Math.max(atk * MIN_DAMAGE, atk - armor) / this.vigor[this.side[t]];
     this.hurt[t] += damage;
     if (chill) this.chilled[t] = 1;
     return damage;
@@ -568,6 +571,41 @@ export class Battle {
         this.remove(i);
       }
     }
+  }
+
+  // i번 유닛이 side의 폭탄이 닿는 곳에 있는 적인지
+  exposed(i, side) {
+    return this.id[i] !== 0 && this.side[i] !== side && (side === 0 ? this.x[i] : -this.x[i]) <= BOMB_PAST;
+  }
+
+  // 지금 side가 폭탄을 쓰면 쓰러질 적의 수
+  reach(side) {
+    let count = 0;
+    for (let i = 0; i < this.top; i++) if (this.exposed(i, side)) count++;
+    return count;
+  }
+
+  // side의 폭탄. 가운데에서 우리 쪽 끝까지 들어온 적이 모두 쓰러진다. 여기서 쓰러진 적은 해골병으로 일어나지 않는다.
+  // die 사건의 bombed는 그 폭탄을 쓴 진영이다
+  bomb(side) {
+    this.events?.push({ kind: 'bomb', side });
+    for (let i = 0; i < this.top; i++) {
+      if (!this.exposed(i, side)) continue;
+      this.events?.push({ kind: 'die', slot: i, type: this.type[i], side: 1 - side, x: this.x[i], y: this.y[i], bombed: side });
+      this.remove(i);
+    }
+  }
+
+  // (x, y)의 골드 상자에 닿은 진영. 양쪽이 함께 닿으면 더 가까운 쪽이고, 아무도 없으면 -1
+  claim(x, y) {
+    const near = [CHEST_REACH * CHEST_REACH, CHEST_REACH * CHEST_REACH];
+    for (let i = 0; i < this.top; i++) {
+      if (!this.id[i]) continue;
+      const dx = this.x[i] - x;
+      const dy = this.y[i] - y;
+      near[this.side[i]] = Math.min(near[this.side[i]], dx * dx + dy * dy);
+    }
+    return near[0] === near[1] ? -1 : near[0] < near[1] ? 0 : 1;
   }
 
   die(i, tick) {

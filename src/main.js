@@ -3,10 +3,10 @@
 import { LocalGame, Plan } from './game.js';
 import { Lobby } from './net/lobby.js';
 import { BOT_LEVELS, Bot, fillBases } from './rules/bot.js';
-import { CELLS, ELEMENTS, HALF_DEPTH, MINE, RACES, TICK_RATE, TOWER_HP, UNITS, WALL_HP } from './rules/data.js';
+import { CELLS, ELEMENTS, HALF_DEPTH, MINE, RACES, TICK_RATE, TOWER_HP, UNITS, UPGRADE_COST, WALL_HP } from './rules/data.js';
 import { Match } from './rules/match.js';
 import { Camera } from './view/camera.js';
-import { CARD_KEYS, Hud } from './view/hud.js';
+import { ARM_KEYS, CARD_KEYS, Hud } from './view/hud.js';
 import { BASE_FRONT, BASE_HEIGHT, cellAt, cellX, cellY } from './view/layout.js';
 import { projectPoint } from './view/matrix.js';
 import { Renderer } from './view/renderer.js';
@@ -42,8 +42,8 @@ function runDefense() {
 
   // placing: 지으려고 카드에서 고른 건물의 종류(광산은 MINE). 없으면 null
   // selected: 고른 내 건물의 칸, foe: 보고 있는 상대 건물의 칸, hover: 포인터가 가리키는 칸, lifted: 끌고 있는 건물의 칸. 없으면 -1
-  // peeked: 이 판에서 상대 건물을 눌러 봤는지
-  const ui = { placing: null, selected: -1, foe: -1, hover: -1, lifted: -1, peeked: false };
+  // proven: 고른 카드로 하나를 지었는지. 그 뒤로는 정보 창을 비워 업그레이드가 보이게 한다, peeked: 이 판에서 상대 건물을 눌러 봤는지
+  const ui = { placing: null, proven: false, selected: -1, foe: -1, hover: -1, lifted: -1, peeked: false };
   let mode = 'menu'; // menu 메뉴, watch 구경, seek 상대를 기다림, play 하는 중, pause 멈춤, over 결과
   let game; // LocalGame이나 Duel
   let match; // game.match
@@ -104,6 +104,8 @@ function runDefense() {
     toggleCard,
     pressCard,
     useSelected,
+    upgrade,
+    dropBomb,
     changeSpeed: () => { speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]; },
   });
 
@@ -209,8 +211,8 @@ function runDefense() {
     next.tick = grown.tick;
     next.spawnAt = next.tick + 1;
     next.sides.forEach((base, side) => {
-      const { gold, cells, built } = grown.sides[side];
-      Object.assign(base, { gold, cells, built });
+      const { gold, cells, built, upgrades } = grown.sides[side];
+      Object.assign(base, { gold, cells, built, upgrades });
     });
     for (let i = 0; i < 12 * TICK_RATE; i++) next.step();
     return next;
@@ -332,7 +334,7 @@ function runDefense() {
 
   // 한 번에 하나만 고른다. 적지 않은 것은 풀린다
   function pick({ placing = null, selected = -1, foe = -1 } = {}) {
-    Object.assign(ui, { placing, selected, foe, lifted: -1 });
+    Object.assign(ui, { placing, proven: false, selected, foe, lifted: -1 });
     watched = theirs().cells[foe] ?? null;
   }
 
@@ -347,13 +349,13 @@ function runDefense() {
     pick();
   }
 
-  // 조작을 보내고, 보냈는지를 돌려준다. 할 수 없는 것이면 소리와 붉은 안내 글로 알린다.
-  function order(action, a, b) {
+  // 조작을 보내고, 보냈는지를 돌려준다. 할 수 없는 것이면 소리와 붉은 안내 글로 알린다. reason은 카드와 상관없는 조작의 까닭이다
+  function order(action, a, b, reason = '') {
     if (mode !== 'play' || match.winner >= 0) return false;
     const kind = action === 'build' ? a : mine().cells[a]?.kind; // 쓰이는 건물의 종류
     if (!plan().can(action, a, b) || !game.command(action, a, b)) {
       sound.play('deny');
-      hud.refuse();
+      hud.refuse(reason, !reason);
       return false;
     }
     sent.push({ action, a, b, kind });
@@ -368,6 +370,8 @@ function runDefense() {
   }
 
   function finishOrder({ action, a, b }) {
+    if (action === 'bomb') return; // 터지는 소리는 전장에서 난다
+    if (action === 'upgrade') return sound.play('upgrade');
     const at = action === 'build' || action === 'move' ? b : a; // 조작한 건물이 있는 칸
     const level = UNITS[mine().cells[at]?.kind]?.level;
     const made = action === 'build' || action === 'merge';
@@ -375,6 +379,25 @@ function runDefense() {
     else sound.play(action === 'build' ? 'place' : action);
     // 그사이에 다른 것을 고르지 않았으면 결과를 보여 준다. 지은 건물은 무엇인지 이미 알고 있다
     if (action !== 'build' && ui.placing === null && ui.lifted < 0) pick({ selected: at });
+  }
+
+  // 진영의 모든 유닛을 한 단계 강하게 한다
+  function upgrade(which) {
+    const { gold, upgrades } = plan();
+    const cost = UPGRADE_COST[upgrades[which]];
+    order('upgrade', which, 0, cost === undefined ? '이미 끝까지 올렸습니다.' : `골드가 ${cost - gold} 모자랍니다.`);
+  }
+
+  // 한 번뿐이므로, 쓰러뜨릴 적이 없을 때 잘못 누른 것은 쓰지 않는다
+  function dropBomb() {
+    if (mode !== 'play' || match.winner >= 0) return;
+    const ahead = plan();
+    if (ahead.can('bomb') && !match.battle.reach(game.me)) {
+      sound.play('deny');
+      hud.refuse('아직 우리 쪽으로 들어온 적이 없습니다.', false);
+      return;
+    }
+    order('bomb', 0, 0, ahead.bombed ? '폭탄은 한 판에 한 번만 쓸 수 있습니다.' : '폭탄은 우리 성벽이 뚫린 뒤에 쓸 수 있습니다.');
   }
 
   function pause() {
@@ -414,6 +437,7 @@ function runDefense() {
     if (once) pick();
     const done = placing === MINE ? order('mine', cell) : order('build', placing, cell);
     if (once && !done) pick({ placing });
+    if (!once && done) ui.proven = true;
     if (mine().cells[cell] && !done) hud.refuse('빈칸에만 지을 수 있습니다.');
   }
 
@@ -587,6 +611,10 @@ function runDefense() {
       if (kind !== undefined) toggleCard(kind);
     } else if (e.code === 'KeyM') {
       toggleCard(MINE);
+    } else if (ARM_KEYS[e.code]) {
+      upgrade(Object.keys(ARM_KEYS).indexOf(e.code));
+    } else if (e.code === 'KeyB') {
+      dropBomb();
     } else if (e.code === 'KeyE') {
       const cell = mergeCell();
       if (cell === undefined) sound.play('deny');
@@ -632,6 +660,7 @@ function runDefense() {
 
   function onTick() {
     settle();
+    hud.hear(match, game.me);
     sound.absorb(match);
     scene.absorb(match);
   }
@@ -673,6 +702,7 @@ function runDefense() {
       match, me: game.me, plan: ahead, mode, ui, speed, fps,
       waiting: [...ahead.cells].map((cell) => onScreen(cell, 1)),
       stalled: game.state === 'wait',
+      reach: match.battle.reach(game.me),
     });
     sound.update({ match, mode, speed, me: game.me });
     scene.draw(match, camera, {
@@ -686,6 +716,7 @@ function runDefense() {
         foe: ui.foe, // 상대 기지의 칸
         placing: ui.placing,
         lifted: ui.lifted,
+        aiming: hud.aiming && !ahead.bombed, // 폭탄이 닿는 곳
       },
       me: game.me,
     });

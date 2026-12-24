@@ -123,13 +123,32 @@ em[data-level="3"] .coin { background: #fff1c2; }
 #infoAction:has(.kept) { flex-direction: column; gap: 1px; padding: 2px; line-height: 1.25; }
 .kept { display: flex; gap: 3px; }
 :is(#info, #lesson, .veil) button:focus-visible { outline-color: var(--ink); }
-#infoEmpty { color: #8ba598; font-size: 14px; text-align: center; text-wrap: balance; }
+/* 정보 창이 비어 있을 때 그 자리에 놓이는 업그레이드. 모든 유닛에 바로 듣는다 */
+#infoEmpty { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 8px; align-content: center; width: 100%; max-width: 620px; height: 100px; }
+#infoEmpty p { grid-column: 1 / -1; align-self: center; color: #8ba598; font-size: 14px; line-height: 1.35; text-align: center; text-wrap: balance; }
 #info:not([hidden]) + #infoEmpty { display: none; }
+.arm { position: relative; display: grid; grid-template: 21px 21px / minmax(0, 1fr) auto; gap: 0 6px; align-content: center; height: 48px; padding: 0 10px; border-radius: 8px; background: var(--paper); color: var(--ink); text-align: left; white-space: nowrap; overflow: hidden; }
+.arm b { font-size: 15px; line-height: 21px; }
+.arm b span { margin-left: 5px; color: var(--ink-low); font-size: 13px; font-weight: 700; }
+.arm kbd { justify-self: end; line-height: 21px; }
+.arm small { font-size: 13px; line-height: 20px; }
+.arm em { justify-self: end; display: flex; align-items: center; gap: 4px; font-style: normal; font-weight: 800; line-height: 20px; font-variant-numeric: tabular-nums; }
+.arm:not(:disabled):hover { box-shadow: 0 0 0 2px var(--gold); }
+.arm.poor::after { content: ""; position: absolute; inset: 0; background: rgb(23 56 45 / .48); }
+.arm:disabled { background: var(--felt-high); color: var(--felt-text); }
+.arm:disabled b span { color: inherit; }
 
 /* 오른쪽 위 구석: 배속, 소리, 멈춤. 소리 버튼은 메뉴에서도 보이도록 따로 떠 있다 */
 #system { grid-area: system; display: grid; grid-template: 48px 48px / 1fr 1fr; gap: 4px; }
 #system button { padding: 0; font-weight: 700; white-space: nowrap; }
-#stop, #leave { grid-column: 1 / -1; grid-row: 2; }
+#stop { grid-area: 2 / 1; }
+#leave { grid-area: 2 / 1 / 3 / 3; }
+/* 폭탄. 한 판에 한 번뿐이다. 아래 숫자는 지금 쓰면 쓰러질 적의 수다 */
+#bomb { grid-area: 2 / 2; display: grid; align-content: center; background: #c9362c; color: #fff; line-height: 18px; }
+#bomb small { font-size: 13px; font-variant-numeric: tabular-nums; }
+#bomb.idle { background: #7d3a31; }
+#bomb:disabled { background: var(--felt-off); color: #8ba598; }
+body[data-online] #bomb { grid-area: 1 / 1; }
 #leave[data-sure=true] { background: var(--foe); }
 #sound { position: fixed; top: 8px; right: 12px; display: grid; place-items: center; width: 48px; min-height: 48px; padding: 0; }
 #sound[data-muted=true] .on, #sound[data-muted=false] .off { display: none; }
@@ -146,6 +165,12 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
 .bar { grid-area: bar; height: 16px; border-radius: 8px; background: var(--felt-low); overflow: hidden; }
 .bar i { display: block; height: 100%; background: var(--side); transform-origin: 0 50%; transition: transform .2s; }
 #foe .bar i { transform-origin: 100% 50%; }
+/* 올린 업그레이드의 단계와 쓸 수 있는 폭탄 */
+.perks { display: inline-flex; gap: 3px; margin-left: 8px; vertical-align: top; }
+#foePerks { margin: 0 8px 0 0; }
+.perks:empty { display: none; }
+.perks i { padding: 0 5px; border-radius: 6px; background: var(--felt-high); font-size: 13px; font-style: normal; font-weight: 700; line-height: 21px; }
+.perks .armed { background: #c9362c; color: #fff; }
 .walls { grid-area: walls; display: flex; align-items: center; gap: 6px; color: var(--felt-text); font-size: 13px; }
 .walls div { display: grid; gap: 2px; }
 .walls i { width: 30px; height: 6px; border-radius: 2px; background: linear-gradient(90deg, var(--side) calc(var(--rest, 1) * 100%), var(--felt-low) 0); }
@@ -289,6 +314,7 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
   #infoGems span, #infoFoe:not([hidden]) ~ #infoElement { display: none; }
 }
 @media (max-width: 1259px) {
+  .whose { display: none; }
   #tray { grid-template: "purse cards system" "info info info" 100px / 128px minmax(0, 1fr) 100px; }
   #tip, #band { padding: 3px 14px; }
   #codexRule { order: 1; flex-basis: 100%; }
@@ -305,6 +331,9 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
 /* 창이 좁고 낮으면 정보 창을 두 줄로 눕혀, 전장에 자리를 더 내준다 */
 @media (min-width: 940px) and (max-width: 1259px) and (min-aspect-ratio: 3/2) {
   #tray { grid-template-rows: auto 48px; }
+  #infoEmpty { display: flex; align-items: center; justify-content: center; max-width: none; height: 48px; }
+  #infoEmpty p { flex: 0 1 auto; margin-right: 10px; }
+  #infoEmpty .arm { flex: 0 0 176px; }
   #info { grid-template-columns: minmax(0, 1fr) auto; gap: 14px; max-width: none; height: 48px; padding: 0 2px 0 12px; }
   #info > div:first-of-type { display: grid; grid-template: 23px 19px / auto minmax(0, 1fr); gap: 0 18px; align-items: center; }
   #infoFrom { grid-area: 2 / 1; }
@@ -327,15 +356,16 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
   #mine { margin: 0; }
   #lesson { gap: 4px; padding: 6px 16px 12px; }
   #lesson header { margin-right: -10px; }
-  #system { grid-template: 50px / 54px 60px 51px; }
+  #system { grid-template: 50px / 50px 50px 50px 51px; }
   #stop { grid-area: 1 / 2; }
   #leave { grid-area: 1 / 1 / 2 / 3; }
+  #bomb, body[data-online] #bomb { grid-area: 1 / 3; }
   #sound { width: 51px; min-height: 50px; }
   #status { gap: 12px; min-height: 50px; }
   .base { grid-template: "race hp walls" "bar bar walls" / minmax(0, 1fr) auto auto; gap: 2px 8px; }
   #foe { grid-template: "walls hp race" "walls bar bar" / auto auto minmax(0, 1fr); }
   .base > span { min-width: 0; }
-  .base > b span:first-child, .walls span { display: none; }
+  .walls span { display: none; }
   #foe > b { text-align: right; }
   .bar { height: 11px; }
   #clock { display: grid; justify-items: center; gap: 0 10px; grid-template-columns: auto auto; }
@@ -393,11 +423,14 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
       <button id="infoAction" type="button"></button>
     </div>
   </section>
-  <p id="infoEmpty">카드에 마우스를 올리거나 건물을 누르면 여기에 능력치가 나옵니다.</p>
+  <section id="infoEmpty" aria-label="업그레이드">
+    <p>카드에 마우스를 올리거나 건물을 누르면 여기에 능력치가 나옵니다.</p>
+  </section>
   <section id="system" aria-label="판">
     <button id="speed" type="button" aria-label="게임 속도 바꾸기"></button>
     <button id="stop" type="button">멈춤</button>
     <button id="leave" type="button">나가기</button>
+    <button id="bomb" type="button">폭탄<small></small></button>
   </section>
 </header>
 
@@ -414,7 +447,7 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
 
 <footer id="status">
   <section id="home" class="base" aria-label="우리 진영">
-    <b><span>우리 탑 · </span><span id="homeRace"></span></b>
+    <b><span class="whose">우리 탑 · </span><span id="homeRace"></span><span id="homePerks" class="perks"></span></b>
     <div class="bar"><i id="homeBar"></i></div>
     <span id="homeHp"></span>
     <div class="walls"><span>성벽</span><div id="homeWalls" role="img"></div></div>
@@ -425,7 +458,7 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
     <span id="crowd"></span>
   </section>
   <section id="foe" class="base" aria-label="상대 진영">
-    <b><span>상대 탑 · </span><span id="foeRace"></span></b>
+    <b><span id="foePerks" class="perks"></span><span class="whose">상대 탑 · </span><span id="foeRace"></span></b>
     <div class="bar"><i id="foeBar"></i></div>
     <span id="foeHp"></span>
     <div class="walls"><div id="foeWalls" role="img"></div><span>성벽</span></div>

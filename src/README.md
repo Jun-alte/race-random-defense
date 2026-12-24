@@ -81,13 +81,14 @@ scene.absorb(match)               // match.step()을 한 번 부를 때마다 �
 scene.draw(match, camera, { time, part, ticks, look, me = 0 })
   // part 틱과 틱 사이의 진행 0~1, ticks 지난 프레임 뒤에 흐른 틱(소수 가능, 멈추면 0)
   // me 내 진영. 1이면 좌우를 뒤집어서(규칙의 (x, y) → 화면의 (-x, y)) 내 기지가 왼쪽에, 파란색으로 보인다
-  // look { side, hover, selected, placing, lifted, foe } 칸 번호는 없으면 -1.
+  // look { side, hover, selected, placing, lifted, foe, aiming } 칸 번호는 없으면 -1.
   //   placing: 놓으려는 건물 종류(광산은 MINE), 없으면 null. lifted: 끌고 있는 건물의 칸
   //   foe: 상대 기지(1 - side)에서 고른 칸. selected처럼 고리와 줄, 길을 표시하되 붉다(광산이면 고리만). 빼도 된다.
   //     그 칸이 비면(합성 재료로 쓰이면) 아무것도 표시하지 않는다
+  //   aiming: 참이면 side의 폭탄이 닿는 곳을 붉게 칠한다
 ```
 
-`match.battle.events = []`를 넣어야 사건이 쌓인다. 사건: `die {slot, type, side, x, y}`, `burst {type, x, y}`, `rise {x, y}`, `wall {side, row, x, y}`(성벽 토막이 맞았다), `breach {side, row}`(성벽 토막이 무너졌다), `tower {side, x, y}`(탑이 맞았다), `merge {side, cell}`, `heal {side, x, y}`(둘레 `HEAL_RANGE` 안의 아군을 치료했다).
+`match.battle.events = []`를 넣어야 사건이 쌓인다. 사건: `die {slot, type, side, x, y, bombed}`(`bombed`는 폭탄에 쓰러졌을 때만 있고, 폭탄을 쓴 진영이다), `burst {type, x, y}`, `rise {x, y}`, `wall {side, row, x, y}`(성벽 토막이 맞았다), `breach {side, row}`(성벽 토막이 무너졌다), `tower {side, x, y}`(탑이 맞았다), `merge {side, cell}`, `heal {side, x, y}`(둘레 `HEAL_RANGE` 안의 아군을 치료했다), `bomb {side}`(그 진영이 폭탄을 썼다. 쓰러진 적의 `die`가 앞서 쌓여 있다), `chest {side, x, y}`(그 진영이 골드 상자를 열었다).
 
 ### 성벽과 탑
 
@@ -95,6 +96,12 @@ scene.draw(match, camera, { time, part, ticks, look, me = 0 })
 - 상대의 땅 유닛은 그 길의 토막이 서 있으면 성벽에서 막힌다. 우리 유닛은 성문으로 지나고, 비행 유닛은 넘어간다. 성벽을 지난 유닛은 탑으로 간다. 비행 유닛은 탑에 피해를 `FLYER_SIEGE`배(절반)만 준다. 이 규칙이 없으면 성벽이 멀쩡한 채로 탑이 무너지는 판이 많아진다.
 - `CRUMBLE_FROM`부터 두 탑이 저절로 조금씩 무너져서, 판이 끝없이 길어지지 않는다.
 - 장면은 성벽과 탑의 모습을 사건이 아니라 체력을 보고 정한다. 그래서 저장한 판을 되살려도 제대로 보인다.
+
+### 업그레이드, 폭탄, 골드 상자
+
+- **업그레이드**: `me.upgrades[번호]`가 올린 단계다. 번호는 `UPGRADES`의 차례(0 공격력, 1 체력)다. `match.upgraded(side, 번호)`가 지금 곱하는 값이고, `match.step()`이 틱마다 `battle.arms`와 `battle.vigor`에 옮겨 적는다. 체력은 유닛의 `hp`를 바꾸지 않고 받는 피해를 나눈다. 그래서 전장에 나가 있는 유닛에게도 바로 듣고, 저장한 유닛의 값도 그대로다.
+- **폭탄**: `match.canBomb(side)`가 참일 때, 곧 우리 성벽이 한 토막이라도 뚫렸거나 탑의 체력이 `BOMB_HP` 아래일 때 한 번만 쓸 수 있다. 명령은 `me.bombing`만 켜고, 터지는 것은 다음 `match.step()`이다. 온라인에서는 전장을 함께 쓰는 사본에도 명령을 해 보기 때문이다. `battle.reach(side)`는 지금 쓰면 쓰러질 적의 수다.
+- **골드 상자**: `match.chest`는 상자가 놓인 길(없으면 -1)이다. `match.chestAt`은 상자가 없으면 다음 것이 나타나는 틱, 있으면 자물쇠가 풀리는 틱이다. 풀린 뒤 `CHEST_REACH` 안에 있는 유닛 가운데 가장 가까운 것의 진영이 `CHEST_GOLD`를 얻는다. 어느 길에 나타날지는 판의 시작값에서 정해져서 온라인에서도 같다.
 
 ### 종족의 고유 규칙 (`rules/data.js`의 `RACES`)
 
@@ -125,7 +132,8 @@ game.match                  // Match
 game.me                     // 내 진영 번호 (혼자 하는 판은 0)
 game.command(action, a, b)  // 내 조작. LocalGame은 바로 적용하고 됐는지를 돌려준다.
                             // Duel은 상대에게 보내고, 보냈으면 true. 0.2~0.5초 뒤 양쪽에서 같은 틱에 적용된다
-                            // 'build' 건물 종류·칸, 'move' 칸·칸, 'merge' 칸, 'mine' 칸, 'hire' 칸
+                            // 'build' 건물 종류·칸, 'move' 칸·칸, 'merge' 칸, 'mine' 칸, 'hire' 칸, 'upgrade' 번호, 'bomb'
+                            // 새 조작을 만들면 net/duel.js의 DUEL_ACTIONS 맨 끝에도 적는다
 game.busy                   // 보냈지만 아직 적용되지 않은 내 조작의 수 (LocalGame은 늘 0)
 game.advance(want, each)    // 최대 want틱을 계산하고 실제로 계산한 틱 수를 돌려준다. 한 틱마다 each()를 부른다
 game.state                  // 'play' 진행 중, 'wait' 상대의 신호를 기다림, 'left' 상대가 나감, 'broken' 두 화면의 계산이 어긋남
@@ -140,8 +148,10 @@ game.close()                // 판을 떠난다
 - 카드에 마우스를 올리면 고르지 않아도 정보가 보인다. 카드의 점은 기지에 있는 같은 건물의 수다.
 - 카드를 들고 내 건물을 누르면 카드를 내려놓고 그 건물을 고른다. 상대 건물을 누르면 그 건물의 정보가 보인다(`ui.foe`).
 - E는 합칠 수 있는 건물을 합친다. 건물을 끌면 옮긴다.
+- Q와 W(`ARM_KEYS`)는 업그레이드, B는 폭탄이다. 업그레이드 단추는 정보 창이 비어 있을 때 그 자리에 보인다. 고른 카드로 하나를 지은 뒤에는(`ui.proven`) 카드를 들고 있어도 정보 창을 비워서 단추가 보이게 한다.
+- 폭탄은 한 번뿐이라, 쓰러뜨릴 적이 없으면(`battle.reach`가 0) 눌러도 쓰지 않는다. 폭탄 단추를 가리키면 닿는 곳이 전장에 보인다.
 - 조작은 모두 `game.command`로 보내고, 할 수 있는지는 `Plan`에 묻는다. 온라인에서는 적용될 때까지 그 칸에 기다리는 표시가 뜨고, 소리는 적용된 뒤에 난다.
-- 성벽이 무너진 것과 `CRUMBLE_FROM`이 지난 것은 화면이 앞 프레임의 상태와 견주어 알아낸다. 사건을 쓰지 않으므로 이어하기와 온라인에서도 똑같다.
+- 성벽이 무너진 것, 폭탄을 쓸 수 있게 된 것, 상대의 업그레이드, 새로 놓인 골드 상자, `CRUMBLE_FROM`이 다가오고 지난 것은 화면이 앞 프레임의 상태와 견주어 알아낸다. 사건을 쓰지 않으므로 이어하기와 온라인에서도 똑같다. 폭탄에 쓰러진 수와 상자를 연 진영만 `hud.hear`가 틱마다 사건에서 읽는다. 그래서 사건을 비우는 `scene.absorb`보다 먼저 부른다.
 
 ### 화면을 그리는 때와 새 판이 올라올 때 (`main.js`)
 
@@ -161,7 +171,7 @@ lobby.cancel()              // 그만 기다린다
 ### Bot과 저장 (`rules/bot.js`, `rules/match.js`)
 
 ```js
-BOT_LEVELS                  // [{ name: '쉬움', ... }, { name: '보통', ... }, { name: '어려움', ... }]
+BOT_LEVELS                  // [{ name: '쉬움', ... }, { name: '보통', ... }, { name: '어려움', ... }]. 항목의 뜻은 bot.js에 적혀 있다
 new Bot(match, side, BOT_LEVELS[k])    // Bot은 상태를 갖지 않는다. 판의 상태와 틱만 보고 정한다
 match.save()                // JSON으로 바꿀 수 있는 객체. 이어하기에 쓴다
 Match.restore(data)         // 저장한 판을 되살린다. 그사이 숫자가 바뀌었으면 남은 판은 지금 숫자로 이어 간다. 형식이 맞지 않으면 null
@@ -174,7 +184,7 @@ Match.restore(data)         // 저장한 판을 되살린다. 그사이 숫자�
 new Sound()                 // 소리는 아직 나지 않는다
 sound.unlock()              // 첫 클릭이나 키 입력에서 부른다. 여러 번 불러도 된다
 sound.muted                 // 읽고 쓸 수 있다
-sound.play(name)            // 'pick' 'place' 'move' 'merge' 'mine' 'hire' 'deny' 'start' 'win' 'lose', 'rare'(3레벨 건물이 생김) 'legend'(전설 건물이 생김)
+sound.play(name)            // 'pick' 'place' 'move' 'merge' 'mine' 'hire' 'upgrade' 'deny' 'start' 'win' 'lose', 'rare'(3레벨 건물이 생김) 'legend'(전설 건물이 생김)
 sound.absorb(match)         // 한 틱마다 scene.absorb보다 먼저 부른다. 사건을 읽기만 하고 비우지 않는다
 sound.update({ match, mode, speed = 1, me = 0 })   // 프레임마다. 싸움의 크기에 맞춰 배경 소리를 바꾸고, 판이 끝나면 탑이 쓰러지는 소리를 낸다
 ```

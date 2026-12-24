@@ -85,6 +85,11 @@ const SOUND_CUES = {
     { from: soundNote(19), at: 0.13, wave: 'triangle', decay: 0.07, gain: 0.18 },
     { from: soundNote(24), at: 0.2, wave: 'triangle', decay: 0.3, gain: 0.2 },
   ],
+  upgrade: [
+    ...soundClang(0, 0.24, 0.8), ...soundClang(0.13, 0.28, 0.7),
+    { from: soundNote(-5), to: soundNote(7), at: 0.24, wave: 'triangle', glide: 0.2, decay: 0.45, gain: 0.2, tuned: true },
+    ...soundChime(7, 0.4, 0.17, 0.6), ...soundChime(14, 0.47, 0.17, 0.8),
+  ],
   deny: [
     { from: 165, to: 118, wave: 'square', low: 560, glide: 0.07, decay: 0.12, gain: 0.34 },
     { from: 138, to: 98, at: 0.1, wave: 'square', low: 460, glide: 0.07, decay: 0.15, gain: 0.34 },
@@ -108,7 +113,7 @@ const SOUND_CUES = {
 // 단추 소리끼리 비슷한 크기로 들리게 곱한다. dev/sound.html에서 잰 값으로 정했다.
 const SOUND_TRIM = {
   pick: 1.55, rare: 0.8, legend: 0.75, place: 0.85, move: 1.1, merge: 0.78,
-  mine: 1.2, hire: 1.35, deny: 1.25, start: 0.95, win: 0.88, lose: 1,
+  mine: 1.2, hire: 1.35, upgrade: 0.85, deny: 1.25, start: 0.95, win: 0.88, lose: 1,
 };
 
 // 싸움 소리. every 다시 내기까지의 간격(초), full 이만큼 모이면 가장 크게 낸다. 자리가 모자라면 위에 적힌 것부터 낸다.
@@ -116,8 +121,14 @@ const SOUND_HITS = Object.entries({
   fall: { every: 3, full: 1, layers: [ // 판이 끝나고 진 쪽의 탑이 터지다가 쓰러진다. 때는 장면(scene.js의 TIP_AT)에 맞춘다
     ...[0, 0.26, 0.52].flatMap((at) => soundCrash(at, 0.85, 0.35)), ...soundCrash(1.24, 1.8, 1.4),
   ] },
+  bomb: { every: 0.5, full: 1, layers: [ // 폭탄이 전장을 휩쓴다
+    ...soundCrash(0, 1.5, 1.1), ...soundCrash(0.22, 0.9, 0.9), ...soundCrash(0.45, 0.7, 0.8),
+  ] },
   breach: { every: 0.3, full: 1, layers: [...soundCrash(0, 0.8, 0.6), ...soundCrash(0.42, 0.9, 0.9)] }, // 성벽 한 토막이 무너진다
   alarm: { every: 1.1, full: 10, layers: [...soundChime(2, 0, 0.22, 0.5), ...soundChime(2, 0.17, 0.19, 0.7)] }, // 내 탑이 맞으면 종이 울린다
+  chest: { every: 0.4, full: 1, layers: [ // 우리가 골드 상자를 열었다
+    ...soundClang(0, 0.14, 0.58), ...soundChime(12, 0.08, 0.13, 0.4), ...soundChime(19, 0.16, 0.13, 0.5), ...soundChime(24, 0.24, 0.14, 0.8),
+  ] },
   rival: { every: 0.6, full: 1, layers: [...soundClang(0, 0.07), ...soundChime(10, 0.14, 0.06, 0.8)] }, // 상대가 합성했다
   home: { every: 0.2, full: 10, layers: [ // 내 성벽이나 탑이 맞는다. 가장 낮고 무겁다
     { from: 90, to: 38, wave: 'triangle', glide: 0.15, decay: 0.42, gain: 0.85 },
@@ -359,7 +370,9 @@ export class Sound {
         const mine = event.side === this.#me;
         this.#hear(mine ? 'home' : 'gate', event.x);
         if (mine && event.kind === 'tower') this.#hear('alarm', event.x);
-      } else if (event.kind === 'breach') this.#hear('breach', (event.side * 2 - 1) * WALL);
+      } else if (event.kind === 'bomb') this.#hear('bomb', (event.side * 2 - 1) * WALL);
+      else if (event.kind === 'chest') this.#hear(event.side === this.#me ? 'chest' : 'rival', event.x);
+      else if (event.kind === 'breach') this.#hear('breach', (event.side * 2 - 1) * WALL);
       else if (event.kind === 'merge' && event.side !== this.#me) this.#hear('rival', (event.side * 2 - 1) * HALF_WIDTH);
     }
     const { shots, id, type, x, struckAt } = battle;
