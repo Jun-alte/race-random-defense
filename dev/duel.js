@@ -11,7 +11,7 @@
 
 import { Lobby } from '../src/net/lobby.js';
 import { Bot } from '../src/rules/bot.js';
-import { CELLS, RACES, TICK_RATE, UNITS } from '../src/rules/data.js';
+import { CELLS, RACES, TICK_RATE, UNITS, UPGRADES } from '../src/rules/data.js';
 import { Match } from '../src/rules/match.js';
 import { Random } from '../src/rules/random.js';
 
@@ -141,6 +141,11 @@ class FakeScreen {
       // 앞의 조작이 적용되기 전에 여러 조작을 한꺼번에 한다. 안 되는 조작도 섞는다
       const cell = () => random.int(CELLS + 2);
       for (let k = 0; k < 4; k++) this.order('build', random.int(UNITS.length + 2), cell());
+      for (let k = 0; k < 2; k++) {
+        this.order('upgrade', random.int(UPGRADES.length + 1));
+        this.order('merge', cell(), cell());
+        this.order('bomb');
+      }
       this.order('move', cell(), cell());
       this.order('hire', cell());
     }
