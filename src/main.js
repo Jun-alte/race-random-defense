@@ -772,7 +772,7 @@ function runDefense() {
       match, me: game.me, plan: ahead, mode, ui, speed, fps,
       waiting: [...ahead.cells].map((cell) => onScreen(cell, 1)),
       stalled: game.state === 'wait',
-      reach: match.battle.reach(game.me),
+      reach: ahead.can('bomb') ? match.battle.reach(game.me) : 0,
     });
     sound.update({ match, mode, speed, me: game.me });
     scene.draw(match, camera, {

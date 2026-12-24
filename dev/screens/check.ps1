@@ -27,6 +27,8 @@ $jobs = [ordered]@{
   'arms-a'    = "& '$k\run.ps1' -Name arms -Size 1024x680 -Page fake"
   'arms-b'    = "& '$k\run.ps1' -Name arms -Size 1366x768 -Page fake"
   'mishap'    = "& '$k\run.ps1' -Name mishap -Size 1366x768 -Page fake -Room"
+  'monkey-a'  = "& '$k\run.ps1' -Name monkey -Size 1366x768 -Page fake -Before 'window.SEED=1;' -Room"
+  'monkey-b'  = "& '$k\run.ps1' -Name monkey -Size 1024x680 -Page fake -Before 'window.SEED=2;' -Room"
   'small'     = "& '$k\run.ps1' -Name local -Size 1024x680 -Page fake"
   'many'      = "& '$k\small.ps1' -Name many"
   'rate'      = "& '$k\small.ps1' -Name rate"

@@ -3243,7 +3243,7 @@ const RULE_ADVICE = {
 };
 // 도감의 규칙 칸. [제목, 자판, 그림에 세울 모델, 글]
 const RULE_NOTES = [
-  ['건물과 길', '', ['militia', 'bowman'], `건물마다 ${SPAWN_EVERY / TICK_RATE}초에 한 번 유닛이 나와, 건물이 있는 줄과 같은 길로 나아갑니다. 가운데 쪽 칸에서 나온 유닛이 앞장섭니다. 건물은 언제든 끌어서 옮길 수 있습니다.`],
+  ['건물과 길', '', ['militia', 'bowman'], `건물마다 ${SPAWN_EVERY / TICK_RATE}초에 한 번 유닛이 나와 건물이 있는 줄의 길로 들어서고, 나아가면서 한산한 쪽으로 퍼집니다. 가운데 쪽 칸의 유닛이 앞장섭니다. 건물은 언제든 끌어서 옮길 수 있습니다.`],
   ['합치기', 'E', ['skeleton', 'skeleton', 'skeleton'], '같은 건물 3채를 합치면 한 레벨 높은 건물 하나가 됩니다. 어떤 건물이 나올지는 무작위입니다.'],
   ['광산', 'M', ['mine'], `유닛 대신 골드가 나옵니다. 광부를 ${MINERS_PER_MINE}명까지 고용할 수 있고, 한 명이 ${MINER_PERIOD / TICK_RATE}초마다 골드 1을 캡니다.`],
   ['업그레이드', 'Q W', ['paladin'], `모든 유닛의 공격력과 체력을 ${UPGRADE_COST.length}단계까지 올립니다. 이미 전장에 나간 유닛도 바로 강해집니다.`],
@@ -3551,7 +3551,7 @@ class Hud {
 
   // 프레임마다 부른다. 바뀐 값만 화면에 쓴다.
   // plan: 보낸 조작까지 셈한 내 진영, waiting: 적용을 기다리는 칸의 화면 위치, stalled: 상대의 신호가 끊겼는지
-  // reach: 지금 폭탄을 쓰면 쓰러질 적의 수
+  // reach: 지금 폭탄을 쓰면 쓰러질 적의 수. 쓸 수 없을 때는 세지 않고 0이다
   update({ match, me: side, plan, waiting, stalled, mode, ui, speed, fps, reach }) {
     const at = this.#at;
     const put = this.#put;
@@ -9715,7 +9715,7 @@ function runDefense() {
       match, me: game.me, plan: ahead, mode, ui, speed, fps,
       waiting: [...ahead.cells].map((cell) => onScreen(cell, 1)),
       stalled: game.state === 'wait',
-      reach: match.battle.reach(game.me),
+      reach: ahead.can('bomb') ? match.battle.reach(game.me) : 0,
     });
     sound.update({ match, mode, speed, me: game.me });
     scene.draw(match, camera, {
