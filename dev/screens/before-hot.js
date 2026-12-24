@@ -1,0 +1,1 @@
+window.claude={hot:{snapshot:f=>{window.SNAP=f},ready:f=>{window.READY=f}}};

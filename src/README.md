@@ -47,7 +47,9 @@
 | `index.html`, `src/main.js`, `src/view/hud.js` | 메뉴, 조작, 글자와 버튼. 건물 카드, 정보 창, 탑과 성벽의 체력 |
 | `src/game.js` | `LocalGame`: 컴퓨터와 하는 판을 이끈다. `Plan`: 보낸 조작까지 셈한 내 골드와 칸 |
 | `src/net/lobby.js`, `src/net/duel.js` | 온라인 대전. 상대를 찾고, 조작만 주고받으며 같은 판을 함께 계산한다. |
-| `dev/*` | 시험 페이지 |
+| `dev/*` | 시험 페이지와 도구 |
+| `dev/screens/*` | 화면 시험. `dev/screens/check.ps1`이 규칙 시험까지 모두 돌린다 |
+| `dev/pairs.ps1` | 종족끼리 붙여서 승률과 판의 길이를 잰다 |
 
 ## 함수 약속
 
