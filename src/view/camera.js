@@ -14,6 +14,8 @@ export class Camera {
   constructor() {
     this.width = 1;
     this.height = 1;
+    this.top = 0; // 화면의 위아래에서 글자와 버튼이 가리는 높이
+    this.bottom = 0;
     this.zoom = 1;
     this.panX = 0;
     this.panY = 0;
@@ -27,6 +29,8 @@ export class Camera {
   fit(width, height, top = 0, bottom = 0) {
     this.width = width;
     this.height = height;
+    this.top = top;
+    this.bottom = bottom;
     const room = 2 * (1 - (top + bottom) / height); // 글자와 버튼을 뺀 세로 공간
     let near = 20;
     let far = 800;
@@ -102,10 +106,10 @@ export class Camera {
     this.nudge(this.toScreen(x, 0).x - this.width / 2);
   }
 
-  // 화면의 위아래 top과 bottom(픽셀) 사이로 보이는 전장의 네 귀퉁이. 왼쪽 위부터 시계 방향이다
-  corners(top, bottom) {
-    const high = Math.max(top, this.toScreen(0, -HALF_DEPTH).y);
-    const low = Math.max(high, Math.min(bottom, this.toScreen(0, HALF_DEPTH).y));
+  // 글자와 버튼에 가리지 않고 보이는 전장의 네 귀퉁이. 왼쪽 위부터 시계 방향이다
+  corners() {
+    const high = Math.max(this.top, this.toScreen(0, -HALF_DEPTH).y);
+    const low = Math.max(high, Math.min(this.height - this.bottom, this.toScreen(0, HALF_DEPTH).y));
     return [[0, high], [this.width, high], [this.width, low], [0, low]].map(([px, py]) => this.ground(px, py));
   }
 

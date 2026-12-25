@@ -36,7 +36,7 @@ async function scenario() {
   stand(me(), [[at(2, 0), own[0][0]], [at(2, 1), own[0][1]], [at(2, 2), own[0][2]]]);
   await frames(3);
   check('세 채까지는 상대를 눌러 보라고 하지 않는다', $('tip').textContent !== PEEK, $('tip').textContent);
-  me().cells[at(1, 0)] = builtOf(own[1][0]); await frames(3);
+  me().cells[at(1, 0)] = builtOf(own[1][0]); d.ui.looked = true; await frames(3); // 전장을 옮겨 보라는 말이 먼저라, 옮겨 본 것으로 한다
   check('세 채를 넘으면 알려 준다', $('tip').textContent === PEEK, $('tip').textContent);
   checkLayout('상대 건물 도움말');
   const tick = d.match().tick;

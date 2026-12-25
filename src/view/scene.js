@@ -23,6 +23,7 @@ const CORPSE_TIME = 1.1; // 쓰러져서 사라지기까지 걸리는 시간(초
 const HEAL_TIME = 0.7; // 치료하는 빛이 밝아졌다 스러지는 시간(초)
 const COIN_TIME = 1.1; // 금화가 솟았다 사라지는 시간(초)
 const DROP_TIME = 0.24; // 새 건물이 위에서 떨어지는 시간(초)
+const STRIDE = 2.6; // 크기가 1인 유닛이 1만큼 걸을 때 다리가 흔들리는 각도(라디안). 크면 종종걸음을 친다
 const LEAVE_TIME = 1; // 새로 나온 유닛이 모두 맵의 끝에서 달려 들어와 제자리에 서기까지 걸리는 시간(초)
 const LONG_AGO = -100;
 const IDLE_LOOK = { side: -1, hover: -1, selected: -1, placing: null, lifted: -1, foe: -1 };
@@ -569,7 +570,7 @@ export class Scene {
     const { battle: b } = match;
     const { renderer, facing, walk, seen, bornAt, flashAt, clock, time, loser, over } = this;
     const turn = 1 - Math.exp(-14 * passed);
-    const stride = loser < 0 ? passed * TICK_RATE * 3.2 : 0; // 판이 끝나면 걸음을 멈춘다
+    const stride = loser < 0 ? passed * TICK_RATE * STRIDE : 0; // 판이 끝나면 걸음을 멈춘다
     for (let i = 0; i < b.top; i++) {
       const id = b.id[i];
       if (!id) continue;

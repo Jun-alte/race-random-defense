@@ -65,6 +65,7 @@ const RULE_NOTES = [
   ['조작', '', ['minerKing'], '건물은 숫자 키로도 고릅니다. 고른 것은 오른쪽 버튼이나 Esc로 내려놓고, 고른 것이 없을 때 Esc를 누르면 멈춥니다.'],
 ];
 const LESSON_UNTIL = FIRST_SPAWN + 5 * TICK_RATE; // 유닛이 싸우는 자리까지 오기 전에 규칙 안내를 치운다
+const LOOK_UNTIL = 120 * TICK_RATE; // 전장을 좌우로 옮겨 볼 수 있다고 알려 주는 동안
 const PEEK_UNTIL = 180 * TICK_RATE; // 상대 건물을 눌러 볼 수 있다고 알려 주는 동안
 const HIRE_UNTIL = 180 * TICK_RATE; // 이보다 늦게 고용한 광부는 판이 끝나기 전에 제값을 다 벌기 어렵다
 const HIRE_BACK = (MINER_COST * MINER_PERIOD) / TICK_RATE; // 광부 한 명이 제값을 버는 데 걸리는 시간 (초)
@@ -422,7 +423,7 @@ export class Hud {
     if (match.winner >= 0) this.#news = [];
     const refused = (ui.placing !== null || !this.#refusedCard) && this.#clock < this.#refusedUntil;
     const news = refused || stalled ? undefined : this.#headline();
-    const text = news?.text ?? ((refused && this.#refusal) || this.#advice(match, side, plan, ui, refused));
+    const text = news?.text ?? ((refused && this.#refusal) || this.#advice(match, side, plan, ui, refused, camera.reach > 0));
     put(at.tip, stalled ? '' : text);
     const tone = refused ? 'bad' : news?.tone ?? '';
     if (at.tip.dataset.tone !== tone) at.tip.dataset.tone = tone;
@@ -430,8 +431,8 @@ export class Hud {
 
   // 작은 지도에 지금 보이는 곳을 그리고, 싸움이 화면 밖에 있으면 그쪽 끝에 단추를 띄운다
   #showView(match, side, camera, fight, now) {
-    const { toFight, tray, status } = this.#at;
-    const view = camera.corners(tray.offsetHeight, camera.height - status.offsetHeight);
+    const { toFight } = this.#at;
+    const view = camera.corners();
     this.#map.draw(match, side, view, now);
     const [left, right] = [Math.max(view[0].x, view[3].x), Math.min(view[1].x, view[2].x)];
     let way = '';
@@ -840,8 +841,8 @@ export class Hud {
     }
   }
 
-  // 지금 하면 좋은 일 한 줄. refused면 방금 카드를 짓지 못했으므로 그 까닭이 먼저다
-  #advice(match, side, plan, ui, refused) {
+  // 지금 하면 좋은 일 한 줄. refused면 방금 카드를 짓지 못했으므로 그 까닭이 먼저다. wide는 전장이 화면보다 넓은지
+  #advice(match, side, plan, ui, refused, wide) {
     const me = match.sides[side];
     const army = me.cells.filter((b) => b && b.kind !== MINE);
     const mines = me.cells.filter((b) => b?.kind === MINE).length;
@@ -906,11 +907,11 @@ export class Hud {
     if (army.length >= 3 && army.every(({ kind }) => UNITS[kind].level === 0)) {
       return '같은 건물 3채를 합치면 한 레벨 위 건물 가운데 하나가 무작위로 나옵니다.';
     }
+    if (wide && army.length > 3 && !ui.looked && match.tick < LOOK_UNTIL) {
+      return '전장은 화면보다 넓습니다. 전장을 끌거나 A와 D를 누르면 좌우를 볼 수 있습니다.';
+    }
     if (army.length > 3 && !ui.peeked && match.tick < PEEK_UNTIL && match.sides[1 - side].cells.some(Boolean)) {
       return '상대 건물을 누르면 어떤 유닛이 어느 길로 나오는지 볼 수 있습니다.';
-    }
-    if (army.length > 3 && !ui.looked && match.tick < PEEK_UNTIL) {
-      return '전장은 화면보다 넓습니다. 전장을 끌거나 A와 D를 누르면 좌우를 볼 수 있습니다.';
     }
     return '';
   }

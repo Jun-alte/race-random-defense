@@ -1,9 +1,10 @@
 // 아래 상태 줄의 작은 지도. 화면보다 넓은 전장을 한눈에 보여 주고, 누르거나 끌면 그 자리를 본다.
 
-import { EDGE, HALF_DEPTH, LANE_WIDTH, TOWER_X, WALL, WALL_HP, laneY } from '../rules/data.js';
+import { CRUMBLE_FROM, EDGE, HALF_DEPTH, LANE_WIDTH, TOWER_X, WALL, WALL_HP, laneY } from '../rules/data.js';
 
 const REDRAW = 100; // 화면이 움직이지 않는 동안 다시 그리는 간격 (ms)
 const UNIT_DOT = 2; // 유닛 하나를 찍는 점의 크기 (픽셀)
+const ALARM_TIME = 600; // 탑이 맞은 뒤 이만큼 깜빡인다 (ms)
 const MAP_COLORS = { field: '#4c6b4c', shade: 'rgb(14 38 30 / .55)', frame: '#fff', gold: '#ffd24a', rubble: 'rgb(14 38 30 / .8)' };
 const MAP_SIDES = [ // 왼쪽의 우리, 오른쪽의 상대
   { land: '#3d6076', wall: '#5d9bff', unit: '#a9ccff' },
@@ -17,6 +18,8 @@ export class FieldMap {
   #height = 1;
   #drawnAt = 0;
   #drawnFor = ''; // 마지막으로 그린 화면의 자리
+  #towers = [0, 0]; // 마지막으로 본 두 탑의 체력. 왼쪽이 먼저다
+  #hitAt = [-Infinity, -Infinity]; // 탑이 맞아서 체력이 줄어든 것을 본 때
 
   constructor(canvas) {
     this.#canvas = canvas;
@@ -79,9 +82,13 @@ export class FieldMap {
       }
     });
     MAP_SIDES.forEach(({ wall }, k) => {
+      const { hp } = match.sides[k === 0 ? me : 1 - me];
+      if (hp < this.#towers[k] && match.tick < CRUMBLE_FROM) this.#hitAt[k] = now; // 저절로 무너질 때는 깜빡이지 않는다
+      this.#towers[k] = hp;
+      const blink = now - this.#hitAt[k] < ALARM_TIME && Math.floor(now / 200) % 2 === 0;
       pen.beginPath();
-      pen.arc(px((k === 0 ? -1 : 1) * TOWER_X), py(0), 4.5, 0, 7);
-      pen.fillStyle = wall;
+      pen.arc(px((k === 0 ? -1 : 1) * TOWER_X), py(0), blink ? 6 : 4.5, 0, 7);
+      pen.fillStyle = blink ? MAP_COLORS.gold : wall;
       pen.fill();
       pen.lineWidth = 1.5;
       pen.strokeStyle = MAP_COLORS.frame;

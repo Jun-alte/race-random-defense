@@ -1,7 +1,7 @@
 // 대규모 전투만 돌려 보는 시험 페이지. 유닛이 1,000명쯤 되도록 양쪽 기지를 채우고 계속 싸우게 한다.
 // 주소 뒤에 붙이는 값 (예: #warm=300&zoom=3&px=0.4&py=0.5)
 //   seed 시작값, summons 양쪽이 미리 지어 둔 건물 수(1레벨로 쳐서), warm 미리 돌려 둘 틱 수, me 내 진영
-//   top·bottom 게임에서 버튼과 막대가 가리는 높이(픽셀), zoom·px·py 확대 배율과 중심(화면 비율)
+//   top·bottom 게임에서 버튼과 막대가 가리는 높이(픽셀), zoom·px·py 확대 배율과 중심(화면 비율), slide 화면의 가운데에 둘 전장의 x
 //   place=칸 그 칸에 건물을 놓으려는 화면, select=칸 내 건물을 고른 화면, foe=칸 상대 건물을 고른 화면
 //     (칸 번호는 줄 × 13 + 열. select와 foe는 함께 쓸 수 있다. foe가 빈칸이면 거기에 광산을 놓는다)
 //   build=1 보통 건물과 전설 건물을 새로 짓고 전설 하나를 합성한다. 정령족이면 합성한 건물에 네 속성이 다 모인다
@@ -45,6 +45,7 @@ import { Scene } from '../src/view/scene.js';
   };
   addEventListener('resize', resize);
   resize();
+  camera.slideTo(number('slide', 0));
   camera.zoomAt(number('zoom', 1), innerWidth * number('px', 0.5), innerHeight * number('py', 0.5));
 
   if (options.has('real')) {
@@ -161,7 +162,7 @@ import { Scene } from '../src/view/scene.js';
   });
   canvas.addEventListener('pointermove', (event) => {
     if (!event.buttons || !from) return;
-    camera.pan(event.clientX - from.clientX, event.clientY - from.clientY);
+    camera.drag(from.clientX, from.clientY, event.clientX, event.clientY);
     from = event;
   });
 
