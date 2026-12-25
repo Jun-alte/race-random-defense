@@ -3,7 +3,7 @@
 import { CRUMBLE_FROM, LEVEL_NAMES, TICK_RATE, WALL_HP } from '../rules/data.js';
 import { STORY_EVERY } from '../story.js';
 
-export const IDLE_GOLD = 250; // 이만큼 남기고 졌으면 골드를 제때 쓰지 않은 것이다. '보통'과 '어려움'이 진 110판에서는 많아야 236이 남았다
+const IDLE_GOLD = 250; // 이만큼 남기고 졌으면 골드를 제때 쓰지 않은 것이다. '보통'과 '어려움'이 진 110판에서는 많아야 236이 남았다
 const GRAPH_STEPS = [20, 50, 100, 200, 300, 500, 1000, 2000, 3000]; // 세로줄의 눈금 간격
 
 const reportNumber = new Intl.NumberFormat('ko-KR');
@@ -13,7 +13,7 @@ export const clockText = (seconds) => `${Math.floor(seconds / 60)}:${String(Math
 function reportLesson(match, story, steps, me) {
   const foe = 1 - me;
   const { gold, walls, bombed } = match.sides[me];
-  if (gold >= IDLE_GOLD) return `골드가 ${reportNumber.format(gold)} 남아 있었습니다. 모아 두지 말고 건물과 업그레이드에 바로 쓰세요.`;
+  if (gold >= IDLE_GOLD) return `골드가 ${reportNumber.format(gold)} 남아 있었습니다. 남는 골드로는 더 비싼 건물을 짓거나 업그레이드하세요.`;
   if (story.merged[foe] >= 4 && story.merged[me] * 2 <= story.merged[foe]) {
     return `상대는 ${story.merged[foe]}번 합쳤고 우리는 ${story.merged[me]}번이었습니다. 같은 건물 3채가 모이면 바로 합쳐 보세요.`;
   }
@@ -45,7 +45,7 @@ export class Report {
     at.versus.tBodies[0].innerHTML = [
       ['지은 건물', match.sides.map(({ built }) => `${built}채`)],
       ['합친 횟수', story.merged.map((times) => `${times}번`)],
-      ['최고 레벨', story.best.map((level) => LEVEL_NAMES[level])],
+      ['최고 레벨', story.best.map((level) => LEVEL_NAMES[level] ?? '없음')],
       ['업그레이드', steps.map((times) => `${times}번`)],
       ['광부', story.miners.map((miners) => `${miners}명`)],
       ['골드 상자', story.chests.map((chests) => `${chests}개`)],

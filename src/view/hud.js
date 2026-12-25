@@ -7,7 +7,7 @@ import {
   MINER_COST, MINER_PERIOD, MINE_COST, RACES, ROWS, SPAWN_EVERY, SPAWN_INCOME, TICK_RATE, TOWER_HP, UNITS, UNITS_PER_BUILDING,
   UPGRADES, UPGRADE_COST, UPGRADE_POWER, WALL_HP,
 } from '../rules/data.js';
-import { IDLE_GOLD, Report, clockText } from './report.js';
+import { Report, clockText } from './report.js';
 
 // 건물 카드를 고르는 키. 자판의 자리(code)와 카드에 적는 글자다
 export const CARD_KEYS = {
@@ -49,13 +49,14 @@ const RULE_ADVICE = {
   pays: '유닛을 많이 살려 둘수록 골드가 빨리 모입니다.',
   gems: '합칠 건물을 누르면 새 건물에 남을 속성이 합치기 버튼에 미리 보입니다.',
 };
+const BOMB_OPENS = '우리 성벽이 뚫리거나 탑의 체력이 절반 아래로 내려가면';
 // 도감의 규칙 칸. [제목, 자판, 그림에 세울 모델, 글]
 const RULE_NOTES = [
   ['건물과 길', '', ['militia', 'bowman'], `건물마다 ${SPAWN_EVERY / TICK_RATE}초에 한 번 유닛이 나와 건물이 있는 줄의 길로 들어서고, 나아가면서 한산한 쪽으로 퍼집니다. 가운데 쪽 칸의 유닛이 앞장섭니다. 건물은 언제든 끌어서 옮길 수 있습니다.`],
   ['합치기', 'E', ['skeleton', 'skeleton', 'skeleton'], '같은 건물 3채를 합치면 한 레벨 높은 건물 하나가 됩니다. 어떤 건물이 나올지는 무작위입니다.'],
   ['광산', 'M', ['mine'], `유닛 대신 골드가 나옵니다. 광부를 ${MINERS_PER_MINE}명까지 고용할 수 있고, 한 명이 ${MINER_PERIOD / TICK_RATE}초마다 골드 1을 캡니다.`],
   ['업그레이드', 'Q W', ['paladin'], `모든 유닛의 공격력과 체력을 ${UPGRADE_COST.length}단계까지 올립니다. 이미 전장에 나간 유닛도 바로 강해집니다.`],
-  ['폭탄', 'B', ['bomb'], '우리 성벽이 뚫리거나 탑의 체력이 절반 아래로 내려가면 한 번 쓸 수 있습니다. 전장의 가운데부터 우리 쪽 끝까지 들어온 적이 모두 쓰러집니다.'],
+  ['폭탄', 'B', ['bomb'], `${BOMB_OPENS} 한 번 쓸 수 있습니다. 전장의 가운데부터 우리 쪽 끝까지 들어온 적이 모두 쓰러집니다.`],
   ['골드 상자', '', ['chest'], `전장 한가운데에 나타나 ${CHEST_WAIT / TICK_RATE}초 뒤에 열립니다. 그때 가장 가까이 있는 쪽이 ${CHEST_GOLD}골드를 얻습니다. 센 건물을 그 줄로 옮기면 차지하기 쉽습니다.`],
   ['성벽과 탑', '', ['tower-kingdom-0'], `탑이 먼저 무너지는 쪽이 집니다. 성벽은 길마다 따로 무너지고, 비행 유닛은 성벽을 넘어가는 대신 탑에 피해를 덜 줍니다. ${CRUMBLE_FROM / TICK_RATE / 60}분이 지나면 양쪽 탑이 저절로 조금씩 무너집니다.`],
   ['조작', '', ['banner'], '건물은 숫자 키로도 고릅니다. 고른 것은 오른쪽 버튼이나 Esc로 내려놓고, 고른 것이 없을 때 Esc를 누르면 멈춥니다. 마우스 휠로 확대하고, 확대한 화면은 끌어서 옮깁니다.'],
@@ -67,7 +68,8 @@ const HIRE_BACK = (MINER_COST * MINER_PERIOD) / TICK_RATE; // 광부 한 명이 
 const TOWER_ALARMS = [0.99, 0.5, 0.25]; // 우리 탑의 체력이 이 아래로 내려갈 때마다 알린다
 const BOMB_ADVICE = 40; // 적이 이만큼 들어왔으면 폭탄을 권한다
 const CRUMBLE_NOTICE = 60 * TICK_RATE; // 탑이 저절로 무너지기 시작하는 것을 이만큼 앞서 알린다
-const UPGRADE_ADVICE = 500; // 건물에 쓴 골드가 이만큼이면 업그레이드를 권한다. 이보다 이르면 건물을 짓는 편이 낫다
+const UPGRADE_SHARE = 0.08; // 업그레이드의 값이 건물에 쓴 골드의 이만큼 아래면 권한다. 이보다 이르면 건물을 짓는 편이 낫다 (bot.js의 arms)
+const SPARE_GOLD = 2 * BUILD_COST[1]; // 이만큼 쌓였으면 더 비싼 건물을 지으라고 한다. 싼 건물만 짓는 사람은 다 쓰지 못하고 진다
 const LANE_NAMES = ['맨 위', '위쪽', '가운데', '아래쪽', '맨 아래'].map((name) => `${name} 길`); // 0번 줄부터
 
 // 건물이 유닛에게 더해 주는 힘. match.power가 준 것이나 ELEMENTS의 한 줄을 넘긴다
@@ -575,7 +577,7 @@ export class Hud {
     const { bomb } = this.#at;
     const ready = plan.can('bomb');
     const effect = '전장의 가운데에서 우리 쪽 끝까지 들어온 적을 모두 쓰러뜨립니다. 한 판에 한 번만 쓸 수 있습니다. (B)';
-    let [text, title, state] = ['잠김', `우리 성벽이 뚫리면 쓸 수 있습니다. ${effect}`, '우리 성벽이 뚫리면 쓸 수 있습니다'];
+    let [text, title, state] = ['잠김', `${BOMB_OPENS} 쓸 수 있습니다. ${effect}`, `${BOMB_OPENS} 쓸 수 있습니다`];
     if (plan.bombed) [text, title, state] = ['씀', '폭탄을 이미 썼습니다.', '이미 썼습니다'];
     else if (ready) [text, title, state] = [`${reach}명`, effect, `지금 쓰면 적 ${reach}명이 쓰러집니다`];
     if (bomb.dataset.state === text) return;
@@ -594,10 +596,10 @@ export class Hud {
       const ours = event.side === side;
       const tone = ours ? 'good' : 'bad';
       if (event.kind === 'chest') {
-        this.#news.push({ tone, text: ours ? `골드 상자를 열어 ${CHEST_GOLD}골드를 얻었습니다.` : '상대가 골드 상자를 가져갔습니다.' });
+        this.#tell(tone, ours ? `골드 상자를 열어 ${CHEST_GOLD}골드를 얻었습니다.` : '상대가 골드 상자를 가져갔습니다.');
       } else if (event.kind === 'bomb') {
         const count = events.filter(({ bombed }) => bombed === event.side).length;
-        this.#news.push({ tone, text: ours ? `폭탄으로 적 ${count}명을 쓰러뜨렸습니다.` : `상대의 폭탄에 우리 유닛 ${count}명이 쓰러졌습니다. 이제 상대에게는 폭탄이 없습니다.` });
+        this.#tell(tone, ours ? `폭탄으로 적 ${count}명을 쓰러뜨렸습니다.` : `상대의 폭탄에 우리 유닛 ${count}명이 쓰러졌습니다. 이제 상대에게는 폭탄이 없습니다.`);
       }
     }
   }
@@ -626,40 +628,47 @@ export class Hud {
     stands.forEach((pieces, owner) => pieces.forEach((standing, row) => {
       if (standing || !before.stands[owner][row]) return;
       const [tone, whose] = owner === side ? ['bad', '우리'] : ['good', '상대'];
-      this.#news.push({ tone, text: `${LANE_NAMES[row]}의 ${whose} 성벽이 무너졌습니다.` });
+      this.#tell(tone, `${LANE_NAMES[row]}의 ${whose} 성벽이 무너졌습니다.`);
     }));
     // 성벽은 잇달아 약해지므로 처음 한 번만 알린다. 길마다 알리면 붉은 글이 끊이지 않는다
-    if (warned && !before.warned) this.#news.push({ tone: 'bad', text: `${LANE_NAMES[weak]}의 우리 성벽이 곧 무너집니다.` });
+    if (warned && !before.warned) this.#tell('bad', `${LANE_NAMES[weak]}의 우리 성벽이 곧 무너집니다.`);
     if (armed[side] && !before.armed[side]) {
-      this.#news.push({ tone: 'good', text: '이제 폭탄을 쓸 수 있습니다. B를 누르면 가운데를 넘어온 적이 모두 쓰러집니다. 한 판에 한 번뿐입니다.' });
+      this.#tell('good', '이제 폭탄을 쓸 수 있습니다. B를 누르면 가운데를 넘어온 적이 모두 쓰러집니다. 한 판에 한 번뿐입니다.');
     }
     if (armed[1 - side] && !before.armed[1 - side]) {
-      this.#news.push({ tone: 'warn', text: '이제 상대도 폭탄을 쓸 수 있습니다. 가운데를 넘어간 우리 유닛이 모두 쓰러질 수 있습니다.' });
+      this.#tell('warn', '이제 상대도 폭탄을 쓸 수 있습니다. 가운데를 넘어간 우리 유닛이 모두 쓰러질 수 있습니다.');
     }
     upgrades.forEach((level, i) => {
-      if (level > before.upgrades[i]) this.#news.push({ tone: 'warn', text: `상대가 ${UPGRADES[i]}을 ${level}단계로 올렸습니다.` });
+      if (level > before.upgrades[i]) this.#tell('warn', `상대가 ${UPGRADES[i]}을 ${level}단계로 올렸습니다.`);
     });
     for (const legend of legends) {
       if (before.legends.has(legend)) continue;
       const { name, building } = UNITS[legend.kind];
       const lane = LANE_NAMES[Math.floor(foe.cells.indexOf(legend) / COLS)];
-      this.#news.push({ tone: 'warn', text: `상대의 전설 건물: ${building}. ${lane}로 ${name} ${UNITS_PER_BUILDING[LEVEL_NAMES.length - 1]}명이 나옵니다.` });
+      this.#tell('warn', `상대의 전설 건물: ${building}. ${lane}로 ${name} ${UNITS_PER_BUILDING[LEVEL_NAMES.length - 1]}명이 나옵니다.`);
     }
     if (chest >= 0 && before.chest < 0) {
-      const found = `${LANE_NAMES[chest]} 한가운데에 골드 상자가 나타났습니다. ${CHEST_WAIT / TICK_RATE}초 뒤`;
-      const text = before.taught ? `${found}에 열립니다.` : `${found} 가장 가까이 있는 쪽이 ${CHEST_GOLD}골드를 얻으니, 센 건물을 그 줄로 옮겨 유닛을 보내 보세요.`;
-      this.#news.push({ tone: 'warn', text });
+      // 유닛이 가운데에 닿는 데 11~19초가 걸려서, 자물쇠가 풀리기 전에 닿는 것은 대개 바로 다음에 나오는 유닛뿐이다
+      const rule = before.taught ? '' : ` ${CHEST_WAIT / TICK_RATE}초 뒤 가까이 있는 쪽이 가져갑니다.`;
+      this.#tell('warn', `${LANE_NAMES[chest]} 한가운데에 골드 상자(${CHEST_GOLD}골드)가 나타났습니다.${rule} 다음 유닛이 나오기 전에 센 건물을 그 줄로 옮기세요.`);
     }
     if (hurt > before.hurt) {
       const over = stands[side].every(Boolean) ? '비행 유닛이 성벽을 넘어와 우리 탑을 때리고 있습니다.' : '상대가 우리 탑을 때리고 있습니다.';
-      this.#alarm([over, '우리 탑이 절반밖에 남지 않았습니다.', '우리 탑이 곧 무너집니다.'][hurt - 1]);
+      const bomb = armed[side] && match.battle.reach(side) >= BOMB_ADVICE ? ' B를 누르면 우리 쪽에 들어온 적이 모두 쓰러집니다.' : '';
+      this.#alarm(`${[over, '우리 탑이 절반밖에 남지 않았습니다.', '우리 탑이 곧 무너집니다.'][hurt - 1]}${bomb}`);
     }
     if (late > before.late) {
       const text = late === 1
         ? `${CRUMBLE_NOTICE / TICK_RATE / 60}분 뒤부터 양쪽 탑이 저절로 조금씩 무너집니다. 탑의 체력이 적은 쪽이 집니다.`
         : `${CRUMBLE_FROM / TICK_RATE / 60}분이 지나 양쪽 탑이 조금씩 무너집니다.`;
-      this.#news.push({ tone: 'warn', text });
+      this.#tell('warn', text);
     }
+  }
+
+  // 소식을 줄 세운다. 나쁜 소식은 기다리고 있는 다른 소식보다 먼저 띄운다
+  #tell(tone, text) {
+    const late = tone === 'bad' ? this.#news.findIndex((news) => news.since === undefined && news.tone !== 'bad') : -1;
+    this.#news.splice(late < 0 ? this.#news.length : late, 0, { tone, text });
   }
 
   // 가장 급한 소식. 밀려 있는 것보다 먼저 띄우고, 보이던 소식은 나중에 다시 나오지 않게 버린다
@@ -668,13 +677,14 @@ export class Hud {
     this.#news.unshift({ tone: 'bad', text });
   }
 
-  // 지금 띄울 소식. 없으면 undefined. 밀려 있으면 빨리 넘긴다
+  // 지금 띄울 소식. 없으면 undefined. 글이 길수록 오래 띄우고, 밀려 있으면 빨리 넘긴다
   #headline() {
     const now = performance.now();
     const [first] = this.#news;
     if (!first) return undefined;
     first.since ??= now;
-    if (now - first.since > (this.#news.length > 1 ? 2000 : 4000)) this.#news.shift();
+    const time = 1500 + 65 * first.text.length;
+    if (now - first.since > (this.#news.length > 1 ? time / 2 : time)) this.#news.shift();
     return this.#news[0];
   }
 
@@ -790,7 +800,9 @@ export class Hud {
     const army = me.cells.filter((b) => b && b.kind !== MINE);
     const mines = me.cells.filter((b) => b?.kind === MINE).length;
     const empty = ui.placing === null; // 지으려고 든 것이 없는지
-    const ready = me.cells.some((b, cell) => plan.can('merge', cell)); // 합칠 것이 있으면 카드를 들고 있어도 그것부터 알려 준다
+    const ready = me.cells.some((b, cell) => plan.can('merge', cell)); // 합칠 것이 있는지
+    const upgrade = this.#upgradeAdvice(plan, match.sides[1 - side].upgrades, army.reduce((sum, { kind }) => sum + priceOf(kind), 0));
+    const urgent = ready || upgrade !== ''; // 그러면 카드를 들고 있어도 그것부터 알려 준다
     if (match.winner >= 0) return '';
     if (ui.lifted >= 0) return '옮길 칸에 놓으세요. 건물이 있는 칸이면 자리를 맞바꿉니다.';
     if (plan.can('bomb') && reach >= BOMB_ADVICE) {
@@ -799,21 +811,27 @@ export class Hud {
     if (!empty) {
       const short = priceOf(ui.placing) - plan.gold;
       if (!me.cells.includes(null)) return '빈칸이 없습니다. 같은 건물 3채를 합치면 자리가 납니다.';
-      if (short > 0 && (refused || !ready)) return `골드가 ${this.#comma.format(short)} 모자랍니다. 카드를 고른 채로 기다려도 됩니다.`;
+      if (short > 0 && (refused || !urgent)) {
+        // 전설 카드를 든 채 골드가 모일 때까지 기다리면 그사이에 성벽이 뚫린다. 다음에 버는 골드로 살 수 있을 때만 기다리라고 한다
+        const soon = short <= match.income(side);
+        return `골드가 ${this.#comma.format(short)} 모자랍니다. ${soon ? '카드를 고른 채로 기다려도 됩니다.' : '그동안 싼 건물부터 지으세요.'}`;
+      }
       if (ui.placing === MINE) return '광산을 지을 빈칸을 누르세요.';
-      if (!ready && army.length < 3) {
+      if (!urgent && army.length < 3) {
         return [
           '왼쪽 위 내 기지의 빈칸을 누르면 지어집니다. 이어서 여러 채를 지을 수 있습니다.',
           '위 줄의 유닛은 위쪽 길로, 아래 줄의 유닛은 아래쪽 길로 나갑니다.',
           '가운데에 가까운 칸의 유닛이 먼저 나가 앞장섭니다.',
         ][army.length];
       }
-      if (!ready && UNITS[ui.placing].level < LEVEL_NAMES.length - 1 && match.copies(side, ui.placing) === 2) {
+      if (!urgent && UNITS[ui.placing].level < LEVEL_NAMES.length - 1 && match.copies(side, ui.placing) === 2) {
         return '하나 더 지으면 3채가 되어 합칠 수 있습니다.';
       }
     }
+    const mine = me.cells[ui.selected]?.kind === MINE; // 광산을 골라 두었는지
     if (ready) {
-      if (!RACES[me.race].gems) return '같은 건물 3채가 모였습니다. E를 누르거나 건물을 눌러 합치세요.';
+      const hires = mine && plan.miners(ui.selected) < MINERS_PER_MINE; // 그러면 E는 합치기가 아니라 고용이다
+      if (!RACES[me.race].gems) return `같은 건물 3채가 모였습니다. ${hires ? '' : 'E를 누르거나 '}건물을 눌러 합치세요.`;
       if (plan.can('merge', ui.selected)) return '합치기 버튼에 보이는 속성이 새 건물에 남습니다. E를 누르면 합칩니다.';
       return '같은 건물 3채가 모였습니다. 건물을 누르면 합쳤을 때 남을 속성이 보입니다.';
     }
@@ -821,22 +839,20 @@ export class Hud {
     if (miners && miners < places && plan.gold >= MINER_COST && match.tick < HIRE_UNTIL) {
       return `광부를 더 고용하세요(${miners}/${places}명). 한 명 값 ${MINER_COST}골드는 ${Math.floor(HIRE_BACK / 60)}분 ${HIRE_BACK % 60}초면 되찾습니다.`;
     }
-    if (plan.upgrades.every((level) => !level) && plan.gold >= UPGRADE_COST[0]) {
-      const worth = army.reduce((sum, { kind }) => sum + priceOf(kind), 0);
-      if (worth >= UPGRADE_ADVICE) return '군대가 제법 커졌습니다. Q로 공격력, W로 체력을 올리면 전장에 있는 유닛까지 모두 강해집니다.';
+    if (upgrade) return upgrade;
+    const held = empty ? 0 : priceOf(ui.placing);
+    if (me.built && plan.gold >= SPARE_GOLD && me.cells.includes(null) && BUILD_COST.some((cost) => cost > held && cost <= plan.gold)) {
+      return '골드가 쌓여 있습니다. 더 비싼 건물을 지으면 강한 유닛이 나옵니다.';
     }
     if (!empty) return '';
     if (!me.built) return '위에서 지을 건물을 고르세요. 비싼 건물일수록 강한 유닛이 많이 나옵니다.';
     if (army.length < 3 && plan.gold >= BUILD_COST[0]) {
       return `건물을 더 지으세요. ${SPAWN_EVERY / TICK_RATE}초마다 모든 건물에서 유닛이 나옵니다.`;
     }
-    if (plan.gold >= IDLE_GOLD && match.battle.counts[side] < match.battle.counts[1 - side]) {
-      return '적의 유닛이 더 많습니다. 쌓아 둔 골드로 건물을 더 짓거나 업그레이드하세요.';
-    }
     if (!mines && army.length >= 3 && plan.gold >= MINE_COST) return '광산을 지으면 골드를 따로 벌 수 있습니다. M을 누르고 빈칸을 고르세요.';
     if (mines && !miners) {
-      const looking = me.cells[ui.selected]?.kind === MINE;
-      return looking ? `광부를 고용하세요. 광산 하나에 ${MINERS_PER_MINE}명까지 일합니다.` : '광산을 누르고 광부를 고용하세요.';
+      const when = plan.gold < MINER_COST ? `골드가 ${MINER_COST} 모이면 ` : '';
+      return when + (mine ? `광부를 고용하세요. 광산 하나에 ${MINERS_PER_MINE}명까지 일합니다.` : '광산을 누르고 광부를 고용하세요.');
     }
     if (army.length >= 3 && army.every(({ kind }) => UNITS[kind].level === 0)) {
       return '같은 건물 3채를 합치면 한 레벨 위 건물 가운데 하나가 무작위로 나옵니다.';
@@ -845,5 +861,19 @@ export class Hud {
       return '상대 건물을 누르면 어떤 유닛이 어느 길로 나오는지 볼 수 있습니다.';
     }
     return '';
+  }
+
+  // 업그레이드를 권하는 글. 아직 이르면 빈 글이다. theirs는 상대의 업그레이드, worth는 건물에 쓴 골드.
+  // 골드가 생기는 대로 건물을 짓는 사람은 업그레이드할 골드가 모이는 때가 없으므로, 모자라도 모으라고 권한다
+  #upgradeAdvice({ upgrades, gold }, theirs, worth) {
+    const least = Math.min(...upgrades);
+    const cost = UPGRADE_COST[least]; // 덜 올린 것의 다음 단계. 모두 끝까지 올렸으면 없다
+    const [ours, foes] = [upgrades, theirs].map((levels) => levels.reduce((sum, level) => sum + level, 0));
+    const behind = ours < foes; // 상대보다 뒤졌으면 군대가 절반만 되어도 권한다
+    if (!(cost <= worth * UPGRADE_SHARE * (behind ? 2 : 1))) return '';
+    const why = behind ? `상대는 업그레이드를 ${foes}번 했고 우리는 ${ours}번 했습니다.` : '군대가 커져서 업그레이드할 때가 되었습니다.';
+    const keys = Object.values(ARM_KEYS);
+    const which = UPGRADES.map((name, i) => `${keys[i]}로 ${name}`).filter((_, i) => upgrades[i] === least).join('이나 ');
+    return `${why} ${gold < cost ? `${cost}골드를 모아 ` : ''}${which}을 올리면 모든 유닛이 강해집니다.${gold < cost ? '' : ` ${cost}골드입니다.`}`;
   }
 }

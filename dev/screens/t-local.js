@@ -330,8 +330,9 @@ async function scenario() {
     me().walls[0] = 0; me().walls[4] = 0; await frames();
     const news = [];
     for (let i = 0; i < 130; i++) { const line = $('tip').textContent; if (news.at(-1) !== line) news.push(line); await wait(100); }
-    const wanted = ['위쪽 길의 상대 성벽이 무너졌습니다.', '이제 상대도 폭탄을', '맨 위 길의 우리 성벽이 무너졌습니다.', '맨 아래 길의 우리 성벽이 무너졌습니다.', '이제 폭탄을 쓸 수 있습니다.'];
-    check('소식이 차례로 뜨고 사라진다', wanted.every((line, i) => news[i]?.startsWith(line)) && news.length === 6, news.join(' → '));
+    // 우리 성벽이 무너진 것은 나쁜 소식이라, 먼저 와서 기다리던 상대의 폭탄보다 앞서 뜬다
+    const wanted = ['위쪽 길의 상대 성벽이 무너졌습니다.', '맨 위 길의 우리 성벽이 무너졌습니다.', '맨 아래 길의 우리 성벽이 무너졌습니다.', '이제 상대도 폭탄을', '이제 폭탄을 쓸 수 있습니다.'];
+    check('소식이 급한 차례로 뜨고 사라진다', wanted.every((line, i) => news[i]?.startsWith(line)) && news.length === 6, news.join(' → '));
     check('무너진 성벽은 비어 있다', marks('homeWalls') === 'x,0.500,0.004,1.000,x', marks('homeWalls'));
     d.match().chest = -1; d.match().chestAt = CRUMBLE_FROM + 600;
     await frames(3); await until(() => $('tip').dataset.tone === '', 15000); // 상자 소식이 떠 있으면 지나갈 때까지

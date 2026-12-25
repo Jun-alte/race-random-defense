@@ -405,7 +405,7 @@ function runDefense() {
 
   // 카드와 상관없는 조작을 하지 못한 까닭. 나머지는 빈 글이다
   function whyNot(ahead, action, a) {
-    if (action === 'bomb') return ahead.bombed ? '폭탄은 한 판에 한 번만 쓸 수 있습니다.' : '폭탄은 우리 성벽이 뚫린 뒤에 쓸 수 있습니다.';
+    if (action === 'bomb') return ahead.bombed ? '폭탄은 한 판에 한 번만 쓸 수 있습니다.' : '폭탄은 우리 성벽이 뚫리거나 탑의 체력이 절반 아래로 내려가야 쓸 수 있습니다.';
     if (action !== 'upgrade' && action !== 'hire') return '';
     if (action === 'upgrade' && ahead.upgrades[a] === UPGRADE_COST.length) return '이미 끝까지 올렸습니다.';
     const short = ahead.short(action, a);
@@ -469,6 +469,13 @@ function runDefense() {
   // 눌린 자리를 기억한다. 6픽셀 넘게 움직이면 끄는 것으로 본다.
   function hold(type, e, more) {
     press = { type, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, moved: false, ...more };
+  }
+
+  // 누르고 있는 건물을 들어 옮기기 시작한다
+  function lift() {
+    pick();
+    press.type = 'building';
+    ui.lifted = press.cell;
   }
 
   // 카드를 누르면 고르고, 그대로 끌고 가서 지을 수도 있다
@@ -593,11 +600,12 @@ function runDefense() {
     canvas.style.cursor = ui.lifted >= 0 ? 'grabbing' : ui.hover >= 0 || foe >= 0 ? 'pointer' : '';
   }
 
+  // 건물은 키가 커서 뒤의 빈칸을 가린다. 카드를 들고 거기를 누르면 빈칸에 짓는 것이 먼저고, 그대로 끌고 가면 건물을 옮긴다
   canvas.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
-    const free = mode !== 'play' || openCell(e.clientX, e.clientY) >= 0;
-    const cell = free ? -1 : buildingCell(e.clientX, e.clientY);
-    hold(cell >= 0 ? 'building' : 'ground', e, { cell });
+    const cell = mode === 'play' ? buildingCell(e.clientX, e.clientY) : -1;
+    const open = mode === 'play' && openCell(e.clientX, e.clientY) >= 0;
+    hold(cell >= 0 && !open ? 'building' : 'ground', e, { cell });
   });
 
   addEventListener('pointermove', (e) => {
@@ -608,12 +616,11 @@ function runDefense() {
     if (press) {
       if (!press.moved && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 6) {
         press.moved = true;
-        if (press.type === 'building') {
-          pick();
-          ui.lifted = press.cell;
-        }
+        if (press.type === 'building') lift();
       }
-      if (press.moved && press.type === 'ground') camera.pan(e.clientX - press.lastX, e.clientY - press.lastY);
+      if (press.type === 'ground' && press.cell >= 0) {
+        if (!slipped(press, e)) lift();
+      } else if (press.moved && press.type === 'ground') camera.pan(e.clientX - press.lastX, e.clientY - press.lastY);
       press.lastX = e.clientX;
       press.lastY = e.clientY;
     }
@@ -644,8 +651,8 @@ function runDefense() {
         else choose({ selected: done.cell });
       } else if (inField) {
         const open = openCell(e.clientX, e.clientY);
-        // 확대하지 않았으면 끌어도 화면이 움직이지 않는다. 그때는 눌렀던 빈칸 안에서 떼기만 하면 그 칸을 누른 것이다
-        const held = camera.zoom === 1 && (slipped(done, e) || (open >= 0 && open === openCell(done.x, done.y)));
+        // 확대하지 않았거나 건물 위에서 누르면 화면이 끌리지 않는다. 그때는 눌렀던 빈칸 안에서 떼기만 하면 그 칸을 누른 것이다
+        const held = (camera.zoom === 1 || done.cell >= 0) && (slipped(done, e) || (open >= 0 && open === openCell(done.x, done.y)));
         if (done.moved && !held) return point(e);
         const foe = buildingCell(e.clientX, e.clientY, 1 - game.me);
         if (open >= 0) buildAt(open, false);

@@ -13,7 +13,7 @@ export class Story {
     this.slain = [0, 0]; // 쓰러뜨린 적. 일어난 해골병은 세지 않는다
     this.deeds = [{}, {}]; // 그것을 쓰러뜨린 유닛의 이름마다 센 것. 유닛의 번호는 새 판에서 바뀔 수 있어서 이름으로 적는다
     this.merged = [0, 0]; // 합친 횟수
-    this.best = [0, 0]; // 가진 적이 있는 가장 높은 레벨
+    this.best = [-1, -1]; // 가진 적이 있는 가장 높은 레벨. 아직 없으면 -1
     this.miners = [0, 0]; // 가장 많았을 때의 광부
     this.chests = [0, 0]; // 가져간 골드 상자
     Object.assign(this, kept);
@@ -24,7 +24,7 @@ export class Story {
     if (match.tick % STORY_EVERY === 0 || !this.crowds.length) this.crowds.push([...match.battle.counts]);
     if (match.tick % TICK_RATE === 0) {
       match.sides.forEach(({ cells }, side) => {
-        for (const b of cells) this.best[side] = Math.max(this.best[side], UNITS[b?.kind]?.level ?? 0);
+        for (const b of cells) this.best[side] = Math.max(this.best[side], UNITS[b?.kind]?.level ?? -1);
         this.miners[side] = Math.max(this.miners[side], match.miners(side));
       });
     }

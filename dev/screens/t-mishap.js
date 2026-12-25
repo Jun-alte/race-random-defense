@@ -51,6 +51,22 @@ async function scenario() {
   check('바로 옆 칸으로는 옮길 수 있다', me().cells[at(2, 6)] === it, me().cells.indexOf(it));
   rightClick(); await frames();
 
+  // ---- 카드를 든 채 건물에 가려진 빈칸 ----
+  {
+    const [tower] = kindsOf('undead')[3];
+    const names = () => me().cells.map((b, cell) => (b ? `${cell}:${UNITS[b.kind].name}` : '')).filter(Boolean).join(' ');
+    const start = async () => { stand(me(), [[at(3, 5), tower]]); me().gold = 1000; rightClick(); key('Digit1'); await frames(); };
+    await start(); await slip(at(3, 5), 8, 2.2);
+    check('건물의 윗부분에 가려진 빈칸을 누르면 거기에 짓는다', me().cells[at(2, 5)]?.kind === bones && me().cells[at(3, 5)]?.kind === tower && d.ui.placing === bones, names());
+    await start(); await drag(spot(at(3, 5), 2.2), spot(at(1, 6)));
+    check('카드를 들고 있어도 건물의 윗부분을 끌어 옮길 수 있다', me().cells[at(1, 6)]?.kind === tower && count() === 1, names());
+    const [x, y] = spot(at(3, 5), 1);
+    d.camera.zoomAt(1.6, x, y);
+    await start(); await slip(at(3, 5), 8, 2.2);
+    check('확대해도 마찬가지다', d.camera.zoom > 1.5 && me().cells[at(2, 5)]?.kind === bones && me().cells[at(3, 5)]?.kind === tower, names());
+    d.camera.zoomAt(0.01, x, y); rightClick(); await frames();
+  }
+
   // ---- 끄는 도중에 누른 키 ----
   {
     const [x, y] = centre(card(zombie));
