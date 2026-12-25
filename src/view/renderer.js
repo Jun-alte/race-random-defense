@@ -306,7 +306,19 @@ export class Renderer {
     this.matrix = null;
     this.mirrored = false;
     this.soils = new Float32Array([0.5, 0.45, 0.57, 0.63, 0.56, 0.46]);
+    this.onRestore = null; // 그래픽 카드를 되찾아 모두 새로 올린 뒤에 부른다
+    this.prepare();
+    // 드라이버가 멈추거나 바뀌면 그래픽 카드에 올려 둔 것이 모두 사라진다. 다시 쓸 수 있게 되면 처음부터 새로 올린다
+    canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.prepare();
+      this.onRestore?.();
+    });
+  }
 
+  // 그래픽 카드에 올려 두고 쓰는 것을 모두 만든다
+  prepare() {
+    const { gl } = this;
     this.solid = linkProgram(gl, MODEL_VERTEX, PLAIN_FRAGMENT);
     this.chip = linkProgram(gl, CUBE_VERTEX, PLAIN_FRAGMENT);
     this.stain = linkProgram(gl, MARK_VERTEX, MARK_FRAGMENT);
@@ -422,6 +434,11 @@ export class Renderer {
   soil(left, right) {
     this.soils.set(left, 0);
     this.soils.set(right, 3);
+  }
+
+  // 드라이버가 멈춰서 지금은 아무것도 그릴 수 없는지
+  get lost() {
+    return this.gl.isContextLost();
   }
 
   resize(width, height) {

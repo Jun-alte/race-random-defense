@@ -50,7 +50,7 @@ async function scenario() {
   if (shown($('lessonClose'))) press($('lessonClose'));
 
   // ---- 늦게 적용되는 건물 짓기 ----
-  const { BUILD_COST, MINE, MINE_COST } = LAYOUT;
+  const { BUILD_COST, MINE, MINE_COST, MINER_COST } = LAYOUT;
   const [bones, archer, zombie] = kindsOf('undead')[0];
   const kind = archer;
   const gold = me().gold;
@@ -102,9 +102,11 @@ async function scenario() {
   await settled(); await frames();
   check('광산이 서고 골라진다', me().cells[23]?.kind === MINE && d.ui.selected === 23);
   press($('infoAction')); await frames(1);
-  check('광부를 보내는 동안 버튼이 막힌다', $('infoAction').disabled && d.game().busy === 1);
-  await settled(); await frames();
-  check('광부가 왔다', me().cells[23].miners === 1 && !$('infoAction').disabled);
+  check('광부를 보내는 동안에도 이어서 뽑을 수 있다', !$('infoAction').disabled && d.game().busy === 1 && marks().length === 1);
+  press($('infoAction')); await frames(1);
+  check('보낸 값까지 셈해서 골드가 모자라면 막힌다', $('infoAction').disabled && d.game().busy === 2 && $('gold').textContent === String(90 - MINE_COST - 2 * MINER_COST), $('gold').textContent);
+  await settled(); me().gold = 100; await frames();
+  check('광부가 왔다', me().cells[23].miners === 2 && !$('infoAction').disabled, me().cells[23].miners);
   rightClick();
 
   // ---- 합치기 ----
@@ -120,6 +122,34 @@ async function scenario() {
   await settled(); await frames();
   check('합쳐졌다', me().cells.filter(Boolean).length === 3 && me().cells[10]?.kind === archer && d.ui.placing === archer && applied.slice(-2).every((o) => o.ok), me().cells.map((c) => c?.kind ?? '-').join());
   check('합치는 소리', heard().includes('merge'));
+
+  // ---- 업그레이드와 폭탄 ----
+  const { UPGRADE_COST, BOMB_PAST } = LAYOUT;
+  const arms = () => [...document.querySelectorAll('.arm')];
+  rightClick(); me().gold = 2 * UPGRADE_COST[0]; await frames();
+  heard();
+  key('KeyQ'); await frames(1);
+  check('업그레이드도 기다린다', d.game().busy === 1 && me().upgrades.join() === '0,0' && $('gold').textContent === String(UPGRADE_COST[0]) && flat(arms()[0]).includes('1단계') && heard() === '', flat(arms()[0]));
+  key('KeyQ'); await frames(1);
+  check('보낸 것까지 세어 다음 값을 치른다', d.game().busy === 1 && heard() === 'deny' && $('tip').textContent === `골드가 ${UPGRADE_COST[1] - UPGRADE_COST[0]} 모자랍니다.`, $('tip').textContent);
+  press(arms()[1]); await settled(); await frames();
+  check('둘 다 올랐다', me().upgrades.join() === '1,1' && me().gold < UPGRADE_COST[0] && heard() === 'upgrade,upgrade' && applied.slice(-2).every((o) => o.ok), me().upgrades.join());
+  {
+    // 내가 1번 진영이면 우리 쪽은 규칙의 오른쪽이다. 화면에서는 왼쪽에 보인다
+    const { battle } = d.match();
+    me().walls[0] = 0; await frames(1);
+    const near = () => [...battle.id.slice(0, battle.top)].filter((id, i) => id && battle.side[i] === 0 && battle.x[i] >= -BOMB_PAST).length;
+    for (let i = 0; i < 12; i++) battle.spawn(kindsOf('machine')[0][0], 0, 30 + (i % 4), Math.floor(i / 4) * 2);
+    await frames(1);
+    check('1번 진영에서도 들어온 적을 센다', battle.reach(1) === near() && near() >= 12 && flat($('bomb')) === `폭탄 ${near()}명`, `${flat($('bomb'))} / ${near()}`);
+    move(...centre($('bomb'))); await frames(2);
+    key('KeyB'); await frames(1);
+    check('폭탄도 기다린다', d.game().busy === 1 && !me().bombed && $('bomb').disabled && near() >= 12);
+    key('KeyB'); await frames(1);
+    check('폭탄을 두 번 보내지 않는다', d.game().busy === 1 && heard() === 'deny');
+    await settled(); await frames(2);
+    check('적용되면 터진다', me().bombed && near() === 0 && applied.at(-1).ok, near());
+  }
 
   // ---- 멈출 수 없다 ----
   rightClick(); key('Escape'); await frames();

@@ -32,10 +32,10 @@ const fire = (el, type, x, y, more = {}) => el.dispatchEvent(new PointerEvent(ty
   bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: 1, pointerId: 1, pointerType: 'mouse', isPrimary: true, ...more,
 }));
 const under = (x, y) => document.elementFromPoint(x, y);
-let over = null; // 포인터가 올라가 있는 카드
+let over = null; // 포인터가 올라가 있는 카드나 폭탄 단추
 const move = (x, y) => {
   const el = under(x, y) ?? canvas;
-  const now = el.closest('.card');
+  const now = el.closest('.card, #bomb');
   if (now !== over) {
     over?.dispatchEvent(new PointerEvent('pointerleave'));
     over = now;
@@ -92,6 +92,18 @@ const gemsIn = (el) => [...el.querySelectorAll('.gem')].reduce((sum, g) => sum |
 // 아무 일도 일어나지 않게 상대를 세워 둔다
 const calm = () => { if (d.game().bot) d.game().bot = null; };
 
+// 안내 글이 기지와 전장 사이의 절벽을 벗어난 만큼 [위, 아래]. 벗어나지 않았으면 null
+const level = (x, y, height) => d.camera.toScreen(x, y, height);
+function offCliff(el) {
+  const [front, back] = [level(0, LAYOUT.BASE_FRONT, HILL).y, level(0, -LAYOUT.HALF_DEPTH, 0).y];
+  const r = el.getBoundingClientRect();
+  return d.camera.zoom === 1 && (r.top < front - 1 || r.bottom > back + 1) ? [r.top - front, back - r.bottom].map(Math.round) : null;
+}
+// 시험하는 동안 뜬 글 가운데 두 줄이 되어 절벽을 벗어난 것
+const tooLong = new Set();
+new MutationObserver(() => { if (shown($('tray')) && shown($('tip')) && offCliff($('tip'))) tooLong.add($('tip').textContent); })
+  .observe($('tip'), { childList: true, characterData: true, subtree: true });
+
 // 지금 화면에서 글자가 넘치거나, 창 밖으로 나가거나, 서로 겹치는 곳을 찾는다
 function problems() {
   const found = [];
@@ -119,12 +131,11 @@ function problems() {
   }
   // 판과 안내 글이 기지나 전장을 가리지 않는지
   if (shown($('tray')) && d.camera.zoom === 1) {
-    const level = (x, y, height) => d.camera.toScreen(x, y, height);
     const under = $('tray').getBoundingClientRect().bottom;
     const over = $('status').getBoundingClientRect().top;
     const { BASE_FRONT, BASE_BACK, HALF_DEPTH, EDGE } = LAYOUT;
     const roof = level(0, BASE_BACK, HILL + 3.5).y;
-    const [front, back, edge] = [level(0, BASE_FRONT, HILL).y, level(0, -HALF_DEPTH, 0).y, level(0, HALF_DEPTH, 0).y];
+    const [front, edge] = [level(0, BASE_FRONT, HILL).y, level(0, HALF_DEPTH, 0).y];
     if (roof < under - 1) found.push(`위쪽 판이 기지를 가림 ${(under - roof).toFixed(0)}`);
     if (edge > over + 1) found.push(`아래쪽 판이 전장을 가림 ${(edge - over).toFixed(0)}`);
     if (level(LAYOUT.cellX(0, COLUMNS - 1) - 2.3, BASE_FRONT, HILL).x < -1 || level(-EDGE, HALF_DEPTH, 0).x < -1) found.push('기지나 전장이 창 밖');
@@ -142,12 +153,11 @@ function problems() {
       if (r.top < front - 1 || r.bottom > over + 1) found.push(`규칙 안내가 기지나 아래 판을 가림 ${[r.top - front, over - r.bottom].map(Math.round)}`);
     }
     for (const id of ['tip', 'band']) {
-      if (!shown($(id))) continue;
-      const r = $(id).getBoundingClientRect();
-      if (r.top < front - 1 || r.bottom > back + 1) found.push(`${id}이 절벽을 벗어남 ${[r.top - front, back - r.bottom].map(Math.round)}`);
+      const off = shown($(id)) && offCliff($(id));
+      if (off) found.push(`${id}이 절벽을 벗어남 ${off}`);
     }
   }
-  const boxes = ['purse', 'cards', 'info', 'infoEmpty', 'speed', 'stop', 'leave', 'sound', 'meter', 'tip', 'band', 'lesson', 'home', 'clock', 'foe', 'intro', 'rivalPicks', 'rivalNote', 'races']
+  const boxes = ['purse', 'cards', 'info', 'infoEmpty', 'speed', 'stop', 'leave', 'bomb', 'sound', 'meter', 'tip', 'band', 'lesson', 'home', 'clock', 'foe', 'intro', 'rivalPicks', 'rivalNote', 'races']
     .map((id) => $(id)).concat([...document.querySelectorAll('claude-share')]).filter((el) => el && shown(el) && !el.closest('[inert]') && !(el.id === 'tip' && !el.textContent)); // 창에 덮인 것은 겹쳐도 된다
   boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => {
     if (a.contains(b) || b.contains(a)) return;
@@ -171,6 +181,7 @@ async function runScenario() {
     failed++;
     say(`FAIL 시험이 멈췄다: ${error.stack}`);
   }
+  check('안내 글이 모두 한 줄에 들어간다', tooLong.size === 0, [...tooLong].join(' / '));
   check('콘솔 오류 없음', window.__errors.length === 0, window.__errors.join(' | '));
   say(failed ? `실패 ${failed}개` : '모두 통과');
   log.textContent = `@@BEGIN\n${lines.join('\n')}\n@@END`;
@@ -186,6 +197,32 @@ const startAgainst = async (mine, foes) => {
   Math.random = real;
   await frames(3);
 };
+// 결과 화면의 표와 그래프가 끝난 판과 맞는지. leapt면 시험이 시각을 건너뛰어서 점의 수가 걸린 시간과 맞지 않는다
+function checkReport(name, leapt = false) {
+  const story = d.story();
+  const units = (side) => { const { id, side: sides, type, top } = d.match().battle; let n = 0; for (let i = 0; i < top; i++) if (id[i] && sides[i] === side && type[i] !== LAYOUT.RISEN) n++; return n; };
+  const pair = (list) => [list[side()], list[1 - side()]];
+  const row = (title, texts) => flat($('versus')).includes(`${title} ${texts.join(' ')}`);
+  const steps = d.match().sides.map(({ upgrades }) => upgrades.reduce((a, b) => a + b));
+  const wide = (n) => `${n.toLocaleString('ko-KR')}명`;
+  check(`${name}: 결과의 표가 판과 맞는다`, row('지은 건물', pair(d.match().sides.map(({ built }) => `${built}채`)))
+    && row('합친 횟수', pair(story.merged.map((n) => `${n}번`))) && row('업그레이드', pair(steps.map((n) => `${n}번`)))
+    && row('골드 상자', pair(story.chests.map((n) => `${n}개`))) && row('쓰러뜨린 적', pair(story.slain.map(wide)))
+    && row('내보낸 유닛', pair([0, 1].map((s) => wide(units(s) + story.slain[1 - s])))), flat($('versus')));
+  const most = story.deeds.map((deeds) => Object.entries(deeds).reduce((best, deed) => (deed[1] > best[1] ? deed : best), ['없음', 0])[0]);
+  const sums = story.deeds.map((deeds) => Object.values(deeds).reduce((a, b) => a + b, 0));
+  check(`${name}: 가장 많이 쓰러뜨린 유닛이 맞는다`, row('최다 처치', pair(most)) && sums.join() === story.slain.join(), `${flat($('versus'))} ${JSON.stringify(story.deeds)}`);
+  const points = story.crowds.length;
+  check(`${name}: 유닛 수의 그래프가 있다`, points < 3 ? !shown($('graph')) : shown($('graph')) && $('plot').querySelectorAll('.home, .foe').length === 2 && (leapt || Math.abs(points - 1 - (d.match().tick - story.from) / LAYOUT.SPAWN_EVERY) <= 1), `점 ${points}개, ${flat($('plotScale'))}`);
+  if (points < 3) return;
+  const box = $('plot').getBoundingClientRect();
+  fire($('graph'), 'pointermove', box.right - 1, box.top + 5);
+  const said = flat($('plotSpot'));
+  const inside = $('plotSpot').querySelector('p').getBoundingClientRect();
+  check(`${name}: 그래프를 가리키면 그때의 유닛 수가 뜬다`, shown($('plotSpot')) && said.endsWith(pair(story.crowds.at(-1)).map((n, i) => `${['우리', '상대'][i]} ${wide(n)}`).join(' ')) && inside.left >= box.left && inside.right <= box.right, said);
+  fire($('graph'), 'pointerleave', box.right + 40, box.top);
+  check(`${name}: 벗어나면 사라진다`, !shown($('plotSpot')));
+}
 const quitToMenu = async () => { rightClick(); key('Escape'); await frames(); press($('quit')); await frames(3); };
 
 // 상대 기지는 진영과 상관없이 늘 화면 오른쪽이다

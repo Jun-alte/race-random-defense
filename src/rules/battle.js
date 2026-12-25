@@ -3,8 +3,9 @@
 // 그래서 rules 폴더에서는 Math.random, 시계, 삼각함수를 쓰지 않는다.
 
 import {
-  CHILL_SPEED, CHILL_TICKS, EDGE, FLYER_SIEGE, GATE_HALF, HALF_DEPTH, HEAL_EVERY, HEAL_RANGE, LANE_WIDTH, RISEN, RISEN_TICKS, RISE_EVERY,
-  ROWS, SHOT_SPEED, SIEGE_RANGE, SIEGE_SHARE, TICK_RATE, TOWER, TOWER_RADIUS, TOWER_X, UNITS, WALL, WALL_THICK, laneY,
+  BOMB_PAST, CHEST_REACH, CHILL_SPEED, CHILL_TICKS, EDGE, FLYER_SIEGE, GATE_HALF, HALF_DEPTH, HEAL_EVERY, HEAL_RANGE,
+  LANE_WIDTH, RISEN, RISEN_TICKS, RISE_EVERY, ROWS, SHOT_SPEED, SIEGE_RANGE, SIEGE_SHARE, TICK_RATE, TOWER, TOWER_RADIUS,
+  TOWER_X, UNITS, WALL, WALL_THICK, laneY,
 } from './data.js';
 
 export const MAX_UNITS = 6000; // 동시에 살아 있을 수 있는 유닛 수
@@ -74,6 +75,7 @@ export class Battle {
     this.expires = ints(); // 0이 아니면 이 틱에 사라진다
     this.struckAt = ints(); // 마지막으로 공격한 틱
     this.hurtAt = ints(); // 마지막으로 맞은 틱
+    this.struckBy = ints(); // 마지막으로 때린 유닛의 종류. 사건에 적을 뿐 계산에는 쓰지 않는다
 
     this.shots = []; // 날아가고 있는 공격
     this.wallHurt = [0, 1].map(() => new Array(ROWS).fill(0)); // 이번 틱에 성벽 토막마다 받은 피해
@@ -81,6 +83,8 @@ export class Battle {
     this.guarded = true; // 탑이 쏘는지. 싸움만 따로 시험할 때 끈다.
     this.raises = [false, false]; // 쓰러진 적을 해골병으로 일으키는 진영인지
     this.fallen = [0, 0];
+    this.arms = [1, 1]; // 진영마다 업그레이드가 공격력에 곱하는 값
+    this.vigor = [1, 1]; // 진영마다 업그레이드가 체력에 곱하는 값. 체력을 늘리는 대신 받는 피해를 이것으로 나눈다
 
     const boxes = BOXES_X * BOXES_Y;
     this.start = [new Int32Array(boxes + 1), new Int32Array(boxes + 1)];
@@ -392,7 +396,7 @@ export class Battle {
   strike(i, t, tick) {
     const unit = UNITS[this.type[i]];
     const side = this.side[i];
-    const atk = unit.atk * this.boost[i];
+    const atk = unit.atk * this.boost[i] * this.arms[side];
     const chill = this.chills[i];
     this.swing(i, tick);
     // 성벽이나 탑 가까이에서 싸우면 함께 무너뜨린다
@@ -404,7 +408,7 @@ export class Battle {
       this.shoot(this.type[i], side, this.x[i], this.y[i], t, this.x[t], this.y[t], atk, tick, chill);
       return;
     }
-    const dealt = this.hit(t, atk, unit.pierce, chill);
+    const dealt = this.hit(t, this.type[i], atk, chill);
     if (unit.splash) this.burst(1 - side, this.x[t], this.y[t], this.type[i], atk, t, chill);
     if (unit.lifesteal) this.hp[i] = Math.min(this.maxHp[i], this.hp[i] + dealt * unit.lifesteal);
   }
@@ -456,7 +460,7 @@ export class Battle {
   // 성벽이나 탑의 (x, y)를 때린다
   batter(i, x, y, share, tick) {
     const { atk, shot } = UNITS[this.type[i]];
-    const power = atk * this.boost[i] * share;
+    const power = atk * this.boost[i] * this.arms[this.side[i]] * share;
     this.swing(i, tick);
     if (shot) this.shoot(this.type[i], this.side[i], this.x[i], this.y[i], -1, x, y, power, tick);
     else this.crack(1 - this.side[i], x, y, power);
@@ -511,23 +515,25 @@ export class Battle {
         this.crack(1 - shot.side, shot.x1, shot.y1, shot.atk);
         continue;
       }
-      if (alive) this.hit(shot.target, shot.atk, unit.pierce, shot.chill);
+      if (alive) this.hit(shot.target, shot.type, shot.atk, shot.chill);
       if (unit.splash) this.burst(1 - shot.side, shot.x1, shot.y1, shot.type, shot.atk, alive ? shot.target : -1, shot.chill);
     }
     this.shots.length = kept;
   }
 
-  hit(t, atk, pierce, chill) {
-    const armor = pierce ? 0 : UNITS[this.type[t]].armor;
-    const damage = Math.max(atk * MIN_DAMAGE, atk - armor);
+  // type은 때린 유닛의 종류
+  hit(t, type, atk, chill) {
+    const armor = UNITS[type].pierce ? 0 : UNITS[this.type[t]].armor;
+    const damage = Math.max(atk * MIN_DAMAGE, atk - armor) / this.vigor[this.side[t]];
     this.hurt[t] += damage;
+    this.struckBy[t] = type;
     if (chill) this.chilled[t] = 1;
     return damage;
   }
 
   // main은 이미 온전한 피해를 받은 유닛이라 건너뛴다
   burst(foe, x, y, type, atk, main, chill) {
-    const { splash, pierce } = UNITS[type];
+    const { splash } = UNITS[type];
     const start = this.start[foe];
     const items = this.items[foe];
     const x0 = boxX(x - splash);
@@ -539,7 +545,7 @@ export class Battle {
         const j = items[k];
         const dx = this.x[j] - x;
         const dy = this.y[j] - y;
-        if (j !== main && dx * dx + dy * dy <= splash * splash) this.hit(j, atk * SPLASH_SHARE, pierce, chill);
+        if (j !== main && dx * dx + dy * dy <= splash * splash) this.hit(j, type, atk * SPLASH_SHARE, chill);
       }
     }
     this.events?.push({ kind: 'burst', type, x, y });
@@ -570,13 +576,48 @@ export class Battle {
     }
   }
 
+  // i번 유닛이 side의 폭탄이 닿는 곳에 있는 적인지. past는 가운데를 넘어 어디까지 세는지
+  exposed(i, side, past = BOMB_PAST) {
+    return this.id[i] !== 0 && this.side[i] !== side && (side === 0 ? this.x[i] : -this.x[i]) <= past;
+  }
+
+  // 지금 side가 폭탄을 쓰면 쓰러질 적의 수. past를 적으면 그 자리까지 들어온 적만 센다
+  reach(side, past) {
+    let count = 0;
+    for (let i = 0; i < this.top; i++) if (this.exposed(i, side, past)) count++;
+    return count;
+  }
+
+  // side의 폭탄. 가운데에서 우리 쪽 끝까지 들어온 적이 모두 쓰러진다. 여기서 쓰러진 적은 해골병으로 일어나지 않는다.
+  // die 사건의 bombed는 그 폭탄을 쓴 진영이다
+  bomb(side) {
+    this.events?.push({ kind: 'bomb', side });
+    for (let i = 0; i < this.top; i++) {
+      if (!this.exposed(i, side)) continue;
+      this.events?.push({ kind: 'die', slot: i, type: this.type[i], side: 1 - side, x: this.x[i], y: this.y[i], bombed: side });
+      this.remove(i);
+    }
+  }
+
+  // (x, y)의 골드 상자에 닿은 진영. 양쪽이 함께 닿으면 더 가까운 쪽이고, 아무도 없으면 -1
+  claim(x, y) {
+    const near = [CHEST_REACH * CHEST_REACH, CHEST_REACH * CHEST_REACH];
+    for (let i = 0; i < this.top; i++) {
+      if (!this.id[i]) continue;
+      const dx = this.x[i] - x;
+      const dy = this.y[i] - y;
+      near[this.side[i]] = Math.min(near[this.side[i]], dx * dx + dy * dy);
+    }
+    return near[0] === near[1] ? -1 : near[0] < near[1] ? 0 : 1;
+  }
+
   die(i, tick) {
     const side = this.side[i];
     const foe = 1 - side;
     const x = this.x[i];
     const y = this.y[i];
     const risen = this.expires[i] !== 0;
-    this.events?.push({ kind: 'die', slot: i, type: this.type[i], side, x, y });
+    this.events?.push({ kind: 'die', slot: i, type: this.type[i], side, x, y, by: this.struckBy[i] });
     this.remove(i);
     if (!this.raises[foe] || risen) return;
     this.fallen[foe]++;

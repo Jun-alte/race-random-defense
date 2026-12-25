@@ -59,7 +59,9 @@ function checksum(match) {
   for (let i = 0; i < b.top; i++) {
     if (b.id[i]) [b.id[i], b.type[i], b.side[i], b.x[i], b.y[i], b.hp[i], b.cool[i], b.target[i], b.haste[i], b.coldUntil[i]].forEach(mix);
   }
+  [match.chest, match.chestAt].forEach(mix);
   for (const me of match.sides) {
+    [...me.upgrades, me.bombed ? 1 : 0].forEach(mix);
     mix(me.gold);
     mix(me.hp);
     me.walls.forEach(mix);
@@ -98,8 +100,16 @@ class StubbornBot extends Bot {
     return !(this.plan.startsWith('top') && UNITS[kind].level >= Number(this.plan.at(-1))) && super.ripe(kind);
   }
 
+  // greedy는 군대가 얼마나 되든 광산과 광부부터 산다. 업그레이드는 다른 봇처럼 진짜 군대를 보고 산다
+  invest() {
+    this.rushing = this.plan === 'greedy';
+    const done = super.invest();
+    this.rushing = false;
+    return done;
+  }
+
   army() {
-    return this.plan === 'greedy' ? Infinity : super.army();
+    return this.rushing ? Infinity : super.army();
   }
 
   wanted() {
@@ -175,6 +185,8 @@ function testMatch() {
       walls: match.winner < 0 ? -1 : match.sides[1 - match.winner].walls.filter((hp) => hp > 0).length, // 진 쪽에 남은 성벽 토막
       flown: round(blows[1] / (blows[0] + blows[1] || 1)), // 탑이 받은 피해 가운데 나는 유닛의 몫
       built: sides.map((me) => me.built),
+      ups: sides.map((me) => me.upgrades.join('-')),
+      bombed: sides.map((me) => me.bombed),
       peak,
       used,
       links,

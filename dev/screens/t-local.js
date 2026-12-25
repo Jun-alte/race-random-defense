@@ -36,10 +36,21 @@ async function scenario() {
   press($('codexTabs').children[1]); await frames();
   check('도감 종족 바꾸기', flat(entries()[0]).includes('톱니병'), $('codexRule').textContent);
   checkLayout('도감 기계족');
+  const pressed = () => $('codexTabs').querySelector('[aria-pressed=true]').textContent;
+  press($('codexTabs').lastElementChild); await frames();
+  check('도감의 규칙 칸', pressed() === '규칙' && entries().length === 8 && entries().every((el) => el.querySelector('img').src.startsWith('data:image/png')), `${pressed()}, ${entries().length}칸`);
+  check('규칙에 업그레이드, 폭탄, 골드 상자가 있다', ['업그레이드QW', '폭탄B', '골드 상자'].every((title) => entries().some((el) => el.querySelector('h4').textContent === title)), entries().map((el) => el.querySelector('h4').textContent).join());
+  check('종족의 규칙과 속성은 치운다', !$('codexRule').textContent && !$('codexGems').children.length);
+  checkLayout('도감 규칙');
   key('Escape'); await frames();
   check('Esc로 도감만 닫힌다', !$('codex').open && d.mode() === 'menu');
   press($('menuCodex')); await frames(); press($('codexClose')); await frames();
   check('닫기 버튼', !$('codex').open);
+  press($('menuRules')); await frames();
+  check('메뉴에서 바로 규칙을 연다', $('codex').open && pressed() === '규칙' && document.activeElement.textContent === '규칙', document.activeElement.textContent);
+  press($('codexTabs').firstElementChild); await frames();
+  check('규칙에서 종족으로 돌아간다', pressed() === '언데드' && entries().length === 12, entries().length);
+  key('Escape'); await frames();
   press($('menuCodex')); await frames(); tap(4, 4); await frames();
   check('바깥을 누르면 닫힌다', !$('codex').open);
 
@@ -97,7 +108,7 @@ async function scenario() {
   say(`안내 3: ${$('tip').textContent}`);
   tapCell(at(2, 1)); await frames();
   check('이어서 짓기', me().cells[at(2, 1)]?.kind === bones && me().built === 2 && $('gold').textContent === String(gold - 2 * BUILD_COST[0]));
-  check('같은 건물의 수가 점으로 보인다', card(bones).dataset.copies === '2' && card(zombie).dataset.copies === '0' && card(bones).getAttribute('aria-label').includes('기지에 2채') && $('infoNote').textContent === '같은 건물 2/3채');
+  check('같은 건물의 수가 점으로 보인다', card(bones).dataset.copies === '2' && card(zombie).dataset.copies === '0' && card(bones).getAttribute('aria-label').includes('기지에 2채'));
   say(`안내 4: ${$('tip').textContent}`);
   press(card(bones)); await frames();
   check('같은 카드를 다시 누르면 내려놓는다', d.ui.placing === null);
@@ -128,7 +139,7 @@ async function scenario() {
   checkLayout('붉은 안내');
   await drag(centre(card(bat)), [innerWidth * 0.5, innerHeight * 0.75]);
   check('전장에 끌어다 놓으면 아무 일도 없다', me().built === 3 && d.ui.placing === bat);
-  await wait(1600);
+  await wait(2600);
   check('붉은 안내는 잠깐만 보인다', $('tip').dataset.tone === '');
 
   // 골드가 모자랄 때
@@ -145,6 +156,7 @@ async function scenario() {
   check('골드가 모이면 바로 지어진다', me().cells[at(3, 0)]?.kind === golem && me().gold === 0 && heard() === 'rare');
   me().gold = BUILD_COST[3]; key('Equal'); tapCell(at(3, 1)); await frames();
   check('전설도 골라 짓는다', me().cells[at(3, 1)]?.kind === all[11] && heard() === 'pick,legend');
+  move(...centre(card(all[11]))); await frames();
   check('전설에는 모은 수를 적지 않는다', $('infoNote').textContent === '' && !shown($('infoNote')), flat($('info')));
 
   // 카드를 들고 다른 것 누르기
@@ -298,6 +310,8 @@ async function scenario() {
   {
     const { WALL_HP, WALL, LANE_WIDTH, HALF_DEPTH } = LAYOUT;
     const marks = (id) => [...$(id).children].map((el) => (el.classList.contains('broken') ? 'x' : getComputedStyle(el).getPropertyValue('--rest').trim() || '1')).join();
+    d.match().chest = -1; d.match().chestAt = CRUMBLE_FROM + 600; // 골드 상자의 소식이 끼어들지 않게 한다
+    await frames(3); await until(() => $('tip').dataset.tone === '', 15000);
     const full = [me().hp, foe().hp];
     const seenHp = [];
     for (const rest of [1, 0.999999, 0.5004, 0.012345, 0.009999, 0.00054, 0.000003]) { foe().hp = rest * TOWER_HP; await frames(1); seenHp.push($('foeHp').textContent); }
@@ -315,10 +329,18 @@ async function scenario() {
     checkLayout('성벽이 무너진 소식');
     me().walls[0] = 0; me().walls[4] = 0; await frames();
     const news = [];
-    for (let i = 0; i < 90; i++) { const line = $('tip').textContent; if (news.at(-1) !== line) news.push(line); await wait(100); }
-    check('소식이 차례로 뜨고 사라진다', news.slice(0, 3).join() === '위쪽 길의 상대 성벽이 무너졌습니다.,맨 위 길의 우리 성벽이 무너졌습니다.,맨 아래 길의 우리 성벽이 무너졌습니다.' && news.length === 4, news.join(' → '));
+    for (let i = 0; i < 130; i++) { const line = $('tip').textContent; if (news.at(-1) !== line) news.push(line); await wait(100); }
+    // 우리 성벽이 무너진 것은 나쁜 소식이라, 먼저 와서 기다리던 상대의 폭탄보다 앞서 뜬다
+    const wanted = ['위쪽 길의 상대 성벽이 무너졌습니다.', '맨 위 길의 우리 성벽이 무너졌습니다.', '맨 아래 길의 우리 성벽이 무너졌습니다.', '이제 상대도 폭탄을', '이제 폭탄을 쓸 수 있습니다.'];
+    check('소식이 급한 차례로 뜨고 사라진다', wanted.every((line, i) => news[i]?.startsWith(line)) && news.length === 6, news.join(' → '));
     check('무너진 성벽은 비어 있다', marks('homeWalls') === 'x,0.500,0.004,1.000,x', marks('homeWalls'));
-    d.match().tick = CRUMBLE_FROM - 30; d.match().spawnAt = CRUMBLE_FROM + 300;
+    d.match().chest = -1; d.match().chestAt = CRUMBLE_FROM + 600;
+    await frames(3); await until(() => $('tip').dataset.tone === '', 15000); // 상자 소식이 떠 있으면 지나갈 때까지
+    d.match().tick = CRUMBLE_FROM - 60 * LAYOUT.TICK_RATE - 30; d.match().spawnAt = CRUMBLE_FROM + 300;
+    await until(() => $('tip').dataset.tone === 'warn', 5000);
+    check('탑이 저절로 무너지기 1분 전에 알려 준다', $('tip').textContent.startsWith('1분 뒤부터 양쪽 탑이 저절로 조금씩 무너집니다.'), $('tip').textContent);
+    await until(() => $('tip').dataset.tone !== 'warn', 8000);
+    d.match().tick = CRUMBLE_FROM - 30;
     await until(() => $('tip').dataset.tone === 'warn', 5000);
     check('탑이 저절로 무너지기 시작하면 알려 준다', $('tip').textContent === `${CRUMBLE_FROM / LAYOUT.TICK_RATE / 60}분이 지나 양쪽 탑이 조금씩 무너집니다.`, $('tip').textContent);
     checkLayout('탑이 무너지기 시작하는 소식');
@@ -349,12 +371,22 @@ async function scenario() {
   press($('speed')); press($('speed')); await frames();
   heard();
   d.match().tick = CRUMBLE_FROM + 5; d.match().spawnAt = CRUMBLE_FROM + 300; foe().hp = 40; // 저절로 무너지게 한다
+  localStorage.setItem('defense-record', JSON.stringify({ 'spirit 2': { wins: 3, losses: 1, fastest: 9000 } })); // 그사이에 다른 창에서 쌓은 전적
   let endAt = 0;
-  const ended = await until(() => { if (!endAt && d.match().winner >= 0) endAt = performance.now(); return d.mode() === 'over'; }, 90000);
+  let early = ''; // 탑이 무너지는 동안의 전적
+  const ended = await until(() => {
+    if (d.match().winner >= 0) { endAt ||= performance.now(); if (d.mode() === 'play') early = localStorage.getItem('defense-record'); }
+    return d.mode() === 'over';
+  }, 90000);
   check('승패가 난다', ended, `winner ${d.match().winner}, ${(d.match().tick / 20).toFixed(0)}초`);
   check('탑이 무너지는 2초 뒤에 결과가 뜬다', performance.now() - endAt > 1900 && performance.now() - endAt < 2300, Math.round(performance.now() - endAt));
   await frames();
-  check('승리 화면', $('verdict').textContent === '승리' && $('reason').textContent === '상대의 탑이 무너졌습니다.' && $('resultBuilt').textContent === `${me().built}채`, flat($('resultBox')));
+  check('승리 화면', $('verdict').textContent === '승리' && $('reason').textContent === '상대의 탑이 무너졌습니다.', flat($('resultBox')));
+  checkReport('승리', true);
+  check('상대, 걸린 시간, 전적을 적는다', /^쉬움 상대 · \d+:\d\d · 언데드 1승 0패$/.test($('resultNote').textContent) && !shown($('resultLesson')), $('resultNote').textContent);
+  check('이기면 더 센 상대를 권한다', shown($('nextLevel')) && $('nextLevel').textContent === '보통에 도전', $('nextLevel').textContent);
+  check('결과 창이 뜨기 전에 창을 닫아도 전적에 남는다', JSON.parse(early)['undead 0']?.wins === 1, early);
+  check('다른 창에서 쌓은 전적을 지우지 않는다', JSON.parse(localStorage.getItem('defense-record'))['spirit 2']?.wins === 3, localStorage.getItem('defense-record'));
   check('이기는 소리', heard().endsWith('win'));
   check('끝난 판은 저장에서 지운다', localStorage.getItem('defense-save') === null);
   checkLayout('승리');
@@ -362,6 +394,7 @@ async function scenario() {
   check('결과 화면에서는 카드가 골라지지 않는다', d.mode() === 'over' && d.ui.placing === null);
   press($('again')); await frames();
   check('다시 하기', d.mode() === 'play' && d.match().tick < 20 && me().race === 'undead' && $('speed').textContent === '1배');
+  check('새 판의 흐름은 처음부터 적는다', d.story().from === 0 && d.story().crowds.length <= 1 && d.story().merged.join() === '0,0', JSON.stringify(d.story()));
   check('두 번째부터는 규칙을 알려 주지 않는다', !shown($('lesson')));
 
   // ---- 패배 ----
@@ -370,7 +403,13 @@ async function scenario() {
   const lost = await until(() => d.mode() === 'over', 120000);
   await frames();
   check('패배 화면', lost && $('verdict').textContent === '패배' && $('reason').textContent === '우리 탑이 무너졌습니다.', flat($('resultBox')));
+  check('가장 쉬운 상대에게 지면 다른 상대를 권하지 않는다', !shown($('nextLevel')) && /언데드 1승 1패 · 최단 \d+:\d\d$/.test($('resultNote').textContent), $('resultNote').textContent);
   press($('toMenu')); await frames(3);
+  const recordOf = (name) => race(name).querySelector('i').textContent;
+  check('메뉴의 종족 카드에 고른 상대와의 전적이 보인다', recordOf('undead') === '1승 1패' && recordOf('machine') === '', recordOf('undead'));
+  checkLayout('전적이 있는 메뉴');
+  press(rivalInput(1)); await frames();
+  check('상대를 바꾸면 그 상대와의 전적이다', recordOf('undead') === '');
   check('메뉴로', d.mode() === 'menu' && $('result').offsetHeight === 0 && $('savedGame').hidden);
   press(race('machine')); await frames(20);
   check('기계족으로 시작', d.mode() === 'play' && me().race === 'machine');

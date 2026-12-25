@@ -68,7 +68,8 @@ async function scenario() {
     const fallen = d.match().sides.map(({ walls }) => walls.filter((hp) => hp <= 0).length);
     const told = [...news].filter((text) => text.includes('성벽이 무너졌습니다')).length;
     check(`${name} 대 ${foes}: 탑이 무너져 판이 끝난다`, d.mode() === 'over' && Math.min(...d.match().sides.map(({ hp }) => hp)) <= 0, `${flat($('resultBox'))}, 최대 유닛 ${peak}, 한 번에 번 골드 최대 ${richest}, ${JSON.stringify(used)}, 탑 ${$('homeHp').textContent}/${$('foeHp').textContent}`);
-    check(`${name}: 고른 건물이 고른 칸에 지어졌다`, missed === 0 && used.build[0] > 3 && used.build[1] > 0 && $('resultBuilt').textContent === `${me().built}채`, `어긋남 ${missed}`);
+    check(`${name}: 고른 건물이 고른 칸에 지어졌다`, missed === 0 && used.build[0] > 3 && used.build[1] > 0 && flat($('versus')).includes(`지은 건물 ${me().built}채 ${foe().built}채`), `어긋남 ${missed}`);
+    checkReport(name);
     check(`${name}: 무너진 성벽을 알려 주었다`, told > 0 || fallen[0] + fallen[1] === 0, `무너진 토막 ${fallen.join(' 대 ')}, 소식 ${[...news].join(' | ')}`);
     check(`${name}: 합칠 때마다 미리 본 속성이 남았다`, wrong === 0, `어긋남 ${wrong}, 한 건물의 속성 최대 ${most}`);
     check(`${name}: 하는 동안 넘치거나 겹친 글자가 없다`, covered.length === 0, [...new Set(covered)].join(' / '));

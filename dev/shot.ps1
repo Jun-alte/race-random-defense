@@ -21,7 +21,7 @@ $url = ([Uri](Resolve-Path $Page).Path).AbsoluteUri
 if ($Hash) { $url += '#' + $Hash }
 $folder = Join-Path $env:TEMP ('shot-' + [Guid]::NewGuid().ToString('N'))
 $flags = @(
-  '--headless=new', "--user-data-dir=$folder", '--no-first-run', '--disable-extensions', '--hide-scrollbars',
+  '--headless=new', '--do-not-de-elevate', "--user-data-dir=$folder", '--no-first-run', '--disable-extensions', '--hide-scrollbars',
   '--force-device-scale-factor=1', "--window-size=$Width,$Height", "--virtual-time-budget=$Wait"
 )
 [Console]::OutputEncoding = [Text.Encoding]::UTF8

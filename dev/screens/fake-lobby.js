@@ -46,7 +46,7 @@ class FakeDuel {
 
 export class Lobby {
   constructor(room, { onChange, onDuel }) {
-    Object.assign(this, { here: 0, waiting: 0, seeking: null, onChange, onDuel });
+    Object.assign(this, { here: 0, waiting: 0, seeking: null, looks: 0, onChange, onDuel });
     window.__lobby = this;
     window.__applied = [];
   }
@@ -57,6 +57,10 @@ export class Lobby {
 
   cancel() {
     this.seeking = null;
+  }
+
+  look() {
+    this.looks++;
   }
 
   set(here, waiting) {

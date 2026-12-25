@@ -71,7 +71,7 @@ body[data-online] :is(#speed, #stop) { display: none; }
 .card .gem { position: absolute; top: 3px; left: calc(var(--face) - 13px); width: 11px; height: 11px; padding: 0; border-radius: 50%; }
 .card:hover { box-shadow: 0 0 0 2px var(--paper); }
 .card[aria-pressed=true] { z-index: 1; box-shadow: 0 0 0 3px var(--gold); }
-.card.poor::after { content: ""; position: absolute; inset: 0; background: rgb(23 56 45 / .48); } /* 골드가 모자라다. 그래도 고를 수 있다 */
+:is(.card, .arm).poor::after { content: ""; position: absolute; inset: 0; background: rgb(23 56 45 / .48); } /* 골드가 모자라다. 그래도 고를 수 있다 */
 /* 기지에 있는 같은 건물의 수. 둘이면 하나만 더 지으면 합칠 수 있어서 금색이다. 전설은 합치지 않으므로 빈 점이 없다 */
 .pips { position: absolute; bottom: 2px; left: 0; display: flex; justify-content: center; gap: 2px; width: var(--face); }
 .pips i { width: 8px; height: 8px; border: 1px solid var(--ink); border-radius: 50%; background: #fff; }
@@ -123,13 +123,31 @@ em[data-level="3"] .coin { background: #fff1c2; }
 #infoAction:has(.kept) { flex-direction: column; gap: 1px; padding: 2px; line-height: 1.25; }
 .kept { display: flex; gap: 3px; }
 :is(#info, #lesson, .veil) button:focus-visible { outline-color: var(--ink); }
-#infoEmpty { color: #8ba598; font-size: 14px; text-align: center; text-wrap: balance; }
+/* 정보 창이 비어 있을 때 그 자리에 놓이는 업그레이드. 모든 유닛에 바로 듣는다 */
+#infoEmpty { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 8px; align-content: center; width: 100%; max-width: 620px; height: 100px; }
+#infoEmpty p { grid-column: 1 / -1; align-self: center; color: #8ba598; font-size: 14px; line-height: 1.35; text-align: center; text-wrap: balance; }
 #info:not([hidden]) + #infoEmpty { display: none; }
+.arm { position: relative; display: grid; grid-template: 21px 21px / minmax(0, 1fr) auto; gap: 0 6px; align-content: center; height: 48px; padding: 0 10px; border-radius: 8px; background: var(--paper); color: var(--ink); text-align: left; white-space: nowrap; overflow: hidden; }
+.arm b { font-size: 15px; line-height: 21px; }
+.arm b span { margin-left: 5px; color: var(--ink-low); font-size: 13px; font-weight: 700; }
+.arm kbd { justify-self: end; line-height: 21px; }
+.arm small { font-size: 13px; line-height: 20px; }
+.arm em { justify-self: end; display: flex; align-items: center; gap: 4px; font-style: normal; font-weight: 800; line-height: 20px; font-variant-numeric: tabular-nums; }
+.arm:not(:disabled):hover { box-shadow: 0 0 0 2px var(--gold); }
+.arm:disabled { background: var(--felt-high); color: var(--felt-text); }
+.arm:disabled b span { color: inherit; }
 
 /* 오른쪽 위 구석: 배속, 소리, 멈춤. 소리 버튼은 메뉴에서도 보이도록 따로 떠 있다 */
 #system { grid-area: system; display: grid; grid-template: 48px 48px / 1fr 1fr; gap: 4px; }
 #system button { padding: 0; font-weight: 700; white-space: nowrap; }
-#stop, #leave { grid-column: 1 / -1; grid-row: 2; }
+#stop { grid-area: 2 / 1; }
+#leave { grid-area: 2 / 1 / 3 / 3; }
+/* 폭탄. 한 판에 한 번뿐이다. 아래 숫자는 지금 쓰면 쓰러질 적의 수다 */
+#bomb { grid-area: 2 / 2; display: grid; align-content: center; background: #c9362c; color: #fff; line-height: 18px; }
+#bomb small { font-size: 13px; font-variant-numeric: tabular-nums; }
+#bomb.idle { background: #7d3a31; }
+#bomb:disabled { background: var(--felt-off); color: #8ba598; }
+body[data-online] #bomb { grid-area: 1 / 1; }
 #leave[data-sure=true] { background: var(--foe); }
 #sound { position: fixed; top: 8px; right: 12px; display: grid; place-items: center; width: 48px; min-height: 48px; padding: 0; }
 #sound[data-muted=true] .on, #sound[data-muted=false] .off { display: none; }
@@ -146,6 +164,12 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
 .bar { grid-area: bar; height: 16px; border-radius: 8px; background: var(--felt-low); overflow: hidden; }
 .bar i { display: block; height: 100%; background: var(--side); transform-origin: 0 50%; transition: transform .2s; }
 #foe .bar i { transform-origin: 100% 50%; }
+/* 올린 업그레이드의 단계와 쓸 수 있는 폭탄 */
+.perks { display: inline-flex; gap: 3px; margin-left: 8px; vertical-align: top; }
+#foePerks { margin: 0 8px 0 0; }
+.perks:empty { display: none; }
+.perks i { padding: 0 5px; border-radius: 6px; background: var(--felt-high); font-size: 13px; font-style: normal; font-weight: 700; line-height: 21px; }
+.perks .armed { background: #c9362c; color: #fff; }
 .walls { grid-area: walls; display: flex; align-items: center; gap: 6px; color: var(--felt-text); font-size: 13px; }
 .walls div { display: grid; gap: 2px; }
 .walls i { width: 30px; height: 6px; border-radius: 2px; background: linear-gradient(90deg, var(--side) calc(var(--rest, 1) * 100%), var(--felt-low) 0); }
@@ -154,6 +178,8 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
 #clock { display: flex; align-items: baseline; gap: 16px; }
 #countdown { display: inline-block; min-width: 1.25em; margin-left: 2px; font-size: 24px; line-height: 1; text-align: right; }
 :is(#elapsed, #crowd) { color: var(--felt-text); }
+#homeCrowd { color: #7fb0ff; }
+#foeCrowd { color: #ff8d83; }
 #countBar { position: absolute; inset: 0 0 auto; height: 3px; background: var(--gold); transform-origin: 0 50%; }
 
 /* 기지와 전장 사이의 절벽에 뜨는 글. 높이는 Hud.placeNote가 정한다 */
@@ -206,7 +232,8 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
 .race:hover { translate: 0 -4px; }
 .race img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .race > span { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px 14px; }
-.race b { font-size: 24px; line-height: 1.2; }
+.race b { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-size: 24px; line-height: 26px; }
+.race i { color: var(--ink-low); font-size: 13px; font-style: normal; font-weight: 600; line-height: 17px; font-variant-numeric: tabular-nums; }
 .race small { font-size: 14px; line-height: 1.4; color: var(--ink-low); }
 .race strong { display: grid; place-items: center; min-height: 44px; margin-top: auto; border-radius: 9px; background: var(--gold); box-shadow: inset 0 -3px 0 var(--gold-low); font-size: 16px; }
 /* 종족이 셋 이상이면 그림을 위에 얹은 좁은 카드로 한 줄에 놓는다. 높이는 설명이 가장 긴 종족에 맞춘다 */
@@ -227,21 +254,50 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
 .veil button.main { background: var(--gold); box-shadow: inset 0 -4px 0 var(--gold-low); }
 .veil h2 { font-size: 40px; line-height: 1.1; }
 #pause h2 { margin-bottom: 20px; }
-#pause nav { grid: auto / repeat(3, 1fr); }
+#pause nav { grid: auto / repeat(2, 1fr); }
 #resume { grid-column: 1 / -1; }
 #seek h2 { font-size: 28px; }
 #seek .ring { width: 52px; height: 52px; margin: 18px auto 14px; border-color: var(--gold-low); border-width: 7px; }
 #seekHere { font-weight: 700; }
 #seekHere + p { margin: 4px 0 22px; color: var(--ink-low); font-size: 14px; text-wrap: balance; }
-#result h2 { font-size: 56px; color: var(--home); }
+#resultBox { width: min(660px, calc(100vw - 32px)); max-height: calc(100vh - 24px); padding: 20px 26px 22px; overflow-y: auto; }
+#result h2 { font-size: 50px; color: var(--home); }
+#reason { font-weight: 700; }
+#resultNote { color: var(--ink-low); font-size: 14px; }
+#resultLesson { margin-top: 12px; padding: 9px 14px; border-radius: 10px; background: var(--ink); color: var(--paper); font-size: 14px; font-weight: 600; text-wrap: balance; }
 [data-ending=lose] #verdict { color: var(--foe); }
 [data-ending=broken] #verdict { color: var(--ink-low); }
-#result dl { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 20px 0 22px; padding: 14px 4px; border-radius: 12px; background: var(--paper-low); }
-#result dt { font-size: 13px; color: var(--ink-low); }
-#result dd { font-size: 20px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* 판을 돌아보는 표와 그래프. 진영의 색은 이름 옆의 짧은 줄에만 쓰고 글자는 늘 먹색이다 */
+#story { --side: var(--home); display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 26px; margin: 16px 0 20px; text-align: left; }
+#story:has(#graph[hidden]) { grid-template-columns: minmax(0, 320px); justify-content: center; }
+#story .foe { --side: var(--foe); }
+#versus { border-collapse: collapse; font-size: 14px; line-height: 23px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#versus th { padding: 0; color: var(--ink-low); font-weight: 500; }
+#versus td { padding: 0 0 0 14px; font-weight: 800; }
+#versus :is(td, thead th) { text-align: right; }
+#versus thead th { font-weight: 700; }
+.key::before { content: ""; display: inline-block; width: 14px; height: 3px; margin-right: 5px; border-radius: 2px; background: var(--side); vertical-align: 4px; }
+#graph { display: grid; grid-template: 31px minmax(0, 1fr) 20px / 34px minmax(0, 1fr); color: var(--ink-low); font-size: 13px; line-height: 23px; font-variant-numeric: tabular-nums; }
+#graph figcaption { grid-column: 1 / -1; display: flex; gap: 12px; }
+#graph figcaption span:first-child { flex: 1; }
+#plotBox { grid-area: 2 / 2; position: relative; }
+#plot { position: absolute; width: 100%; height: 100%; overflow: visible; }
+#plot path { fill: none; vector-effect: non-scaling-stroke; }
+#plot .grid { stroke: #ddd3bb; stroke-width: 1; }
+#plot :is(.home, .foe) { stroke: var(--side); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+#plotScale { grid-area: 2 / 1 / 4 / 3; display: grid; grid-template: minmax(0, 1fr) 20px / 34px 1fr 1fr; pointer-events: none; }
+#plotScale div { grid-area: 1 / 1; position: relative; }
+#plotScale span { position: absolute; right: 8px; translate: 0 -50%; }
+#plotScale b { grid-row: 2; font-weight: 500; }
+#plotScale b:first-of-type { grid-column: 2; }
+#plotScale b:last-of-type { grid-column: 3; text-align: right; }
+#plotSpot { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--ink-low); pointer-events: none; }
+#plotSpot p { position: absolute; top: 0; left: 8px; display: grid; width: max-content; padding: 4px 10px; border-radius: 8px; background: var(--ink); color: var(--paper); line-height: 19px; white-space: nowrap; }
+#plotSpot[data-turn=true] p { left: auto; right: 8px; }
+#plotSpot i { position: absolute; left: -5px; width: 11px; height: 11px; margin-top: -5.5px; border: 2px solid var(--paper); border-radius: 50%; background: var(--side); }
 #broken { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; background: var(--felt); font-size: 18px; text-align: center; }
 
-/* 유닛 도감 */
+/* 도감: 종족마다의 유닛과 게임의 규칙 */
 #codex { width: min(1240px, calc(100vw - 32px)); max-height: calc(100% - 32px); margin: auto; padding: 0; border: 0; border-radius: 18px; background: var(--felt); color: var(--paper); overflow: hidden; }
 #codex[open] { display: flex; flex-direction: column; }
 #codex::backdrop { background: rgb(14 38 30 / .6); }
@@ -267,6 +323,9 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
 .flies { display: inline-block; padding: 0 6px; border-radius: 6px; background: #2b77b8; color: #fff; font-style: normal; font-weight: 700; }
 #codexList article div div { padding: 0; }
 #codexList article > p { padding: 4px 12px 9px; font-size: 13px; line-height: 1.35; }
+#codexList.rules { grid-template-columns: 1fr 1fr; grid-auto-rows: max-content; }
+#codexList.rules article { grid-template-columns: 116px minmax(0, 1fr); min-height: 104px; }
+#codexList.rules article > p { font-size: 15px; line-height: 1.5; text-wrap: pretty; }
 
 /* 화면이 넓으면 카드와 정보 창에 더 보여 주고, 좁으면 정보 창이 둘째 줄로 내려간다. 정보 창의 자리는 늘 비워 두어 화면이 움직이지 않게 한다 */
 @media (min-width: 1400px) {
@@ -289,6 +348,7 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
   #infoGems span, #infoFoe:not([hidden]) ~ #infoElement { display: none; }
 }
 @media (max-width: 1259px) {
+  .whose { display: none; }
   #tray { grid-template: "purse cards system" "info info info" 100px / 128px minmax(0, 1fr) 100px; }
   #tip, #band { padding: 3px 14px; }
   #codexRule { order: 1; flex-basis: 100%; }
@@ -305,6 +365,9 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
 /* 창이 좁고 낮으면 정보 창을 두 줄로 눕혀, 전장에 자리를 더 내준다 */
 @media (min-width: 940px) and (max-width: 1259px) and (min-aspect-ratio: 3/2) {
   #tray { grid-template-rows: auto 48px; }
+  #infoEmpty { display: flex; align-items: center; justify-content: center; max-width: none; height: 48px; }
+  #infoEmpty p { flex: 0 1 auto; margin-right: 10px; }
+  #infoEmpty .arm { flex: 0 0 176px; }
   #info { grid-template-columns: minmax(0, 1fr) auto; gap: 14px; max-width: none; height: 48px; padding: 0 2px 0 12px; }
   #info > div:first-of-type { display: grid; grid-template: 23px 19px / auto minmax(0, 1fr); gap: 0 18px; align-items: center; }
   #infoFrom { grid-area: 2 / 1; }
@@ -313,6 +376,7 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
   #infoHint:has(~ #infoPower:empty) { grid-row: 1 / 3; }
   #infoPower { grid-area: 2 / 2; }
   #infoSide { display: flex; align-items: center; gap: 14px; }
+  #infoSide:has(#infoNote:empty + #infoAction[hidden]) { padding-right: 10px; } /* 단추가 없으면 능력치가 끝에 붙는다 */
   #infoStats { grid-template-columns: repeat(2, 70px); }
   #infoStats:has(> :nth-child(5)) { grid-template-columns: repeat(3, 70px); }
   #infoStats:empty { display: none; }
@@ -327,15 +391,16 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
   #mine { margin: 0; }
   #lesson { gap: 4px; padding: 6px 16px 12px; }
   #lesson header { margin-right: -10px; }
-  #system { grid-template: 50px / 54px 60px 51px; }
+  #system { grid-template: 50px / 50px 50px 50px 51px; }
   #stop { grid-area: 1 / 2; }
   #leave { grid-area: 1 / 1 / 2 / 3; }
+  #bomb, body[data-online] #bomb { grid-area: 1 / 3; }
   #sound { width: 51px; min-height: 50px; }
   #status { gap: 12px; min-height: 50px; }
   .base { grid-template: "race hp walls" "bar bar walls" / minmax(0, 1fr) auto auto; gap: 2px 8px; }
   #foe { grid-template: "walls hp race" "walls bar bar" / auto auto minmax(0, 1fr); }
   .base > span { min-width: 0; }
-  .base > b span:first-child, .walls span { display: none; }
+  .walls span { display: none; }
   #foe > b { text-align: right; }
   .bar { height: 11px; }
   #clock { display: grid; justify-items: center; gap: 0 10px; grid-template-columns: auto auto; }
@@ -356,8 +421,10 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
   #cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   #races, #races.many { grid-auto-flow: row; grid-template-columns: 1fr; }
   .race { height: auto; }
+  #story { grid-template-columns: minmax(0, 1fr); }
+  #graph { height: 170px; }
   #rivalPicks label { padding: 0 13px; }
-  #codexList section { grid-template-columns: 1fr; }
+  #codexList section, #codexList.rules { grid-template-columns: 1fr; }
   kbd, #crowd { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -393,11 +460,14 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
       <button id="infoAction" type="button"></button>
     </div>
   </section>
-  <p id="infoEmpty">카드에 마우스를 올리거나 건물을 누르면 여기에 능력치가 나옵니다.</p>
+  <section id="infoEmpty" aria-label="업그레이드">
+    <p>카드에 마우스를 올리거나 건물을 누르면 여기에 능력치가 나옵니다.</p>
+  </section>
   <section id="system" aria-label="판">
     <button id="speed" type="button" aria-label="게임 속도 바꾸기"></button>
     <button id="stop" type="button">멈춤</button>
     <button id="leave" type="button">나가기</button>
+    <button id="bomb" type="button">폭탄<small></small></button>
   </section>
 </header>
 
@@ -414,7 +484,7 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
 
 <footer id="status">
   <section id="home" class="base" aria-label="우리 진영">
-    <b><span>우리 탑 · </span><span id="homeRace"></span></b>
+    <b><span class="whose">우리 탑 · </span><span id="homeRace"></span><span id="homePerks" class="perks"></span></b>
     <div class="bar"><i id="homeBar"></i></div>
     <span id="homeHp"></span>
     <div class="walls"><span>성벽</span><div id="homeWalls" role="img"></div></div>
@@ -422,10 +492,10 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
   <section id="clock" aria-label="시간">
     <p>다음 유닛<b id="countdown"></b>초</p>
     <time id="elapsed" title="경과 시간"></time>
-    <span id="crowd"></span>
+    <span id="crowd" title="전장에 있는 우리 유닛과 상대 유닛의 수">유닛 <b id="homeCrowd"></b> 대 <b id="foeCrowd"></b></span>
   </section>
   <section id="foe" class="base" aria-label="상대 진영">
-    <b><span>상대 탑 · </span><span id="foeRace"></span></b>
+    <b><span id="foePerks" class="perks"></span><span class="whose">상대 탑 · </span><span id="foeRace"></span></b>
     <div class="bar"><i id="foeBar"></i></div>
     <span id="foeHp"></span>
     <div class="walls"><div id="foeWalls" role="img"></div><span>성벽</span></div>
@@ -438,6 +508,7 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
     <p>원하는 건물을 골라 위쪽 기지에 지으면, 아래 전장으로 유닛이 쏟아져 나갑니다. 상대의 탑을 먼저 무너뜨리면 이깁니다.</p>
     <nav>
       <button id="savedGame" type="button" hidden></button>
+      <button id="menuRules" type="button">게임 규칙</button>
       <button id="menuCodex" type="button">유닛 도감</button>
       <button id="watch" type="button">전투 구경</button>
     </nav>
@@ -470,6 +541,7 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
     <h2 id="pauseTitle">멈춤</h2>
     <nav>
       <button id="resume" class="main" type="button">계속하기</button>
+      <button id="pauseRules" type="button">게임 규칙</button>
       <button id="pauseCodex" type="button">유닛 도감</button>
       <button id="restart" type="button">다시 시작</button>
       <button id="quit" type="button">메뉴로</button>
@@ -481,13 +553,20 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
   <div id="resultBox" role="dialog" aria-labelledby="verdict" tabindex="-1">
     <h2 id="verdict"></h2>
     <p id="reason"></p>
-    <dl>
-      <div><dt>상대</dt><dd id="resultRival"></dd></div>
-      <div><dt>걸린 시간</dt><dd id="resultTime"></dd></div>
-      <div><dt>지은 건물</dt><dd id="resultBuilt"></dd></div>
-      <div><dt>최고 레벨</dt><dd id="resultLevel"></dd></div>
-    </dl>
-    <nav><button id="toMenu" type="button">메뉴로</button><button id="again" class="main" type="button">다시 하기</button></nav>
+    <p id="resultNote"></p>
+    <p id="resultLesson"></p>
+    <div id="story">
+      <table id="versus">
+        <thead><tr><td></td><th scope="col" class="key">우리</th><th scope="col" class="key foe">상대</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <figure id="graph">
+        <figcaption><span>전장의 유닛 수</span><span class="key">우리</span><span class="key foe">상대</span></figcaption>
+        <div id="plotBox"><svg id="plot" role="img" viewBox="0 0 100 100" preserveAspectRatio="none"></svg><div id="plotSpot" hidden></div></div>
+        <div id="plotScale"></div>
+      </figure>
+    </div>
+    <nav><button id="toMenu" type="button">메뉴로</button><button id="again" class="main" type="button">다시 하기</button><button id="nextLevel" type="button"></button></nav>
   </div>
 </section>
 
@@ -501,7 +580,7 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
 
 <dialog id="codex" aria-labelledby="codexTitle">
   <header>
-    <h2 id="codexTitle">유닛 도감</h2>
+    <h2 id="codexTitle">도감</h2>
     <div id="codexTabs"></div>
     <p id="codexRule"></p>
     <button id="codexClose" type="button">닫기</button>

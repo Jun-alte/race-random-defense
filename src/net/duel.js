@@ -42,7 +42,7 @@ const DUEL_SILENT_MS = 20000; // 방에는 있지만 신호가 없는 상대를 
 const DUEL_LINGER_MS = 3000; // 판을 떠난 뒤 마지막 값이 전해지도록 방에 남아 있는 시간
 
 // Match.command의 조작. 새 조작을 만들면 여기에도 적어야 상대에게 보낼 수 있다
-const DUEL_ACTIONS = ['build', 'move', 'merge', 'mine', 'hire'];
+const DUEL_ACTIONS = ['build', 'move', 'merge', 'mine', 'hire', 'upgrade', 'bomb'];
 const DUEL_BASE = Math.max(CELLS, UNITS.length); // 조작에 붙는 두 수는 칸이나 건물의 번호다
 const DUEL_CODES = DUEL_ACTIONS.length * DUEL_BASE * DUEL_BASE;
 const duelOrder = (code) => [
@@ -51,18 +51,10 @@ const duelOrder = (code) => [
 
 export const duelWhole = (value, from, to) => Number.isInteger(value) && value >= from && value <= to;
 
-const duelCopy = (value) => {
-  if (value === null || typeof value !== 'object') return value;
-  if (Array.isArray(value)) return value.map(duelCopy);
-  const copy = Object.create(Object.getPrototypeOf(value));
-  for (const key of Object.keys(value)) copy[key] = duelCopy(value[key]);
-  return copy;
-};
-
 // 판의 상태를 정수 하나로 줄인다. 어디든 다르면 값이 달라진다
 const DUEL_FLOAT = new Float64Array(1);
 const DUEL_BITS = new Int32Array(DUEL_FLOAT.buffer);
-function duelSum({ tick, battle, sides }) {
+function duelSum({ tick, battle, sides, chest, chestAt }) {
   let sum = tick;
   const mix = (value) => {
     sum = Math.imul(sum ^ value, 0x9e3779b1);
@@ -84,11 +76,14 @@ function duelSum({ tick, battle, sides }) {
     mix(hp[i]);
   }
   counts.forEach(mix);
+  mix(chest);
+  mix(chestAt);
   for (const me of sides) {
     mixFloat(me.gold);
     mixFloat(me.hp);
     me.walls.forEach(mixFloat);
-
+    me.upgrades.forEach(mix);
+    mix((me.bombed ? 2 : 0) + (me.bombing ? 1 : 0));
     for (const cell of me.cells) {
       mix(cell ? cell.kind : -2);
       if (cell) mix(cell.queue * 16 + cell.miners);
@@ -175,12 +170,8 @@ export class Duel {
   // 지금까지 보낸 조작이 모두 적용됐을 때의 판. 내 골드와 칸만 앞서 있다.
   // 내 진영은 내 조작으로만 바뀌므로, 여기서 되는 조작은 적용될 때도 반드시 된다.
   soon() {
-    const { match, me } = this;
-    const soon = Object.create(match, {
-      sides: { value: match.sides.map((side, k) => (k === me ? duelCopy(side) : side)) },
-      battle: { value: Object.create(match.battle, { events: { value: null } }) },
-    });
-    for (const code of [...this.orders[me].values(), this.queue].flat()) soon.command(me, ...duelOrder(code));
+    const soon = this.match.trial(this.me);
+    for (const code of [...this.orders[this.me].values(), this.queue].flat()) soon.command(this.me, ...duelOrder(code));
     return soon;
   }
 

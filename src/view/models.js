@@ -26,6 +26,8 @@ export const MODEL_NAMES = {
     'kingdom0', 'kingdom1', 'kingdom2', 'kingdom3',
     'banner', 'haystack',
     'coin', // 유닛이 벌어 온 골드
+    'chest', 'chestOpen', // 전장 한가운데의 골드 상자
+    'bomb',
   ],
   spirit: [
     'ember', 'frostling', 'pebble', 'breeze', 'flameling', 'icewolf', 'treeling', 'lavagolem', 'crystal', 'storm', 'phoenix',
