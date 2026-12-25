@@ -1,8 +1,8 @@
 // 컴퓨터 상대. 사람과 똑같이 Match.command로만 조작한다.
 
 import {
-  BUILD_COST, CELLS, COLS, EDGE, MINE, MINERS_PER_MINE, MINE_COST, RACES, ROWS, SPAWN_EVERY, SPAWN_INCOME, TICK_RATE, TOWER_HP,
-  UNITS, UNITS_PER_BUILDING, UPGRADE_COST,
+  BUILD_COST, CELLS, COLS, EDGE, MINE, MINERS_PER_MINE, MINE_COST, RACES, ROWS, SPAWN_EVERY, TICK_RATE, TOWER_HP, UNITS,
+  UNITS_PER_BUILDING, UPGRADE_COST,
 } from './data.js';
 import { Random } from './random.js';
 
@@ -50,11 +50,9 @@ export class Bot {
     return this.match.sides[this.side];
   }
 
-  // 더 버는 만큼 더 바쁘게 움직인다. 그러지 않으면 왕국군이 더 번 골드를 쓰지 못하고 쌓아 두기만 한다.
+  // 더 번다고 더 바쁘게 움직이지 않는다. '쉬움'은 손이 느려 어느 종족이나 골드가 남아서, 왕국군만 손이 빨라지면 혼자 훨씬 세진다
   step() {
-    const { match, side } = this;
-    const delay = Math.round((this.delay * SPAWN_INCOME) / match.income(side));
-    if (match.tick % delay === 0 && !this.defend()) this.act();
+    if (this.match.tick % this.delay === 0 && !this.defend()) this.act();
   }
 
   // 급한 일부터 하나만 한다. 할 일이 없거나 골드를 모으는 중이면 false를 돌려준다.

@@ -111,7 +111,7 @@ async function scenario() {
   move(...centre(bomb)); await frames(2);
   checkLayout('폭탄을 가리킴');
   const [ours, far] = [standing(0, true), standing(1, false)];
-  press(bomb); await frames(3);
+  press(bomb); await until(() => me().bombed && !me().bombing, 3000); await frames(); // 폭탄은 다음 틱에 터진다
   check('우리 쪽에 들어온 적만 쓰러진다', standing(1, true) === 0 && standing(1, false) >= far && far >= 5, `남은 적 ${standing(1, true)} + ${standing(1, false)}`);
   check('우리 유닛은 다치지 않고, 쓰러진 적이 해골병이 되지 않는다', standing(0, true) <= ours && standing(0, true) >= ours - 2, `${ours} → ${standing(0, true)}`);
   check('폭탄은 한 번뿐이다', me().bombed && bomb.disabled && flat(bomb) === '폭탄 씀' && flat($('homePerks')) === '공3 체3', flat(bomb));
