@@ -1,0 +1,70 @@
+# main에 합쳐지면 게임을 공개 페이지에 올린다: https://jun-alte.github.io/race-defense/
+# 공개 저장소 race-defense에는 네 파일만 간다. dev/pages.ps1이 올리는 것과 같아야 하므로, 고칠 때는 둘을 함께 고친다.
+#
+# 공개 저장소에 쓰려면 열쇠가 있어야 한다. 두 저장소의 주인이 한 번만 등록한다.
+#   1. 커밋에 섞이지 않게 저장소 밖의 폴더에서 열쇠를 만든다. 비밀번호를 물으면 그냥 Enter를 누른다
+#      ssh-keygen -t ed25519 -C race-defense -f pages_key
+#   2. race-defense의 Settings > Deploy keys에 pages_key.pub의 내용을 넣고, Allow write access를 켠다
+#   3. race-random-defense의 Settings > Secrets and variables > Actions에 pages_key의 내용을 PAGES_KEY라는 이름으로 넣는다
+#   4. 만든 두 파일을 지운다
+# 이 저장소에 쓸 수 있는 사람은 이 열쇠로 공개 페이지도 바꿀 수 있다. 열쇠는 race-defense에만 통한다.
+name: 공개 페이지에 올리기
+
+on:
+  push:
+    branches: [main]
+    paths: [play.html, dev/pages.md, dev/preview.jpg, .github/workflows/pages.yml]
+  workflow_dispatch: # 열쇠를 나중에 등록했을 때처럼, Actions 탭에서 손으로 돌린다
+
+permissions:
+  contents: read
+
+concurrency: pages # 잇달아 합쳐도 한 번에 하나씩 올린다
+
+jobs:
+  pages:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 열쇠가 있는지 보기
+        env:
+          PAGES_KEY: ${{ secrets.PAGES_KEY }}
+        run: |
+          if [ -z "$PAGES_KEY" ]; then
+            echo '::error::공개 저장소의 열쇠(PAGES_KEY)가 없어서 올리지 못했습니다. .github/workflows/pages.yml 맨 위의 설명대로 등록한 뒤 다시 돌려 주세요.'
+            exit 1
+          fi
+
+      - name: 이 저장소 받기
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # 공개 저장소에 남길 글을 지난 커밋에서 찾는다
+          persist-credentials: false
+
+      - name: 공개 저장소 받기
+        uses: actions/checkout@v7
+        with:
+          repository: Jun-alte/race-defense
+          ref: main
+          ssh-key: ${{ secrets.PAGES_KEY }}
+          path: page
+
+      - name: 네 파일을 올리기
+        run: |
+          title=$(git log -1 --no-merges --format=%s -- play.html dev/pages.md dev/preview.jpg)
+          cd page
+          git rm -rq .
+          cp ../play.html index.html
+          cp ../dev/pages.md README.md
+          cp ../dev/preview.jpg preview.jpg
+          touch .nojekyll # 이 파일이 없으면 GitHub가 페이지를 Jekyll로 한 번 더 만든다
+          git add -A
+          if git diff --cached --quiet; then
+            echo '공개 페이지가 이미 같습니다.'
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm "$title"
+          git push origin main

@@ -1,7 +1,8 @@
-# Puts the built play.html on the public game page: https://jun-alte.github.io/race-defense/
+# Puts the built play.html on the public game page by hand: https://jun-alte.github.io/race-defense/
 #   powershell -NoProfile -ExecutionPolicy Bypass -File dev\pages.ps1 -Message C:\path\message.txt
-# This repository is private. Only the branch "pages" goes to the public repository, and it holds four files:
-# index.html (= play.html), README.md (= dev\pages.md), preview.jpg (= dev\preview.jpg, shown with the link) and .nojekyll. The branch is built without touching the working folder.
+# Merging into main does the same by itself (.github/workflows/pages.yml). Both must put up the same files, so change them together.
+# This repository is private. Only four files go to the public repository:
+# index.html (= play.html), README.md (= dev\pages.md), preview.jpg (= dev\preview.jpg, shown with the link) and .nojekyll. The commit is built without touching the working folder.
 param([Parameter(Mandatory = $true)][string]$Message)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
@@ -29,10 +30,10 @@ try {
   Remove-Item $env:GIT_INDEX_FILE -ErrorAction SilentlyContinue
   Remove-Item Env:\GIT_INDEX_FILE
 }
-$last = & $git -C $root rev-parse --verify --quiet refs/heads/pages
-if ($last -and (Invoke-Git rev-parse "$last^{tree}") -eq $tree) { "already the same: $last" } else {
-  $commit = if ($last) { Invoke-Git commit-tree $tree -p $last -F $Message } else { Invoke-Git commit-tree $tree -F $Message }
-  Invoke-Git update-ref refs/heads/pages $commit
-  "new commit: $commit"
-}
-Invoke-Git push pages pages:main
+# Go on from what the page has now, whoever put it there
+Invoke-Git fetch --quiet --no-tags pages main
+$last = Invoke-Git rev-parse FETCH_HEAD
+if ((Invoke-Git rev-parse "$last^{tree}") -eq $tree) { "already the same: $last"; return }
+$commit = Invoke-Git commit-tree $tree -p $last -F $Message
+Invoke-Git push pages "${commit}:refs/heads/main"
+"new commit: $commit"
