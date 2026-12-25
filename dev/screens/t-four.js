@@ -112,6 +112,26 @@ async function scenario() {
   me().cells[20] = built(bolt); me().cells[21] = built(kindOf('machine', 1)); me().cells[20 + LAYOUT.COLS] = built(bolt);
   await frames(2); tapCell(20, 1); await frames(3);
   check('기계족의 연결', $('infoPower').textContent === `연결 2채: 체력·공격력 +${Math.round(LAYOUT.LINK_BONUS * 200)}%` && statsOf()['체력'] === String(Math.round(UNITS[bolt].hp * (1 + 2 * LAYOUT.LINK_BONUS))), `${$('infoPower').textContent} ${JSON.stringify(statsOf())}`);
+  const links = async () => { // 화면을 한 번 그릴 때 긋는 연결선의 수. 옆으로 붙은 건물은 한 줄, 위아래로 붙은 건물은 두 줄이다
+    const { drawLinks } = d.scene;
+    let lines = 0;
+    d.scene.drawLinks = (...a) => { lines = 0; d.scene.drawLine = () => { lines++; }; drawLinks.apply(d.scene, a); delete d.scene.drawLine; };
+    await frames(3);
+    delete d.scene.drawLinks;
+    return lines;
+  };
+  rightClick(); me().gold = 100;
+  const [idle, corner, far] = [await links(), 21 + LAYOUT.COLS, 24 + LAYOUT.COLS];
+  press(card(bolt)); move(...spot(corner)); const beside = await links();
+  move(...spot(far)); const apart = await links();
+  move(...spot(20)); const taken = await links();
+  press($('mine')); move(...spot(corner)); const mine = await links();
+  rightClick();
+  down(...spot(21, 1)); move(...spot(far)); const dragged = await links(); const held = d.ui.lifted;
+  move(...spot(corner)); const turned = await links();
+  move(...spot(21)); up(...spot(21)); await frames(2);
+  check('놓거나 옮길 칸을 가리키면 이어질 연결을 미리 보여 준다', [idle, beside, apart, taken, mine, dragged, turned].join() === '3,6,3,3,3,2,3' && held === 21, `${idle} | ${beside} ${apart} ${taken} ${mine} | ${dragged} ${turned} ${held}`);
+  check('미리 보기만 하고 놓지 않으면 그대로다', me().cells.filter(Boolean).length === 3 && me().cells[21] !== null && await links() === 3, me().cells.filter(Boolean).length);
   check('다른 종족에는 속성도 유닛 덕도 없다', !shown($('payIncome')) && [...document.querySelectorAll('#tray .gem')].every((el) => !shown(el)));
   await quitToMenu();
 }

@@ -32,6 +32,8 @@ $states = @{
   lost = @('kingdom', "$whole whole(9);await wait(2300);const p=`$('plot').getBoundingClientRect();move(p.left+p.width*.6,p.top+60);")
   undead = @('undead', "$busy $quiet press(`$('lessonClose'));const k=busy('undead');await frames(20);press(card(k[0][2]));move(...spot(at(2,4)));")
   machine = @('machine', "$busy $quiet press(`$('lessonClose'));const k=busy('machine',90);await frames(20);tapCell(at(2,1),1);")
+  link = @('machine', "$busy $quiet press(`$('lessonClose'));const k=busy('machine',90);await frames(20);press(card(k[0][2]));move(...spot(at(4,1)));")
+  lift = @('machine', "$busy $quiet press(`$('lessonClose'));busy('machine',90);await frames(20);const [a,b]=[spot(at(2,2),1),spot(at(0,1))];down(...a);move((a[0]+b[0])/2,(a[1]+b[1])/2);await frames(2);move(...b);")
   kingdom = @('kingdom', "$busy $quiet press(`$('lessonClose'));const k=busy('kingdom',1170);for(let i=0;i<260;i++)d.match().battle.spawn(k[0][i%3],side(),-38+Math.floor(i/20)*1.7,-13+(i%20)*1.3);await frames(20);move(...centre(card(k[2][2])));")
   spirit = @('spirit', "$busy $quiet press(`$('lessonClose'));const k=busy('spirit');await frames(20);tapCell(at(2,1),1);")
   gems = @('spirit', "$busy $quiet press(`$('lessonClose'));const k=busy('spirit');await frames(20);tapCell(at(1,2),1);")

@@ -1,6 +1,6 @@
 // 결과 화면에서 판을 돌아보는 표와 그래프. story.js가 적어 둔 것과 끝난 판의 상태를 보여 준다.
 
-import { CRUMBLE_FROM, LEVEL_NAMES, TICK_RATE } from '../rules/data.js';
+import { CRUMBLE_FROM, LEVEL_NAMES, MINE, RACES, TICK_RATE } from '../rules/data.js';
 import { STORY_EVERY } from '../story.js';
 
 const IDLE_GOLD = 250; // 이만큼 남기고 졌으면 골드를 제때 쓰지 않은 것이다. '보통'과 '어려움'이 진 110판에서는 많아야 236이 남았다
@@ -9,13 +9,19 @@ const GRAPH_STEPS = [20, 50, 100, 200, 300, 500, 1000, 2000, 3000]; // 세로줄
 const reportNumber = new Intl.NumberFormat('ko-KR');
 export const clockText = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds) % 60).padStart(2, '0')}`;
 
-// 왜 졌는지 짐작하게 하는 사실 하나. 컴퓨터끼리 붙여 보면 이대로 한 쪽이 거의 늘 졌다. 딱 맞는 것이 없으면 빈 글이다
+// 왜 졌는지 짐작하게 하는 사실 하나. 컴퓨터끼리 붙여 보면 이대로 한 쪽이 거의 늘 졌다(기계족의 건물을 흩어 놓은 쪽은 23%를 이겼다).
+// 딱 맞는 것이 없으면 빈 글이다
 function reportLesson(match, story, steps, me) {
   const foe = 1 - me;
-  const { gold, walls, bombed } = match.sides[me];
+  const { race, cells, gold, walls, bombed } = match.sides[me];
   if (gold >= IDLE_GOLD) return `골드가 ${reportNumber.format(gold)} 남아 있었습니다. 남는 골드로는 더 비싼 건물을 짓거나 업그레이드하세요.`;
   if (story.merged[foe] >= 4 && story.merged[me] * 2 <= story.merged[foe]) {
     return `상대는 ${story.merged[foe]}번 합쳤고 우리는 ${story.merged[me]}번이었습니다. 같은 건물 3채가 모이면 바로 합쳐 보세요.`;
+  }
+  if (RACES[race].links) {
+    const homes = [...cells.keys()].filter((cell) => cells[cell] && cells[cell].kind !== MINE);
+    const alone = homes.filter((cell) => !match.neighbors(me, cell)).length;
+    if (alone >= 2 && alone * 2 >= homes.length) return `건물 ${homes.length}채 가운데 ${alone}채가 홀로 떨어져 있었습니다. 위아래나 양옆으로 붙이면 유닛이 강해집니다.`;
   }
   if (steps[foe] >= 2 && steps[me] * 2 < steps[foe]) {
     return `상대는 업그레이드를 ${steps[foe]}번 올렸고 우리는 ${steps[me]}번이었습니다. 군대가 커지면 Q와 W를 눌러 보세요.`;

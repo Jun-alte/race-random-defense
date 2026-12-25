@@ -126,6 +126,7 @@ const buildingBurnsAt = (cell) => 0.4 + (cell % COLS) * 0.12 + Math.floor(cell /
 const wornLevel = (left) => (left > 0.66 ? 0 : left > 0.33 ? 1 : 2);
 
 const PLINTH_SCALE = 0.79; // 받침대 모델(4.3칸)을 칸보다 작게 놓아 이웃과 떨어져 보이게 한다
+const LINK_ASIDE = 1.45; // 위아래로 붙은 건물의 연결선은 가운데에서 이만큼 옆에 긋는다
 
 // 새로 놓인 건물의 높이. 위에서 떨어져 한 번 톡 튄다.
 function landingHeight(age) {
@@ -140,6 +141,15 @@ function focusRow({ hover, selected, placing, lifted }, cells) {
   const cell = choosing ? hover : selected;
   const kind = placing ?? cells[lifted >= 0 ? lifted : selected]?.kind;
   return cell < 0 || kind === MINE ? -1 : Math.floor(cell / COLS);
+}
+
+// 가리킨 칸에 그대로 놓았을 때의 건물들. 놓기 전에 연결을 미리 보여 줄 때 쓴다
+function arranged(cells, { hover, placing, lifted }) {
+  if (hover < 0 || (placing === null && lifted < 0)) return cells;
+  const after = [...cells];
+  if (lifted >= 0) [after[hover], after[lifted]] = [cells[lifted], cells[hover]];
+  else after[hover] ??= { kind: placing };
+  return after;
 }
 
 export class Scene {
@@ -992,7 +1002,7 @@ export class Scene {
     if (placing !== null && hover >= 0 && !cells[hover]) {
       this.drawBuilding(placing, race, side, cellX(side, hover), 0.5 + bob, cellY(hover), 1);
     }
-    if (RACES[race].links && lifted < 0 && side !== this.loser) this.drawLinks(cells, side);
+    if (RACES[race].links && side !== this.loser) this.drawLinks(arranged(cells, look), side);
   }
 
   // 낮은 받침대 위에 그 건물이 내보내는 유닛을 동상처럼 세운다. 건물은 늘 카메라를 마주 본다. y는 언덕에서 잰 높이다.
@@ -1049,7 +1059,7 @@ export class Scene {
     }
   }
 
-  // 붙어 있는 기계 건물 사이에 빛나는 선을 잇는다
+  // 붙어 있는 기계 건물 사이에 빛나는 선을 잇는다. 위아래로 붙은 건물의 가운데는 앞 건물이 가리므로 양옆에 한 줄씩 긋는다
   drawLinks(cells, side) {
     const pulse = 0.15 + 0.04 * Math.sin(this.time * 5);
     const y = BASE_HEIGHT + 0.4;
@@ -1059,7 +1069,9 @@ export class Scene {
       const x = cellX(side, c);
       const z = cellY(c);
       if (c % COLS < COLS - 1 && linked(c + 1)) this.drawLine(x, y, z, cellX(side, c + 1), y, z, pulse, SPARK_COLOR, 1);
-      if (c + COLS < CELLS && linked(c + COLS)) this.drawLine(x, y, z, x, y, cellY(c + COLS), pulse, SPARK_COLOR, 1);
+      if (c + COLS < CELLS && linked(c + COLS)) {
+        for (const aside of [-LINK_ASIDE, LINK_ASIDE]) this.drawLine(x + aside, y, z, x + aside, y, cellY(c + COLS), pulse, SPARK_COLOR, 1);
+      }
     }
   }
 
