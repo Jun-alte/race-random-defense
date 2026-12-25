@@ -28,6 +28,7 @@ const paperFor = (kind) => (UNITS[kind]?.flying ? SKY_PAPER : paperOf(UNITS[kind
 const cssColor = (color) => `rgb(${color.map((c) => Math.round(c * 255)).join(' ')})`;
 
 const priceOf = (kind) => (kind === MINE ? MINE_COST : BUILD_COST[UNITS[kind].level]);
+const readingTime = (text) => 1500 + 65 * text.length; // 글을 띄워 둘 시간 (ms)
 
 // 단추를 만들어 parent의 끝에 붙인다
 const addButton = (parent, className, html) => {
@@ -324,7 +325,7 @@ export class Hud {
   refuse(reason = '', card = true) {
     this.#refusal = reason;
     this.#refusedCard = card;
-    this.#refusedUntil = performance.now() + 1500;
+    this.#refusedUntil = performance.now() + readingTime(reason);
   }
 
   // 그래픽 카드를 되찾았으므로, 그동안 그리지 못한 그림을 그린다
@@ -334,7 +335,7 @@ export class Hud {
     for (const [img, rest] of late) this.#paintModels(img, ...rest);
   }
 
-  // 다른 것을 골랐으므로 붉은 안내 글을 거둔다
+  // 다른 것을 고르거나 조작이 되었으므로 붉은 안내 글을 거둔다
   forgive() {
     this.#refusedUntil = 0;
   }
@@ -683,7 +684,7 @@ export class Hud {
     const [first] = this.#news;
     if (!first) return undefined;
     first.since ??= now;
-    const time = 1500 + 65 * first.text.length;
+    const time = readingTime(first.text);
     if (now - first.since > (this.#news.length > 1 ? time / 2 : time)) this.#news.shift();
     return this.#news[0];
   }

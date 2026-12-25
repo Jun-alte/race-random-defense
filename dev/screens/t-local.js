@@ -139,7 +139,7 @@ async function scenario() {
   checkLayout('붉은 안내');
   await drag(centre(card(bat)), [innerWidth * 0.5, innerHeight * 0.75]);
   check('전장에 끌어다 놓으면 아무 일도 없다', me().built === 3 && d.ui.placing === bat);
-  await wait(1600);
+  await wait(2600);
   check('붉은 안내는 잠깐만 보인다', $('tip').dataset.tone === '');
 
   // 골드가 모자랄 때

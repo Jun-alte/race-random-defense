@@ -86,6 +86,8 @@ async function scenario() {
   check('광산을 고르고 E를 누르면 광부를 뽑는다', me().cells[at(2, 3)].miners === 1 && me().gold === 0, me().cells[at(2, 3)].miners);
   key('KeyE'); await frames();
   check('골드가 모자라면 얼마나 모자란지 알려 준다', me().cells[at(2, 3)].miners === 1 && tip() === `골드가 ${MINER_COST} 모자랍니다.` && $('tip').dataset.tone === 'bad', tip());
+  me().gold = MINER_COST; key('KeyE'); await frames();
+  check('조작이 되면 붉은 글을 거둔다', me().cells[at(2, 3)].miners === 2 && $('tip').dataset.tone !== 'bad', tip());
   rightClick(); key('KeyE'); await frames();
   check('합칠 것이 없으면 까닭을 알려 준다', tip().startsWith('합칠 수 있는 건물이 없습니다.') && $('tip').dataset.tone === 'bad', tip());
   checkLayout('합칠 것이 없다는 안내');

@@ -89,6 +89,7 @@ async function scenario() {
   check('성벽이 서 있으면 폭탄은 잠겨 있다', !me().bombed && flat(bomb) === '폭탄 잠김' && bomb.classList.contains('idle'), flat(bomb));
   heard();
   key('KeyB'); await frames();
+  await wait(3000);
   check('잠긴 폭탄은 쓸 수 없고 까닭을 알려 준다', !me().bombed && heard() === 'deny' && tip() === '폭탄은 우리 성벽이 뚫리거나 탑의 체력이 절반 아래로 내려가야 쓸 수 있습니다.', tip());
   clear();
   me().walls[1] = 0;
@@ -137,7 +138,7 @@ async function scenario() {
     muster(bones, 0, 12, 0); muster(guard, 1, 2, 3.5);
     await until(() => !battle().counts[1], 12000);
     const [own2, all2] = count();
-    check('쓰러뜨린 유닛의 이름으로 센다', own2 > own && all2 === all + 2, `${name} ${own} → ${own2}, 모두 ${all} → ${all2}`);
+    check('쓰러뜨린 유닛의 이름으로 센다', own2 >= own + 2 && own2 - own === all2 - all, `${name} ${own} → ${own2}, 모두 ${all} → ${all2}`);
     clear();
   }
 

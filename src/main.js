@@ -419,6 +419,7 @@ function runDefense() {
     const ahead = plan();
     if (!ahead.can(action, a, b) || !game.command(action, a, b)) return deny(whyNot(ahead, action, a));
     sent.push({ action, a, b, kind });
+    hud.forgive();
     settle();
     return true;
   }
