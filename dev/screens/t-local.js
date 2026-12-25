@@ -38,7 +38,7 @@ async function scenario() {
   checkLayout('도감 기계족');
   const pressed = () => $('codexTabs').querySelector('[aria-pressed=true]').textContent;
   press($('codexTabs').lastElementChild); await frames();
-  check('도감의 규칙 칸', pressed() === '규칙' && entries().length === 8 && entries().every((el) => el.querySelector('img').src.startsWith('data:image/png')), `${pressed()}, ${entries().length}칸`);
+  check('도감의 규칙 칸', pressed() === '규칙' && entries().length === 9 && entries().every((el) => el.querySelector('img').src.startsWith('data:image/png')), `${pressed()}, ${entries().length}칸`);
   check('규칙에 업그레이드, 폭탄, 골드 상자가 있다', ['업그레이드QW', '폭탄B', '골드 상자'].every((title) => entries().some((el) => el.querySelector('h4').textContent === title)), entries().map((el) => el.querySelector('h4').textContent).join());
   check('종족의 규칙과 속성은 치운다', !$('codexRule').textContent && !$('codexGems').children.length);
   checkLayout('도감 규칙');
@@ -169,9 +169,9 @@ async function scenario() {
   me().gold = 200;
   const from0 = [innerWidth * 0.55, innerHeight * 0.75];
   canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -600, clientX: 400, clientY: 300 })); await frames();
-  const seen = d.camera.panX;
+  const under0 = d.camera.ground(...from0).x; // 잡은 땅은 포인터를 따라온다
   await drag(from0, [innerWidth * 0.45, innerHeight * 0.75]);
-  check('카드를 들고도 화면을 끌어 옮길 수 있다', d.camera.panX !== seen && d.ui.placing === bones);
+  check('카드를 들고도 화면을 끌어 옮길 수 있다', Math.abs(d.camera.ground(innerWidth * 0.45, innerHeight * 0.75).x - under0) < 0.3 && d.ui.placing === bones);
   canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 5000, clientX: 400, clientY: 300 })); await frames();
   rightClick();
 
@@ -291,11 +291,12 @@ async function scenario() {
   // ---- 확대와 옮기기 ----
   canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -600, clientX: 400, clientY: 300 })); await frames();
   check('휠로 확대', d.camera.zoom > 1.5, d.camera.zoom.toFixed(2));
-  const panned = d.camera.panX;
   const from = [innerWidth * 0.7, innerHeight * 0.75];
+  const held = d.camera.ground(...from).x;
   const touched = under(...from);
   await drag(from, [innerWidth * 0.6, innerHeight * 0.75]);
-  check('빈 바닥을 끌어 화면 옮기기', Number.isFinite(d.camera.panX) && d.camera.panX < panned, `${touched.id} ${panned.toFixed(3)} > ${d.camera.panX.toFixed(3)}`);
+  const now = d.camera.ground(innerWidth * 0.6, innerHeight * 0.75).x;
+  check('빈 바닥을 끌어 화면 옮기기', Math.abs(now - held) < 0.3, `${touched.id} ${held.toFixed(1)} → ${now.toFixed(1)}`);
   canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 5000, clientX: 400, clientY: 300 })); await frames();
   check('휠로 축소하면 처음 화면', d.camera.zoom === 1 && Math.abs(d.camera.panX) < 1e-9);
 
@@ -320,6 +321,7 @@ async function scenario() {
     check('성벽은 길마다 한 토막씩', $('homeWalls').children.length === 5 && $('homeWalls').children[0].title.startsWith('맨 위 길의 우리 성벽') && $('foeWalls').children[4].title.startsWith('맨 아래 길의 상대 성벽'), $('homeWalls').children[0].title);
     me().walls = [WALL_HP, WALL_HP / 2, 0.004 * WALL_HP, WALL_HP, WALL_HP]; await frames();
     check('깎인 성벽', marks('homeWalls') === '1.000,0.500,0.004,1.000,1.000' && $('homeWalls').children[2].title.endsWith('0.4%'), marks('homeWalls'));
+    me().walls[2] = WALL_HP / 4; // 그사이 들어온 적에게 무너져서 아래 소식의 차례가 달라지지 않게
 
     // 진짜 규칙으로 상대 성벽 한 토막을 무너뜨린다
     foe().walls[1] = 60; // 거의 무너진 토막
@@ -333,7 +335,7 @@ async function scenario() {
     // 우리 성벽이 무너진 것은 나쁜 소식이라, 먼저 와서 기다리던 상대의 폭탄보다 앞서 뜬다
     const wanted = ['위쪽 길의 상대 성벽이 무너졌습니다.', '맨 위 길의 우리 성벽이 무너졌습니다.', '맨 아래 길의 우리 성벽이 무너졌습니다.', '이제 상대도 폭탄을', '이제 폭탄을 쓸 수 있습니다.'];
     check('소식이 급한 차례로 뜨고 사라진다', wanted.every((line, i) => news[i]?.startsWith(line)) && news.length === 6, news.join(' → '));
-    check('무너진 성벽은 비어 있다', marks('homeWalls') === 'x,0.500,0.004,1.000,x', marks('homeWalls'));
+    check('무너진 성벽은 비어 있다', marks('homeWalls').split(',').map((mark) => (mark === 'x' ? 'x' : 'o')).join('') === 'xooox', marks('homeWalls')); // 나머지는 적이 조금 깎았을 수 있다
     d.match().chest = -1; d.match().chestAt = CRUMBLE_FROM + 600;
     await frames(3); await until(() => $('tip').dataset.tone === '', 15000); // 상자 소식이 떠 있으면 지나갈 때까지
     d.match().tick = CRUMBLE_FROM - 60 * LAYOUT.TICK_RATE - 30; d.match().spawnAt = CRUMBLE_FROM + 300;

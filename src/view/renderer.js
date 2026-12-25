@@ -3,7 +3,7 @@
 
 import { EDGE, HALF_DEPTH, LANE_WIDTH, WALL } from '../rules/data.js';
 import { FORT_BACK } from './fort.js';
-import { BASE_BACK, BASE_HEIGHT, BASE_SPLIT, CLIFF, HALF_WIDTH } from './layout.js';
+import { BASE_BACK, BASE_HALF, BASE_HEIGHT, BASE_SPLIT, CLIFF, FIELD_HALF } from './layout.js';
 import { JOINT_GLSL, SHADE_GLSL, SUN, TEAM_COLORS } from './look.js';
 import { lookAt, multiply, perspective } from './matrix.js';
 import { FLAT_POINTS, buildScenery, buildTerrain } from './scenery.js';
@@ -13,17 +13,25 @@ const MODEL_FLOATS = 9; // 모델 하나: x, y, z, 방향, 크기(1번 진영은
 const CUBE_FLOATS = 12; // 상자 하나: x, y, z, yaw, 가로, 높이, 길이, pitch, r, g, b, 빛남
 const MARK_FLOATS = 9; // 바닥 표시 하나: x, z, 가로, 세로, r, g, b, a, 종류
 const GROUND_FLOATS = 7; // 땅의 꼭짓점 하나: 위치 3, 법선 3, 칠 1 (scenery.js의 buildTerrain)
-const MARK_KINDS = { cell: 0, ring: 1, disc: 2, lane: 3, glow: 2 }; // 셰이더에서 그리는 모양
+const MARK_KINDS = { cell: 0, ring: 1, disc: 2, lane: 3, zone: 4, glow: 2 }; // 셰이더에서 그리는 모양
 
 // 셰이더에서 쓰는 배치의 숫자
 const PLACE_GLSL = Object.entries({
-  HALF_DEPTH, LANE_WIDTH, EDGE, WALL, FORT_BACK, BASE_BACK, BASE_HEIGHT, BASE_SPLIT, CLIFF, HALF_WIDTH,
+  HALF_DEPTH, LANE_WIDTH, EDGE, WALL, FORT_BACK, BASE_BACK, BASE_HALF, BASE_HEIGHT, BASE_SPLIT, CLIFF, FIELD_HALF,
 }).map(([name, value]) => `#define ${name} (${value.toFixed(3)})\n`).join('');
+
+// 언덕 위에 있는 것은 늘 제자리에 그리고, 전장에 있는 것은 전장을 민 만큼 옮겨 그린다. 그늘과 색은 모두 옮기기 전의 자리로 셈한다
+const SLIDE_GLSL = `
+uniform mat4 uMatrix;
+uniform float uSlide;
+vec4 onScreen(vec3 p, bool hill) {
+  return uMatrix * vec4(p.x - (hill ? 0.0 : uSlide), p.yz, 1.0);
+}`;
 
 // 전장과 기지의 바깥은 색을 가라앉혀 싸움보다 눈에 덜 띄게 한다
 const QUIET_GLSL = `
 float outside(vec2 at) {
-  return max(max(at.y - HALF_DEPTH, BASE_BACK - at.y), abs(at.x) - HALF_WIDTH);
+  return max(max(at.y - HALF_DEPTH, BASE_BACK - at.y), abs(at.x) - (at.y < CLIFF ? BASE_HALF : FIELD_HALF));
 }
 vec3 quiet(vec3 color, vec2 at) {
   float light = dot(color, vec3(0.3, 0.55, 0.15));
@@ -38,12 +46,12 @@ layout(location = 3) in vec4 aJoint;
 layout(location = 4) in vec4 iPlace;
 layout(location = 5) in vec4 iState;
 layout(location = 6) in float iCold;
-uniform mat4 uMatrix;
 uniform vec3 uTeam[2];
 uniform float uTime;
 uniform bool uShadow;
 out vec4 vColor;
 ${PLACE_GLSL}
+${SLIDE_GLSL}
 ${JOINT_GLSL}
 ${SHADE_GLSL}
 ${QUIET_GLSL}
@@ -66,9 +74,10 @@ void main() {
   p = vec3(c * p.x + s * p.z, p.y, c * p.z - s * p.x) + iPlace.xyz;
   n = vec3(c * n.x + s * n.z, n.y, c * n.z - s * n.x);
 
+  bool hill = iPlace.z < CLIFF;
   if (uShadow) {
     // 전장도 언덕 위도 평평하므로 햇빛 방향으로 눌러 붙이면 정확한 그림자가 된다
-    float ground = iPlace.z < CLIFF ? BASE_HEIGHT : 0.0;
+    float ground = hill ? BASE_HEIGHT : 0.0;
     p.xz -= vec2(${SUN[0] / SUN[1]}, ${SUN[2] / SUN[1]}) * max(p.y - ground, 0.0);
     p.y = ground;
     vColor = vec4(0.10, 0.08, 0.17, 0.36);
@@ -81,7 +90,7 @@ void main() {
     lit = flash > 1.0 ? mix(lit, vec3(1.0, 0.15, 0.08), flash - 1.0) : mix(lit, vec3(1.0), flash);
     vColor = vec4(quiet(lit, p.xz), 1.0);
   }
-  gl_Position = uMatrix * vec4(p, 1.0);
+  gl_Position = onScreen(p, hill);
 }`;
 
 const PLAIN_FRAGMENT = `#version 300 es
@@ -96,9 +105,10 @@ layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec4 iPlace;
 layout(location = 3) in vec4 iSize;
 layout(location = 4) in vec4 iColor;
-uniform mat4 uMatrix;
 uniform bool uLight;
 out vec4 vColor;
+${PLACE_GLSL}
+${SLIDE_GLSL}
 ${SHADE_GLSL}
 void main() {
   float s = sin(iSize.w), c = cos(iSize.w);
@@ -110,14 +120,13 @@ void main() {
     ? iColor.rgb * iColor.a * (0.5 - aPos.y)
     : shade(vec4(iColor.rgb, iColor.a > 0.5 ? 2.0 : 0.0), turn * aNormal, vec3(0.0));
   vColor = vec4(lit, 1.0);
-  gl_Position = uMatrix * vec4(turn * (aPos * iSize.xyz) + iPlace.xyz, 1.0);
+  gl_Position = onScreen(turn * (aPos * iSize.xyz) + iPlace.xyz, iPlace.z < CLIFF);
 }`;
 
 const MARK_VERTEX = `#version 300 es
 layout(location = 0) in vec4 iRect;
 layout(location = 1) in vec4 iColor;
 layout(location = 2) in float iKind;
-uniform mat4 uMatrix;
 out vec2 vAt;
 out float vZ;
 flat out vec2 vHalf;
@@ -125,15 +134,17 @@ flat out vec4 vTint;
 flat out int vKind;
 flat out int vHill;
 ${PLACE_GLSL}
+${SLIDE_GLSL}
 void main() {
   vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
   vHalf = iRect.zw * 0.5;
   vAt = corner * vHalf;
   vTint = iColor;
   vKind = int(iKind + 0.5);
-  vHill = iRect.y < CLIFF ? 1 : 0;
+  bool hill = iRect.y < CLIFF;
+  vHill = hill ? 1 : 0;
   vZ = iRect.y + vAt.y;
-  gl_Position = uMatrix * vec4(iRect.x + vAt.x, vHill == 1 ? BASE_HEIGHT : 0.0, vZ, 1.0);
+  gl_Position = onScreen(vec3(iRect.x + vAt.x, hill ? BASE_HEIGHT : 0.0, vZ), hill);
 }`;
 
 const MARK_FRAGMENT = `#version 300 es
@@ -156,15 +167,18 @@ void main() {
     float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.7;
     float soft = max(fwidth(d), 0.01);
     a = (1.0 - smoothstep(-soft, 0.0, d)) * mix(0.45, 1.0, smoothstep(-0.2 - soft, -0.2, d));
-  } else if (vKind == 3) {
-    // 성문에서 뻗은 길. 양옆에 줄이 있고, 화살표가 나아가는 쪽으로 흐른다. 가로가 음수면 -x로 뻗는다.
+  } else if (vKind >= 3) {
+    // 전장의 끝에서 뻗은 길. 양옆에 줄이 있고, 화살표가 나아가는 쪽으로 흐른다. 가로가 음수면 -x로 뻗는다.
+    // 3은 멀어질수록 옅어지고, 4는 끝까지 고르게 칠하고 끝에도 줄을 긋는다.
     vec2 p = vAt / vHalf;
     float ahead = (p.x + 1.0) * abs(vHalf.x);
     float beside = abs(p.y);
     float arrow = fract((ahead + beside * 1.8) / 3.6 - uTime * 0.8);
     arrow = smoothstep(0.58, 0.64, arrow) * (1.0 - smoothstep(0.94, 1.0, arrow)) * (1.0 - smoothstep(0.72, 0.8, beside));
     float line = smoothstep(0.88, 0.91, beside) * (1.0 - smoothstep(0.96, 0.99, beside));
-    a = (1.0 - smoothstep(-0.2, 1.0, p.x)) * max(0.26 * (1.0 - step(0.96, beside)), max(line, arrow));
+    float inside = 1.0 - step(0.96, beside);
+    if (vKind == 4) line = max(line, inside * step(2.0 * abs(vHalf.x) - 0.4, ahead));
+    a = (vKind == 4 ? 1.0 : 1.0 - smoothstep(-0.2, 1.0, p.x)) * max(0.26 * inside, max(line, arrow));
   } else {
     float r = length(vAt / vHalf);
     float soft = max(fwidth(r), 0.01);
@@ -179,15 +193,15 @@ const GROUND_VERTEX = `#version 300 es
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in float aPaint;
-uniform mat4 uMatrix;
 out vec3 vPos;
 flat out vec3 vNormal;
 flat out float vPaint;
+${SLIDE_GLSL}
 void main() {
   vPos = aPos;
   vNormal = aNormal;
   vPaint = aPaint;
-  gl_Position = uMatrix * vec4(aPos, 1.0);
+  gl_Position = onScreen(aPos, aPos.y != 0.0); // 높이가 0인 것은 전장의 바닥뿐이다. 절벽은 언덕에 붙어 있다
 }`;
 
 const GROUND_FRAGMENT = `#version 300 es
@@ -304,6 +318,7 @@ export class Renderer {
     this.canvas = canvas;
     this.time = 0;
     this.matrix = null;
+    this.slide = 0;
     this.mirrored = false;
     this.soils = new Float32Array([0.5, 0.45, 0.57, 0.63, 0.56, 0.46]);
     this.onRestore = null; // 그래픽 카드를 되찾아 모두 새로 올린 뒤에 부른다
@@ -451,6 +466,7 @@ export class Renderer {
   // 모델의 생김새와 땅, 햇빛은 뒤집지 않는다.
   begin(camera, time, mirrored = false) {
     this.matrix = camera.matrix;
+    this.slide = camera.slide;
     this.time = time;
     this.mirrored = mirrored;
     for (const mesh of this.meshes.values()) mesh.list.length = 0;
@@ -507,10 +523,10 @@ export class Renderer {
   }
 
   // 바닥 표시. (x, z)가 언덕 위면 언덕 높이에 깔린다. 아래 둘은 바닥이 아니라 유닛 위에 덧칠한다.
-  // 'lane'은 w가 음수면 -x쪽으로 뻗고, 'glow'는 그 둘레를 a만큼 밝힌다.
+  // 'lane'과 'zone'은 w가 음수면 -x쪽으로 뻗고, 'glow'는 그 둘레를 a만큼 밝힌다.
   mark(kind, x, z, w, d, r, g, b, a) {
     const { mirrored } = this;
-    const lane = kind === 'lane';
+    const lane = kind === 'lane' || kind === 'zone';
     const list = lane ? this.guides : kind === 'glow' ? this.glows : this.marks;
     const o = list.claim(MARK_FLOATS);
     const { data } = list;
@@ -525,8 +541,16 @@ export class Renderer {
     data[o + 8] = MARK_KINDS[kind];
   }
 
+  // 이 셰이더로 그릴 준비를 한다
+  use({ program, at }, matrix = this.matrix, slide = this.slide) {
+    const { gl } = this;
+    gl.useProgram(program);
+    gl.uniformMatrix4fv(at.uMatrix, false, matrix);
+    gl.uniform1f(at.uSlide, slide);
+  }
+
   end() {
-    const { gl, matrix } = this;
+    const { gl } = this;
     this.gather();
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
@@ -535,8 +559,7 @@ export class Renderer {
     gl.disable(gl.CULL_FACE);
     gl.enable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
-    gl.useProgram(this.floor.program);
-    gl.uniformMatrix4fv(this.floor.at.uMatrix, false, matrix);
+    this.use(this.floor);
     gl.uniform3fv(this.floor.at.uSoil, this.soils);
     gl.bindVertexArray(this.groundArray);
     gl.drawArrays(gl.TRIANGLES, 0, FLAT_POINTS);
@@ -546,8 +569,7 @@ export class Renderer {
     gl.enable(gl.BLEND);
     this.drawMarks(this.marks);
     gl.enable(gl.CULL_FACE);
-    gl.useProgram(this.solid.program);
-    gl.uniformMatrix4fv(this.solid.at.uMatrix, false, matrix);
+    this.use(this.solid);
     gl.uniform1f(this.solid.at.uTime, this.time);
     gl.uniform1i(this.solid.at.uShadow, 1);
     gl.enable(gl.STENCIL_TEST); // 이미 그림자가 진 곳은 다시 칠하지 않는다
@@ -600,8 +622,7 @@ export class Renderer {
     const { gl } = this;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.markBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, list.data, gl.DYNAMIC_DRAW, 0, list.length);
-    gl.useProgram(this.stain.program);
-    gl.uniformMatrix4fv(this.stain.at.uMatrix, false, this.matrix);
+    this.use(this.stain);
     gl.uniform1f(this.stain.at.uTime, this.time);
     gl.bindVertexArray(this.markArray);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, list.length / MARK_FLOATS);
@@ -612,8 +633,7 @@ export class Renderer {
     const { gl } = this;
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferData(gl.ARRAY_BUFFER, list.data, gl.DYNAMIC_DRAW, 0, list.length);
-    gl.useProgram(this.chip.program);
-    gl.uniformMatrix4fv(this.chip.at.uMatrix, false, this.matrix);
+    this.use(this.chip);
     gl.uniform1i(this.chip.at.uLight, light);
     gl.bindVertexArray(array);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, list.length / CUBE_FLOATS);
@@ -695,8 +715,7 @@ export class Renderer {
     gl.enable(gl.DEPTH_TEST);
     gl.enable(gl.CULL_FACE);
     gl.disable(gl.BLEND);
-    gl.useProgram(this.solid.program);
-    gl.uniformMatrix4fv(this.solid.at.uMatrix, false, matrix);
+    this.use(this.solid, matrix, 0);
     gl.uniform1f(this.solid.at.uTime, 0.6);
     gl.uniform1i(this.solid.at.uShadow, 0);
     this.drawMeshes();

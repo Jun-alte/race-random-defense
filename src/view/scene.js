@@ -8,7 +8,7 @@ import {
 } from '../rules/data.js';
 import { FORT_BACK } from './fort.js';
 import {
-  BASE_BACK, BASE_HEIGHT, BASE_SPLIT, CELL_DEPTH, CELL_WIDTH, CLIFF, HALF_WIDTH, cellX, cellY,
+  BASE_BACK, BASE_HALF, BASE_HEIGHT, BASE_SPLIT, CELL_DEPTH, CELL_WIDTH, CLIFF, FIELD_HALF, cellX, cellY,
 } from './layout.js';
 import { TEAM_COLORS } from './look.js';
 import { PLINTH } from './models.js';
@@ -23,6 +23,7 @@ const CORPSE_TIME = 1.1; // 쓰러져서 사라지기까지 걸리는 시간(초
 const HEAL_TIME = 0.7; // 치료하는 빛이 밝아졌다 스러지는 시간(초)
 const COIN_TIME = 1.1; // 금화가 솟았다 사라지는 시간(초)
 const DROP_TIME = 0.24; // 새 건물이 위에서 떨어지는 시간(초)
+const STRIDE = 2.6; // 크기가 1인 유닛이 1만큼 걸을 때 다리가 흔들리는 각도(라디안). 크면 종종걸음을 친다
 const LEAVE_TIME = 1; // 새로 나온 유닛이 모두 맵의 끝에서 달려 들어와 제자리에 서기까지 걸리는 시간(초)
 const LONG_AGO = -100;
 const IDLE_LOOK = { side: -1, hover: -1, selected: -1, placing: null, lifted: -1, foe: -1 };
@@ -107,7 +108,7 @@ const floorAt = (z) => (z < CLIFF ? BASE_HEIGHT : 0); // 그 자리의 땅 높�
 const outward = (side) => (side === 0 ? 1 : -1); // 그 진영이 나아가는 쪽
 const laneAt = (z) => Math.min(ROWS - 1, Math.max(0, Math.round(z / LANE_WIDTH + (ROWS - 1) / 2))); // 어느 길에 있는지
 
-const ENTER_FROM = EDGE + 6; // 새로 나온 유닛이 달려 들어오기 시작하는 자리. 화면의 바깥이다
+const ENTER_FROM = EDGE + 6; // 새로 나온 유닛이 달려 들어오기 시작하는 자리. 전장의 바깥이다
 const OVER_WALL = 3.2; // 나는 유닛이 성벽을 넘을 때 더 올라가는 높이
 const UNDER_GATE = -0.8; // 작은 비행 유닛은 성문 밑으로 지나가서, 떼로 날아도 성벽을 덮지 않는다
 const FALL_TIME = 1.5; // 성벽 토막이 뒤로 넘어가 잔해만 남기까지 걸리는 시간(초)
@@ -412,12 +413,12 @@ export class Scene {
   // 조각을 사방으로 흩뿌린다. up은 땅에서 잰 높이가 아니라 솟는 빠르기, y는 그 자리의 땅에서 잰 높이다.
   // wide는 흩어져 나오는 자리의 넓이, delay는 나올 때까지 기다리는 시간이다.
   scatter(count, x, y, z, color, { speed, up, size, life = 0.6, glow = 0, gravity = 11, wide = 0, delay = 0 }) {
-    const height = floorAt(z) + y;
+    const floor = floorAt(z);
     for (let k = 0; k < count && this.pieces.length < MAX_PIECES; k++) {
       const a = Math.random() * 2 * Math.PI;
       const v = speed * (0.4 + Math.random() * 0.8);
       this.pieces.push({
-        x: x + (Math.random() - 0.5) * wide, y: height, z: z + (Math.random() - 0.5) * wide,
+        x: x + (Math.random() - 0.5) * wide, y: floor + y, z: z + (Math.random() - 0.5) * wide, floor,
         vx: Math.cos(a) * v, vy: up * (0.5 + Math.random() * 0.7), vz: Math.sin(a) * v,
         size: size * (0.7 + Math.random() * 0.6), spin: a, color, glow, gravity,
         at: this.clock + delay, life: life * (0.7 + Math.random() * 0.5),
@@ -569,7 +570,7 @@ export class Scene {
     const { battle: b } = match;
     const { renderer, facing, walk, seen, bornAt, flashAt, clock, time, loser, over } = this;
     const turn = 1 - Math.exp(-14 * passed);
-    const stride = loser < 0 ? passed * TICK_RATE * 3.2 : 0; // 판이 끝나면 걸음을 멈춘다
+    const stride = loser < 0 ? passed * TICK_RATE * STRIDE : 0; // 판이 끝나면 걸음을 멈춘다
     for (let i = 0; i < b.top; i++) {
       const id = b.id[i];
       if (!id) continue;
@@ -729,8 +730,12 @@ export class Scene {
       piece.x += piece.vx * passed;
       piece.y += piece.vy * passed;
       piece.z += piece.vz * passed;
-      // 언덕 끝을 넘은 조각은 절벽 아래까지 떨어진다
-      const floor = 0.06 + (piece.y > BASE_HEIGHT - 1 ? floorAt(piece.z) : 0);
+      // 언덕과 전장은 따로 움직이므로 조각도 절벽을 넘지 않고 되튄다
+      if (floorAt(piece.z) !== piece.floor) {
+        piece.z = CLIFF + (piece.floor ? -0.05 : 0.05);
+        piece.vz *= -0.3;
+      }
+      const floor = 0.06 + piece.floor;
       if (piece.y < floor) {
         piece.y = floor;
         piece.vx *= 0.8;
@@ -856,7 +861,7 @@ export class Scene {
     const long = EDGE + BOMB_PAST;
     const pulse = 0.55 + 0.12 * Math.sin(this.time * 6);
     for (let row = 0; row < ROWS; row++) {
-      this.renderer.mark('lane', outward(side) * (long / 2 - EDGE), laneY(row), outward(side) * long, LANE_WIDTH - 0.3, 0.9, 0.16, 0.06, pulse);
+      this.renderer.mark('zone', outward(side) * (long / 2 - EDGE), laneY(row), outward(side) * long, LANE_WIDTH - 0.3, 0.9, 0.16, 0.06, pulse);
     }
   }
 
@@ -1107,14 +1112,16 @@ export class Scene {
       const lane = laneY(laneAt(z));
       return Math.abs(z) > HALF_DEPTH || Math.abs(z - lane) > 3 ? z : lane + (z < lane ? -3.6 : 3.6);
     };
-    for (let k = 0; k < 82; k++) plant('pine', along(k, 82, HALF_WIDTH + 38), BASE_BACK - 5 - random() * 20, 1.25); // 언덕 뒤의 숲
-    for (let k = 0; k < 32; k++) plant('pine', along(k, 32, HALF_WIDTH + 28), HALF_DEPTH + 9 + random() * 9, 1.15); // 앞쪽 숲
+    const halfAt = (z) => (z < CLIFF ? BASE_HALF : FIELD_HALF); // 그 자리에서 기지나 전장이 끝나는 곳
+    for (let k = 0; k < 82; k++) plant('pine', along(k, 82, BASE_HALF + 38), BASE_BACK - 5 - random() * 20, 1.25); // 언덕 뒤의 숲
+    for (let k = 0; k < 43; k++) plant('pine', along(k, 43, FIELD_HALF + 28), HALF_DEPTH + 9 + random() * 9, 1.15); // 앞쪽 숲
     for (const way of [-1, 1]) {
       for (let k = 0; k < 28; k++) {
-        plant('pine', way * (HALF_WIDTH + 5 + random() * 24), besideRoad(BASE_BACK - 2 + k * 2.5 + random() * 2), 1.2);
+        const z = besideRoad(BASE_BACK - 2 + k * 2.5 + random() * 2);
+        plant('pine', way * (halfAt(z) + 5 + random() * 24), z, 1.2);
       }
     }
-    for (let k = 0; k < 18; k++) plant('rock', along(k, 18, EDGE), HALF_DEPTH + 1.7 + random() * 1.6, 0.9);
+    for (let k = 0; k < 27; k++) plant('rock', along(k, 27, EDGE), HALF_DEPTH + 1.7 + random() * 1.6, 0.9);
     for (let k = 0; k < 6; k++) plant('rock', (random() - 0.5) * 1.2, BASE_BACK + 1.5 + k * 3.7, 0.5); // 두 기지 사이
     races.forEach((race, side) => {
       const way = side === 0 ? -1 : 1;
@@ -1123,7 +1130,7 @@ export class Scene {
       for (let k = 0; k <= COLS; k++) {
         plant(pick(k), way * (4 + k * CELL_WIDTH + random() * 1.5), BASE_BACK - 1.6 - random() * 1.2, 1, side);
       }
-      for (let k = 0; k < 4; k++) plant(pick(k), way * (HALF_WIDTH + 1.5 + random()), BASE_BACK + 2 + k * 5, 1, side);
+      for (let k = 0; k < 4; k++) plant(pick(k), way * (BASE_HALF + 1.5 + random()), BASE_BACK + 2 + k * 5, 1, side);
       for (let k = 0; k <= ROWS; k++) plant(pick(k), way * (EDGE + 1.6), laneY(k - 0.5), 0.9, side); // 유닛이 들어오는 길목의 양옆
     });
     return list;

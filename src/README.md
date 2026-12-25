@@ -24,9 +24,10 @@
   - 성벽: 전장을 셋으로 나눈 자리(x = ±`WALL`)에 길마다 한 토막씩 선다. 체력도 토막마다 따로 있고(`match.sides[side].walls[row]`) 한번 무너지면 다시 서지 않는다. 성문은 늘 열려 있어서 우리 유닛은 길의 가운데에서 ±`GATE_HALF` 사이로 지나가고, 상대의 땅 유닛은 토막을 무너뜨려야 지나간다.
   - 탑: 성벽 뒤, 가운데 길(x = ±`TOWER_X`, y = 0)에 있고 스스로 쏜다. 체력은 `match.sides[side].hp`이고 먼저 무너지는 쪽이 진다.
   - 기지: 진영마다 5줄 × 13열 = 65칸. 줄은 유닛이 나갈 길을(0번 줄 → 맨 뒤 길), 열은 나가는 차례를 정한다(가운데에 가까운 0번 열이 먼저).
-  - 규칙은 칸 번호만 안다. 칸이 보이는 자리 `cellX`, `cellY`, `cellAt`과 화면에 보이는 좌우 끝 `HALF_WIDTH`는 `view/layout.js`에 있다.
+  - 규칙은 칸 번호만 안다. 칸이 보이는 자리 `cellX`, `cellY`, `cellAt`과 기지의 좌우 끝 `BASE_HALF`, 전장의 좌우 끝 `FIELD_HALF`는 `view/layout.js`에 있다.
+- **전장은 화면보다 넓다.** 기지와 언덕은 화면에 붙어 있고, 절벽(`CLIFF`) 앞에 있는 것만 좌우로 밀려 보인다. 민 만큼이 `camera.slide`(화면의 가운데에 온 전장의 x)다. 땅과 유닛을 옮기는 것은 렌더러의 셰이더(`SLIDE_GLSL`)와 `camera.ground`, `camera.toScreen`뿐이라, 장면과 규칙은 얼마나 밀었는지 모른다. 전장이 다 들어올 만큼 납작한 창에서는 움직이지 않는다(`camera.reach`가 0).
 - 모델은 앞이 +z, 발바닥이 y = 0이다. 방향 angle은 `Math.atan2(dx, dz)`다.
-- 1920×1080에서 1칸은 약 14픽셀이다. 보통 병사는 키 2칸, 화면에서 17픽셀쯤이다.
+- 1920×1080에서 1칸은 전장에서 약 16픽셀, 기지에서 약 14픽셀이다. 보통 병사는 키 2칸, 화면에서 19픽셀쯤이다.
 
 ## 파일
 
@@ -34,7 +35,9 @@
 |---|---|
 | `src/rules/*` | 게임 규칙. 화면과 브라우저 기능을 쓰지 않고, 같은 입력이면 항상 같은 결과가 나온다. |
 | `src/view/layout.js` | 기지의 칸이 보이는 자리, 언덕과 절벽 |
-| `src/view/matrix.js`, `camera.js` | 행렬 계산, 고정 카메라 |
+| `src/view/matrix.js`, `camera.js` | 행렬 계산, 카메라. 기지는 그대로 두고 전장만 좌우로 민다 |
+| `src/view/follow.js` | `Follow`: 화면이 싸움을 따라가게 전장을 민다 |
+| `src/view/map.js` | `FieldMap`: 아래 상태 줄의 작은 지도 |
 | `src/view/look.js` | 모델 보기 페이지와 렌더러가 함께 쓰는 셰이더 조각과 진영 색 |
 | `src/view/shape.js` | 모델 조립 도구 |
 | `src/view/models.js` | 필요한 모델 이름과 `buildModel(name)` |
@@ -60,14 +63,15 @@
 ```js
 new Renderer(canvas)              // WebGL2를 쓸 수 없으면 Error
 renderer.resize(width, height)    // CSS 픽셀. 화면 배율은 안에서 처리한다 (최대 2)
-renderer.begin(camera, time, mirrored = false)   // 한 프레임 시작. time은 초. mirrored면 좌우를 뒤집어 그린다
+renderer.begin(camera, time, mirrored = false)   // 한 프레임 시작. time은 초. mirrored면 좌우를 뒤집어 그린다.
+                                  // 절벽 앞에 그리는 것은 모두 camera.slide만큼 밀려 보인다. 아래의 x에는 밀지 않은 값을 넘긴다
 renderer.soil(left, right)        // 양쪽 기지의 땅 색 [r, g, b]. 장면이 프레임마다 정한다
 renderer.model(name, x, y, z, angle, scale, side, walk = 0, hit = 1, fall = 0, cold = 0)
   // walk 걸음(라디안), hit 공격 진행 0~1(1이면 쉬는 자세), fall 0 살아 있음, 0~1 쓰러지는 중, 음수면 하얗게 번쩍이는 정도
   // cold 0~1. 추위에 느려진 유닛이 푸르스름해지는 정도
 renderer.cube(x, y, z, yaw, pitch, w, h, d, r, g, b, glow = 0)   // 작은 상자: 화살, 파편, 연결선. 가운데가 (x, y, z)
 renderer.light(x, y, z, yaw, w, h, d, r, g, b, a)   // 솟아오르는 빛. (x, y, z)는 밑면의 가운데이고 위로 갈수록 옅어진다
-renderer.mark(kind, x, z, w, d, r, g, b, a)   // 바닥에 그리는 표시. kind: 'cell' 둥근 네모, 'ring' 고리, 'disc' 부드러운 원, 'lane' 전장의 끝에서 뻗는 길 화살표(w가 음수면 -x쪽으로),
+renderer.mark(kind, x, z, w, d, r, g, b, a)   // 바닥에 그리는 표시. kind: 'cell' 둥근 네모, 'ring' 고리, 'disc' 부드러운 원, 'lane' 전장의 끝에서 뻗는 길 화살표(w가 음수면 -x쪽으로. 갈수록 옅어진다), 'zone' 같은 화살표인데 끝까지 고르게 칠하고 끝에 줄을 그은 것,
                                   // 'glow' 바닥이 아니라 유닛 위에 덧칠해 둘레를 밝힌다
 renderer.end()                    // 모아 둔 것을 그린다
 renderer.portrait(names, side, width, height, background)  // 모델 그림을 PNG data URL로 돌려준다. names는 배열, background는 [r, g, b]
@@ -114,7 +118,7 @@ scene.draw(match, camera, { time, part, ticks, look, me = 0 })
 | 왕국군 | `pays` | `match.income(side)`: 유닛이 나올 때 버는 골드. 살아 있는 유닛 `UNITS_PER_GOLD`명마다 1, 최대 `MOST_PAY`를 더 번다 |
 | 정령족 | `gems` | 건물의 `gems`: 합성 재료에서 물려받은 속성. `ELEMENTS`의 `bit`를 더한 값이다 |
 
-종족끼리의 세기는 `data.js`의 `RACE_POWER`로 맞춘다. 체력과 공격력에 함께 곱하는 값이고, 1~3레벨과 전설에 따로 있다. 둘 다 0.05만 올려도 승률이 10%쯤 오르므로, 바꾸면 `dev/rules.html`로 다시 잰다. '보통'끼리(`#test=match,both=1`)와 '어려움'끼리(`#test=match,la=2,lb=2,both=1`)를 모두 본다. 5분이 되면 병력의 값에서 전설이 차지하는 몫이 '보통'은 5분의 1, '어려움'은 절반이라, 한쪽만 맞추면 다른 쪽이 기운다. 고친 뒤에는 고칠 때 쓰지 않은 시작값(`seed`)으로 확인한다. 같은 시작값으로 다시 재면 우연에 맞춘 것도 좋아 보인다. 상자, 업그레이드, 광산의 숫자를 바꿔도 종족끼리의 세기가 달라진다. 첫 상자를 1분 늦추자 왕국군의 승률이 10%쯤 올랐다.
+종족끼리의 세기는 `data.js`의 `RACE_POWER`로 맞춘다. 체력과 공격력에 함께 곱하는 값이고, 1~3레벨과 전설에 따로 있다. 둘 다 0.05만 올려도 승률이 10%쯤 오르므로, 바꾸면 `dev/rules.html`로 다시 잰다. '보통'끼리(`#test=match,both=1`)와 '어려움'끼리(`#test=match,la=2,lb=2,both=1`)를 모두 본다. 5분이 되면 병력의 값에서 전설이 차지하는 몫이 '보통'은 5분의 1, '어려움'은 절반이라, 한쪽만 맞추면 다른 쪽이 기운다. 고친 뒤에는 고칠 때 쓰지 않은 시작값(`seed`)으로 확인한다. 같은 시작값으로 다시 재면 우연에 맞춘 것도 좋아 보인다. 상자, 업그레이드, 광산의 숫자를 바꿔도 종족끼리의 세기가 달라진다. 첫 상자를 1분 늦추자 왕국군의 승률이 10%쯤 올랐다. 전장의 길이와 걸음도 그렇다. 전장을 1.5배로 넓히고 `WALK`를 1.2에서 2로 올리자, '어려움'끼리 언데드의 승률이 12% 오르고 기계족은 25% 내렸다.
 
 ```js
 match.power(side, cell)      // 그 건물에서 나오는 유닛이 더 받는 힘 { hp, atk, haste, chill }. 앞의 셋은 곱하는 값, chill은 맞은 적을 느리게 하는지
@@ -151,6 +155,7 @@ game.close()                // 판을 떠난다
 - 카드에 마우스를 올리면 고르지 않아도 정보가 보인다. 카드의 점은 기지에 있는 같은 건물의 수다.
 - 카드를 들고 내 건물을 누르면 카드를 내려놓고 그 건물을 고른다. 상대 건물을 누르면 그 건물의 정보가 보인다(`ui.foe`).
 - E는 광부를 더 뽑을 수 있는 광산을 골라 두었으면 광부를 뽑고, 아니면 합칠 수 있는 건물을 합친다. 합칠 것이 여럿이면 속성이 많이 남는 곳, 그다음은 컴퓨터가 고르는 곳(`Bot.rateMerge`)이다. 칸 번호대로 고르면 센 건물이 모두 맨 윗줄에 모인다.
+- 전장은 화면보다 넓어서 좌우로 옮겨 본다. 전장을 끌거나(절벽 앞에서 시작한 끌기만), A와 D(또는 좌우 화살표, `SIDE_KEYS`)를 누르고 있거나, 포인터를 전장의 좌우 끝(`RIM`)에 잠깐 대고 있거나, 옆으로 굴리거나, 아래의 작은 지도를 누른다. 하나라도 하면 `follow.on`이 꺼져서 화면이 싸움을 따라가지 않는다. S나 화면 끝에 뜨는 단추(`#toFight`)를 누르면 확대를 풀고 다시 따라간다. 그렇게 돌아온 뒤나 끌던 것을 창의 끝에서 놓은 뒤에는, 포인터가 끝을 한 번 벗어났다가 와야 다시 밀린다.
 - 건물을 끌면 옮기고, 같은 건물 위에 놓으면 합친다. 누른 채로 조금 미끄러진 것(20픽셀, 작은 창에서는 칸의 절반)은 끈 것이 아니라 누른 것으로 본다.
 - Q와 W(`ARM_KEYS`)는 업그레이드, B는 폭탄이다. 업그레이드 단추는 정보 창이 비어 있을 때 그 자리에 보인다. 고른 카드로 하나를 지은 뒤에는(`ui.proven`) 카드를 들고 있어도 정보 창을 비워서 단추가 보이게 한다.
 - 폭탄은 한 번뿐이라, 쓰러뜨릴 적이 없으면(`battle.reach`가 0) 눌러도 쓰지 않는다. 폭탄 단추를 가리키면 닿는 곳이 전장에 보인다.
@@ -196,19 +201,31 @@ sound.unlock()              // 첫 클릭이나 키 입력에서 부른다. 여�
 sound.muted                 // 읽고 쓸 수 있다
 sound.play(name)            // 'pick' 'place' 'move' 'merge' 'mine' 'hire' 'upgrade' 'deny' 'start' 'win' 'lose', 'rare'(3레벨 건물이 생김) 'legend'(전설 건물이 생김)
 sound.absorb(match)         // 한 틱마다 scene.absorb보다 먼저 부른다. 사건을 읽기만 하고 비우지 않는다
-sound.update({ match, mode, speed = 1, me = 0 })   // 프레임마다. 싸움의 크기에 맞춰 배경 소리를 바꾸고, 판이 끝나면 탑이 쓰러지는 소리를 낸다
+sound.update({ match, mode, speed = 1, me = 0, slide = 0 })   // 프레임마다. 싸움의 크기에 맞춰 배경 소리를 바꾸고, 판이 끝나면 탑이 쓰러지는 소리를 낸다
+                            // slide는 camera.slide. 소리는 화면에 보이는 쪽에서 난다
 ```
 
-### Camera (`camera.js`, 완성)
+### Camera (`camera.js`)와 Follow (`follow.js`)
 
 ```js
-camera.fit(width, height, top, bottom)   // CSS 픽셀. top, bottom은 글자와 버튼이 가리는 높이
+camera.fit(width, height, top, bottom)   // CSS 픽셀. top, bottom은 글자와 버튼이 가리는 높이. 두 기지가 다 들어오는 가장 가까운 거리에 선다
+camera.slide                             // 화면의 가운데에 온 전장의 x. 화면에서 본 것이라 +면 오른쪽(상대 쪽)이다
+camera.reach                             // slide는 ±reach 안에서만 움직인다
+camera.slideTo(x)
+camera.drag(fromX, fromY, toX, toY)      // 전장을 잡고 끈다. 잡은 땅이 포인터를 따라오고, 끝까지 밀었으면 확대한 화면이 따라온다
+camera.nudge(dx)                         // 픽셀만큼 옆으로. camera.center(x)는 전장의 x를 화면의 가운데에 둔다
+camera.corners()                         // 지금 보이는 전장의 네 귀퉁이
+camera.onField(px, py)                   // 절벽 앞을 가리키는지
 camera.zoomAt(factor, px, py)            // 포인터를 중심으로 확대 (1~5배)
-camera.pan(dx, dy)
+camera.pan(dx, dy)                       // 확대한 화면을 옮긴다
 camera.ground(px, py, height = 0)        // 그 자리의 바닥 { x, y }. 기지의 칸을 찾을 때는 BASE_HEIGHT를 넘긴다
                                          // cellAt(side, x, y)에 넘기면 칸 번호가 나온다. 내가 1번 진영이면 x의 부호를 바꾼다
 camera.toScreen(x, y, height = 0)        // 화면 위치 { x, y } (CSS 픽셀)
-camera.matrix
+camera.matrix                            // slide는 들어 있지 않다
+
+follow.step(camera, match, me, seconds)  // 화면을 그릴 때마다. 싸우는 유닛의 한가운데를 천천히 따라간다. 확대했거나 on이 거짓이면 움직이지 않는다
+follow.spot                              // 싸움이 벌어지는 자리 (화면에서 본 x)
+follow.on, follow.reset()                // 새 판을 시작하면 우리 탑에서 다시 따라간다
 ```
 
 ### 모델 (`models.js`)

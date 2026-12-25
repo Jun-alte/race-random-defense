@@ -226,7 +226,7 @@ async function scenario() {
     await lose('흩어 놓은 기계족 건물', '건물 5채 가운데 3채가 홀로', () => { merged(5, 9); foe().upgrades = [2, 1]; stand(me(), [[at(0, 0), lone], [at(0, 1), lone], [at(2, 3), lone], [at(4, 1), lone], [at(4, 4), lone], [at(4, 5), LAYOUT.MINE]]); });
     await lose('절반보다 많이 붙여 놓았으면 다음 까닭을 찾는다', '상대는 업그레이드를 3번', () => { merged(5, 9); foe().upgrades = [2, 1]; stand(me(), [[at(0, 0), lone], [at(0, 1), lone], [at(1, 1), lone], [at(4, 1), lone], [at(4, 4), lone]]); });
     await lose('비행 유닛', '성벽은 남아 있었지만', () => { me().walls.fill(WALL_HP); me().walls[2] = 1; });
-    await lose('저절로 무너진 탑은 비행 유닛의 탓이 아니다', '', () => { me().walls.fill(WALL_HP); d.match().tick = LAYOUT.CRUMBLE_FROM + 5; });
+    await lose('저절로 무너진 탑은 비행 유닛의 탓이 아니다', '', () => { me().walls.fill(WALL_HP); d.match().tick = LAYOUT.CRUMBLE_FROM + 5; d.match().spawnAt = d.match().tick + 300; });
     await lose('쓰지 않은 폭탄', '폭탄을 쓰지 않았습니다', () => {});
     await lose('딱 맞는 것이 없으면 아무 말도 하지 않는다', '', () => { me().bombed = true; });
   }

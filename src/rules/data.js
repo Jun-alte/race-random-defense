@@ -6,14 +6,14 @@ export const FIRST_SPAWN = 12 * TICK_RATE; // 첫 유닛이 나오는 때
 
 // 전장. x는 좌우, y는 앞뒤이고 가운데가 (0, 0)이다. 왼쪽이 0번 진영, 오른쪽이 1번 진영이다.
 // 유닛은 자기 쪽 끝에서 들어와 우리 탑과 성벽을 지나 나아간다. 상대의 성벽은 무너뜨려야 지나가고, 탑이 먼저 무너지는 쪽이 진다.
-export const EDGE = 60; // 가운데에서 전장의 좌우 끝까지
+export const EDGE = 90; // 가운데에서 전장의 좌우 끝까지. 화면보다 넓어서 좌우로 옮겨 가며 본다
 export const WALL = EDGE / 3; // 가운데에서 성벽까지. 전장을 셋으로 나눈 자리에 선다
 export const WALL_THICK = 0.6; // 성벽의 한가운데에서 면까지. 상대의 땅 유닛은 여기서 막힌다
 export const GATE_HALF = 2.9; // 길의 가운데에서 성문 옆 기둥까지. 우리 유닛은 이 사이로 성벽을 지난다
-export const TOWER_X = 46; // 가운데에서 탑의 한가운데까지. 탑은 성벽 뒤, 가운데 길에 있다
+export const TOWER_X = 69; // 가운데에서 탑의 한가운데까지. 탑은 성벽 뒤, 가운데 길에 있다
 export const TOWER_RADIUS = 3; // 땅으로 다니는 유닛은 이만큼을 돌아간다
 export const HALF_DEPTH = 21; // 가운데에서 앞뒤 끝까지
-export const WALK = 1.2; // 모든 유닛의 걸음에 곱하는 값. 전장을 넓히면 싸움터에 닿는 때가 너무 늦어지지 않게 올린다
+export const WALK = 2; // 모든 유닛의 걸음에 곱하는 값. 전장을 넓히면 싸움터에 닿는 때가 너무 늦어지지 않게 올린다
 
 // 기지는 전장과 따로 떨어져 있고, 규칙은 칸 번호만 안다. 보이는 자리는 view/layout.js가 정한다.
 // 전장은 앞뒤로 다섯 길로 나뉜다. 건물의 줄이 유닛이 나갈 길을, 열이 나가는 차례를 정한다.
@@ -27,11 +27,11 @@ export function laneY(row) {
   return (row - (ROWS - 1) / 2) * LANE_WIDTH;
 }
 
-export const WALL_HP = 30000; // 길마다 따로 있는 성벽 한 토막. 한번 무너지면 다시 서지 않는다
-export const TOWER_HP = 100000;
+export const WALL_HP = 24000; // 길마다 따로 있는 성벽 한 토막. 한번 무너지면 다시 서지 않는다
+export const TOWER_HP = 80000;
 export const CRUMBLE_FROM = 12 * 60 * TICK_RATE; // 이때부터 두 탑이 저절로 조금씩 무너져서, 판이 끝없이 길어지지 않는다
 export const CRUMBLE_TIME = 5 * 60 * TICK_RATE; // 온전한 탑이 저절로 다 무너지기까지 걸리는 시간
-export const SIEGE_RANGE = 8; // 성벽이나 탑에서 이만큼까지 다가온 유닛은 다른 유닛과 싸우면서도 함께 무너뜨린다
+export const SIEGE_RANGE = 12; // 성벽이나 탑에서 이만큼까지 다가온 유닛은 다른 유닛과 싸우면서도 함께 무너뜨린다
 export const SIEGE_SHARE = 0.5; // 그때 공격력 가운데 성벽이나 탑이 받는 비율
 export const FLYER_SIEGE = 0.5; // 나는 유닛이 탑에 주는 피해에 곱하는 값. 성벽을 넘어가므로, 그대로 두면 성벽이 멀쩡한데 탑이 무너진다
 
@@ -72,7 +72,7 @@ export const UNITS_PER_BUILDING = [5, 20, 40, 60];
 export const LEVEL_POWER = [1, 1.2, 2, 3.5];
 // 종족마다 체력과 공격력에 곱하는 값: [1~3레벨, 전설]. 유닛 하나하나를 고치지 않고 종족끼리의 세기를 맞춘다.
 // 하나로는 맞지 않는다. 전설이 드문 '보통'끼리 맞추면 전설이 많은 '어려움'끼리가 크게 기울고, 거꾸로도 그렇다.
-const RACE_POWER = { undead: [1.22, 0.975], machine: [0.925, 1.06], kingdom: [0.835, 1.13], spirit: [1.1, 0.965] };
+const RACE_POWER = { undead: [1.135, 0.975], machine: [0.87, 1.355], kingdom: [0.95, 0.96], spirit: [1.1, 0.885] };
 
 export const RISE_EVERY = 5; // 언데드: 적이 이만큼 쓰러질 때마다 해골병 하나가 일어난다
 export const RISEN_TICKS = 12 * TICK_RATE; // 일어난 해골병이 싸우는 시간
