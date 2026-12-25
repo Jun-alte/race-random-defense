@@ -58,6 +58,10 @@ async function scenario() {
     const start = async () => { stand(me(), [[at(3, 5), tower]]); me().gold = 1000; rightClick(); key('Digit1'); await frames(); };
     await start(); await slip(at(3, 5), 8, 2.2);
     check('건물의 윗부분에 가려진 빈칸을 누르면 거기에 짓는다', me().cells[at(2, 5)]?.kind === bones && me().cells[at(3, 5)]?.kind === tower && d.ui.placing === bones, names());
+    const wide = Math.abs(spot(at(2, 6))[0] - spot(at(2, 5))[0]); // 칸의 너비
+    const [mid, high] = spot(at(3, 5), 2.2);
+    await start(); await drag([mid - wide * 0.1, high], [mid + wide * 0.44, high]);
+    check('그 빈칸 안에서는 더 미끄러져도 거기에 짓는다', me().cells[at(2, 5)]?.kind === bones && me().cells[at(3, 5)]?.kind === tower && d.ui.placing === bones, `${wide} ${names()}`);
     await start(); await drag(spot(at(3, 5), 2.2), spot(at(1, 6)));
     check('카드를 들고 있어도 건물의 윗부분을 끌어 옮길 수 있다', me().cells[at(1, 6)]?.kind === tower && count() === 1, names());
     const [x, y] = spot(at(3, 5), 1);
@@ -77,6 +81,36 @@ async function scenario() {
     key(keyOf(zombie)); await frames(1);
     up(tx, ty); await frames();
     check('카드를 끄는 도중에 같은 키를 눌러 내려놓아도 탈이 없다', d.ui.placing === null && count() === before && window.__errors.length === 0, window.__errors.join(' | '));
+  }
+  // 건물을 끌고 가다가 키를 누르고 놓는다. 들고 있었는지를 돌려준다
+  const midway = async (from, to, code) => {
+    const [[x, y], [tx, ty]] = [spot(from, 0.5), spot(to)];
+    move(x, y); down(x, y); await frames(1);
+    move((x + tx) / 2, (y + ty) / 2); move(tx, ty); await frames(1);
+    const { lifted } = d.ui;
+    key(code); await frames(1);
+    up(tx, ty); await frames();
+    return lifted === from;
+  };
+  {
+    stand(me(), [[at(2, 5), archer]]); me().gold = 1000; rightClick(); await frames();
+    const lifted = await midway(at(2, 5), at(1, 8), keyOf(bones));
+    check('건물을 끄는 도중에 카드를 고르면 건물은 제자리에 두고 카드를 든다', lifted && me().cells[at(2, 5)]?.kind === archer && count() === 1 && d.ui.placing === bones, `${lifted}, ${me().cells.findIndex(Boolean)}, ${d.ui.placing}`);
+    stand(me(), [[at(2, 5), bones], [at(2, 6), bones], [at(2, 7), bones]]); rightClick(); await frames();
+    const again = await midway(at(2, 5), at(1, 8), 'KeyE');
+    check('건물을 끄는 도중에 합치면 합친 건물이 그 자리에 있다', again && count() === 1 && !me().cells[at(1, 8)] && d.ui.lifted === -1, `${again}, ${me().cells.findIndex(Boolean)}`);
+    rightClick();
+  }
+
+  // ---- 두 손가락 ----
+  {
+    const finger = (id, type, [x, y]) => fire(under(x, y), type, x, y, { pointerId: id, pointerType: 'touch', isPrimary: id === 1 });
+    stand(me(), [[at(2, 3), bones], [at(2, 8), archer]]); await frames();
+    finger(1, 'pointerdown', spot(at(2, 3), 0.5)); finger(1, 'pointermove', spot(at(1, 3))); await frames(1);
+    finger(2, 'pointerdown', spot(at(2, 8), 0.5)); finger(2, 'pointermove', spot(at(3, 8))); await frames(1);
+    finger(1, 'pointermove', spot(at(0, 3))); finger(1, 'pointerup', spot(at(0, 3))); finger(2, 'pointerup', spot(at(3, 8))); await frames();
+    check('손가락을 둘 대도 첫 손가락으로 든 건물만 옮겨진다', me().cells[at(0, 3)]?.kind === bones && me().cells[at(2, 8)]?.kind === archer && count() === 2 && d.ui.lifted === -1, me().cells.map((b, cell) => (b ? `${cell}:${UNITS[b.kind].name}` : '')).filter(Boolean).join(' '));
+    rightClick(); await frames();
   }
 
   // ---- E ----
@@ -111,8 +145,19 @@ async function scenario() {
   check('그림을 잃은 동안 본 건물의 그림도 되찾는다', shown($('info')) && $('infoImage').src.length > 3000, `${$('infoName').textContent} ${$('infoImage').src.length}`);
   rightClick(); await frames();
 
+  // ---- 건물을 끄는 도중에 끝난 판 ----
+  stand(me(), [[at(2, 5), bones]]); await frames();
+  {
+    const [x, y] = spot(at(2, 5), 0.5);
+    move(x, y); down(x, y); move(x + 40, y); await frames(1);
+    const { lifted } = d.ui;
+    foe().hp = 0; await until(() => d.match().winner >= 0, 2000); await frames();
+    check('판이 끝나면 들고 있던 건물을 놓는다', lifted === at(2, 5) && d.ui.lifted === -1 && canvas.style.cursor !== 'grabbing', `${lifted}, ${d.ui.lifted}, ${canvas.style.cursor}`);
+    up(x + 40, y); await until(() => d.mode() === 'over', 8000);
+    press($('toMenu')); await frames(3);
+  }
+
   // ---- 끌어다 놓은 건물로 합치기 ----
-  await quitToMenu();
   await startAgainst('spirit', 'machine');
   calm(); closeLesson();
   const ember = kindsOf('spirit')[1][0];
