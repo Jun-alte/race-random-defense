@@ -581,10 +581,10 @@ export class Battle {
     return this.id[i] !== 0 && this.side[i] !== side && (side === 0 ? this.x[i] : -this.x[i]) <= past;
   }
 
-  // 지금 side가 폭탄을 쓰면 쓰러질 적의 수
-  reach(side) {
+  // 지금 side가 폭탄을 쓰면 쓰러질 적의 수. past를 적으면 그 자리까지 들어온 적만 센다
+  reach(side, past) {
     let count = 0;
-    for (let i = 0; i < this.top; i++) if (this.exposed(i, side)) count++;
+    for (let i = 0; i < this.top; i++) if (this.exposed(i, side, past)) count++;
     return count;
   }
 

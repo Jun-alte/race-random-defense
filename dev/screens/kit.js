@@ -92,6 +92,18 @@ const gemsIn = (el) => [...el.querySelectorAll('.gem')].reduce((sum, g) => sum |
 // 아무 일도 일어나지 않게 상대를 세워 둔다
 const calm = () => { if (d.game().bot) d.game().bot = null; };
 
+// 안내 글이 기지와 전장 사이의 절벽을 벗어난 만큼 [위, 아래]. 벗어나지 않았으면 null
+const level = (x, y, height) => d.camera.toScreen(x, y, height);
+function offCliff(el) {
+  const [front, back] = [level(0, LAYOUT.BASE_FRONT, HILL).y, level(0, -LAYOUT.HALF_DEPTH, 0).y];
+  const r = el.getBoundingClientRect();
+  return d.camera.zoom === 1 && (r.top < front - 1 || r.bottom > back + 1) ? [r.top - front, back - r.bottom].map(Math.round) : null;
+}
+// 시험하는 동안 뜬 글 가운데 두 줄이 되어 절벽을 벗어난 것
+const tooLong = new Set();
+new MutationObserver(() => { if (shown($('tray')) && shown($('tip')) && offCliff($('tip'))) tooLong.add($('tip').textContent); })
+  .observe($('tip'), { childList: true, characterData: true, subtree: true });
+
 // 지금 화면에서 글자가 넘치거나, 창 밖으로 나가거나, 서로 겹치는 곳을 찾는다
 function problems() {
   const found = [];
@@ -119,12 +131,11 @@ function problems() {
   }
   // 판과 안내 글이 기지나 전장을 가리지 않는지
   if (shown($('tray')) && d.camera.zoom === 1) {
-    const level = (x, y, height) => d.camera.toScreen(x, y, height);
     const under = $('tray').getBoundingClientRect().bottom;
     const over = $('status').getBoundingClientRect().top;
     const { BASE_FRONT, BASE_BACK, HALF_DEPTH, EDGE } = LAYOUT;
     const roof = level(0, BASE_BACK, HILL + 3.5).y;
-    const [front, back, edge] = [level(0, BASE_FRONT, HILL).y, level(0, -HALF_DEPTH, 0).y, level(0, HALF_DEPTH, 0).y];
+    const [front, edge] = [level(0, BASE_FRONT, HILL).y, level(0, HALF_DEPTH, 0).y];
     if (roof < under - 1) found.push(`위쪽 판이 기지를 가림 ${(under - roof).toFixed(0)}`);
     if (edge > over + 1) found.push(`아래쪽 판이 전장을 가림 ${(edge - over).toFixed(0)}`);
     if (level(LAYOUT.cellX(0, COLUMNS - 1) - 2.3, BASE_FRONT, HILL).x < -1 || level(-EDGE, HALF_DEPTH, 0).x < -1) found.push('기지나 전장이 창 밖');
@@ -142,9 +153,8 @@ function problems() {
       if (r.top < front - 1 || r.bottom > over + 1) found.push(`규칙 안내가 기지나 아래 판을 가림 ${[r.top - front, over - r.bottom].map(Math.round)}`);
     }
     for (const id of ['tip', 'band']) {
-      if (!shown($(id))) continue;
-      const r = $(id).getBoundingClientRect();
-      if (r.top < front - 1 || r.bottom > back + 1) found.push(`${id}이 절벽을 벗어남 ${[r.top - front, back - r.bottom].map(Math.round)}`);
+      const off = shown($(id)) && offCliff($(id));
+      if (off) found.push(`${id}이 절벽을 벗어남 ${off}`);
     }
   }
   const boxes = ['purse', 'cards', 'info', 'infoEmpty', 'speed', 'stop', 'leave', 'bomb', 'sound', 'meter', 'tip', 'band', 'lesson', 'home', 'clock', 'foe', 'intro', 'rivalPicks', 'rivalNote', 'races']
@@ -171,6 +181,7 @@ async function runScenario() {
     failed++;
     say(`FAIL 시험이 멈췄다: ${error.stack}`);
   }
+  check('안내 글이 모두 한 줄에 들어간다', tooLong.size === 0, [...tooLong].join(' / '));
   check('콘솔 오류 없음', window.__errors.length === 0, window.__errors.join(' | '));
   say(failed ? `실패 ${failed}개` : '모두 통과');
   log.textContent = `@@BEGIN\n${lines.join('\n')}\n@@END`;

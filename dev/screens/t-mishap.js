@@ -204,4 +204,15 @@ async function scenario() {
   await settled(); await frames();
   check('늦게 적용된 합치기가 보고 있던 상대 건물을 빼앗지 않는다', count() === 4 && seen === at(2, 2) && d.ui.foe === seen && d.ui.selected === -1, `${seen} → ${d.ui.foe}, ${d.ui.selected}`);
   rightClick(); await frames();
+  await settled(); me().gold = 1000;
+  stand(me(), Array.from({ length: 6 }, (_, i) => [at(1 + (i % 2), 1 + i), frost1])); await frames(); await wait(3000);
+  const sounds = [];
+  const play = d.sound.play.bind(d.sound);
+  d.sound.play = (name) => { sounds.push(name); play(name); };
+  key(keyOf(ember1)); tapCell(at(4, 8)); tapCell(at(4, 8)); await frames(1);
+  check('방금 누른 칸을 또 누르면 빈칸이 아니라고 한다', tip() === '빈칸에만 지을 수 있습니다.' && sounds.at(-1) === 'deny', `${tip()} ${sounds}`);
+  await settled(); rightClick(); key('KeyE'); key('KeyE'); await frames(1);
+  check('합치기가 적용되기 전에 또 누르면 기다리라고 한다', tip() === '앞서 한 조작이 적용되고 있습니다.', tip());
+  await settled(); key('KeyE'); await settled(); await frames();
+  check('적용된 뒤에는 나머지 셋도 합쳐진다', me().cells.filter((b) => b?.kind === frost1).length === 0 && count() === 3, count());
 }

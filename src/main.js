@@ -25,6 +25,7 @@ function runDefense() {
   const LATE_SECONDS = 360; // #late-종족으로 열 때 미리 진행해 두는 시간
   const ENDING_TIME = 2000; // 탑이 무너지는 모습을 보여 주는 시간 (ms)
   const SPEEDS = [1, 2, 4];
+  const PENDING = '앞서 한 조작이 적용되고 있습니다.'; // 온라인에서 보낸 조작을 기다리는 동안 같은 것을 또 하려 할 때
   const NORMAL = 1; // 처음에 골라 두는 상대 (BOT_LEVELS의 번호)
   const ONLINE = BOT_LEVELS.length; // 상대 고르개에서 온라인의 번호
   const RIVAL_KEY = 'defense-rival';
@@ -405,13 +406,13 @@ function runDefense() {
     return false;
   }
 
-  // 카드와 상관없는 조작을 하지 못한 까닭. 나머지는 빈 글이다
+  // 카드와 상관없는 조작을 하지 못한 까닭. 카드를 짓지 못한 것은 빈 글이다
   function whyNot(ahead, action, a) {
+    if (action === 'build' || action === 'mine') return '';
     if (action === 'bomb') return ahead.bombed ? '폭탄은 한 판에 한 번만 쓸 수 있습니다.' : '폭탄은 우리 성벽이 뚫리거나 탑의 체력이 절반 아래로 내려가야 쓸 수 있습니다.';
-    if (action !== 'upgrade' && action !== 'hire') return '';
     if (action === 'upgrade' && ahead.upgrades[a] === UPGRADE_COST.length) return '이미 끝까지 올렸습니다.';
     const short = ahead.short(action, a);
-    return short > 0 ? `골드가 ${short} 모자랍니다.` : '앞서 한 조작이 적용되고 있습니다.';
+    return short > 0 ? `골드가 ${short} 모자랍니다.` : PENDING;
   }
 
   // 조작을 보내고, 보냈는지를 돌려준다
@@ -497,7 +498,7 @@ function runDefense() {
     const done = placing === MINE ? order('mine', cell) : order('build', placing, cell);
     if (once && !done) pick({ placing });
     if (!once && done) ui.proven = true;
-    if (mine().cells[cell] && !done) hud.refuse('빈칸에만 지을 수 있습니다.');
+    if (!done && (mine().cells[cell] || plan().cells.has(cell))) hud.refuse('빈칸에만 지을 수 있습니다.');
   }
 
   // E로 합칠 칸. 고른 건물이 먼저고, 없으면 속성이 가장 많이 남는 곳이다. 그것도 같으면 컴퓨터처럼 유닛이 적게 나가는 줄에 합친다.
@@ -531,7 +532,7 @@ function runDefense() {
     const building = mine().cells[ui.selected];
     if (building?.kind === MINE && plan().miners(ui.selected) < MINERS_PER_MINE) return useSelected();
     const cell = mergeCell();
-    if (cell === undefined) deny('합칠 수 있는 건물이 없습니다. 같은 건물 3채를 먼저 지으세요.');
+    if (cell === undefined) deny(sent.some(({ action }) => action === 'merge') ? PENDING : '합칠 수 있는 건물이 없습니다. 같은 건물 3채를 먼저 지으세요.');
     else mergeAt(cell);
   }
 

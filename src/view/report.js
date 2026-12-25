@@ -1,6 +1,6 @@
 // 결과 화면에서 판을 돌아보는 표와 그래프. story.js가 적어 둔 것과 끝난 판의 상태를 보여 준다.
 
-import { CRUMBLE_FROM, LEVEL_NAMES, TICK_RATE, WALL_HP } from '../rules/data.js';
+import { CRUMBLE_FROM, LEVEL_NAMES, TICK_RATE } from '../rules/data.js';
 import { STORY_EVERY } from '../story.js';
 
 const IDLE_GOLD = 250; // 이만큼 남기고 졌으면 골드를 제때 쓰지 않은 것이다. '보통'과 '어려움'이 진 110판에서는 많아야 236이 남았다
@@ -20,7 +20,8 @@ function reportLesson(match, story, steps, me) {
   if (steps[foe] >= 2 && steps[me] * 2 < steps[foe]) {
     return `상대는 업그레이드를 ${steps[foe]}번 올렸고 우리는 ${steps[me]}번이었습니다. 군대가 커지면 Q와 W를 눌러 보세요.`;
   }
-  if (match.tick < CRUMBLE_FROM && walls.every((hp) => hp > WALL_HP / 3)) return '성벽은 남아 있었지만 비행 유닛이 넘어와 탑을 무너뜨렸습니다.';
+  // 성벽이 하나도 뚫리지 않았으면 땅 유닛은 탑에 닿지 못한다
+  if (walls.every((hp) => hp > 0)) return match.tick < CRUMBLE_FROM ? '성벽은 남아 있었지만 비행 유닛이 넘어와 탑을 무너뜨렸습니다.' : '';
   return bombed ? '' : '폭탄을 쓰지 않았습니다. 성벽이 뚫린 뒤에 B를 누르면 우리 쪽에 들어온 적이 모두 쓰러집니다.';
 }
 

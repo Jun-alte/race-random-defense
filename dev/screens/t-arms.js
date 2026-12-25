@@ -19,13 +19,15 @@ async function scenario() {
     return count;
   };
 
+  const noChest = () => { d.match().chestAt = 1e9; }; // 저절로 나타나는 상자의 소식이 끼어들지 않게 한다
+
   const played = [];
   const play = d.sound.play.bind(d.sound);
   d.sound.play = (name) => { played.push(name); play(name); };
   const heard = () => played.splice(0).join();
 
   await startAgainst('undead', 'kingdom');
-  calm();
+  calm(); noChest();
   press($('lessonClose')); await frames();
   const [bones] = kindsOf('undead')[0];
   const [guard] = kindsOf('kingdom')[0];
@@ -133,12 +135,12 @@ async function scenario() {
   clear();
   {
     const { name } = UNITS[bones];
-    const count = () => [d.story().deeds[0][name] ?? 0, Object.values(d.story().deeds[0]).reduce((a, b) => a + b, 0)];
-    const [own, all] = count();
+    const count = () => [d.story().deeds[0][name] ?? 0, Object.values(d.story().deeds[0]).reduce((a, b) => a + b, 0) - d.story().slain[0]];
+    const [own] = count();
     muster(bones, 0, 12, 0); muster(guard, 1, 2, 3.5);
     await until(() => !battle().counts[1], 12000);
-    const [own2, all2] = count();
-    check('쓰러뜨린 유닛의 이름으로 센다', own2 >= own + 2 && own2 - own === all2 - all, `${name} ${own} → ${own2}, 모두 ${all} → ${all2}`);
+    const [own2, apart] = count();
+    check('쓰러뜨린 유닛의 이름으로 센다', own2 > own && apart === 0, `${name} ${own} → ${own2}, 쓰러뜨린 적과의 차이 ${apart}`);
     clear();
   }
 
@@ -161,7 +163,7 @@ async function scenario() {
     const { m, wait1, locked, row } = await chest(0);
     check('상자가 잠긴 채로 나타난다', locked && wait1 > CHEST_WAIT - 10, wait1);
     const how = '다음 유닛이 나오기 전에 센 건물을 그 줄로 옮기세요.';
-    check('어느 길인지와 유닛을 보내는 방법을 알려 준다', await news(`${LANES[row]} 한가운데에 골드 상자(${CHEST_GOLD}골드)`) && tip().includes('초 뒤 가까이 있는 쪽이') && tip().endsWith(how), tip());
+    check('어느 길인지와 유닛을 보내는 방법을 알려 준다', await news(`${LANES[row]}에 골드 상자(${CHEST_GOLD}골드)`) && tip().includes('초 뒤 더 가까운 쪽이') && tip().endsWith(how), tip());
     checkLayout('상자 소식');
     m.chestAt = m.tick;
     await wait(300);
@@ -175,7 +177,7 @@ async function scenario() {
   }
   {
     const { m, row } = await chest(1);
-    check('두 번째 상자부터는 짧게 알린다', await news(`${LANES[row]} 한가운데에 골드 상자`) && !tip().includes('가까이 있는 쪽') && tip().endsWith('센 건물을 그 줄로 옮기세요.'), tip());
+    check('두 번째 상자부터는 짧게 알린다', await news(`${LANES[row]}에 골드 상자`) && !tip().includes('가까운 쪽') && tip().endsWith('센 건물을 그 줄로 옮기세요.'), tip());
     gold = foe().gold;
     muster(guard, 1, 1, 1, laneY(row)); muster(bones, 0, 1, -2.5, laneY(row));
     m.chestAt = m.tick;
@@ -220,8 +222,8 @@ async function scenario() {
     await lose('쓰지 않은 골드', '골드가 1,300 남아', () => { me().gold = 1300; merged(0, 9); });
     await lose('합치지 않은 것', '상대는 9번 합쳤고 우리는 4번', () => { merged(4, 9); foe().upgrades = [2, 1]; });
     await lose('올리지 않은 업그레이드', '상대는 업그레이드를 3번 올렸고 우리는 1번', () => { merged(5, 9); foe().upgrades = [2, 1]; me().upgrades = [1, 0]; });
-    await lose('비행 유닛', '성벽은 남아 있었지만', () => { me().walls.fill(WALL_HP); });
-    await lose('저절로 무너진 탑은 비행 유닛의 탓이 아니다', '폭탄을 쓰지 않았습니다', () => { me().walls.fill(WALL_HP); d.match().tick = LAYOUT.CRUMBLE_FROM + 5; });
+    await lose('비행 유닛', '성벽은 남아 있었지만', () => { me().walls.fill(WALL_HP); me().walls[2] = 1; });
+    await lose('저절로 무너진 탑은 비행 유닛의 탓이 아니다', '', () => { me().walls.fill(WALL_HP); d.match().tick = LAYOUT.CRUMBLE_FROM + 5; });
     await lose('쓰지 않은 폭탄', '폭탄을 쓰지 않았습니다', () => {});
     await lose('딱 맞는 것이 없으면 아무 말도 하지 않는다', '', () => { me().bombed = true; });
   }
@@ -231,7 +233,7 @@ async function scenario() {
     const { MINE, MINER_COST, SPAWN_INCOME } = LAYOUT;
     const [[one, two, three], mids, highs] = kindsOf('machine');
     const [high] = highs;
-    calm();
+    calm(); noChest();
     if (shown($('lessonClose'))) press($('lessonClose'));
     const army = (kinds) => { stand(me(), kinds.map((kind, i) => [at(i % 5, 1 + 2 * Math.floor(i / 5)), kind])); me().built = kinds.length; };
     const says = async (money, hand) => { // 골드가 money이고 hand 카드를 들었을 때의 글
@@ -271,6 +273,19 @@ async function scenario() {
     stand(me(), [[at(2, 1), one], [at(1, 1), one], [at(3, 1), one], [at(4, 9), MINE]]); await frames();
     const mining = tip(); const full = await says(20);
     check('광산을 골라 두었으면 E로 합치라고 하지 않는다', d.ui.selected === -1 && mining === '같은 건물 3채가 모였습니다. 건물을 눌러 합치세요.' && full === '같은 건물 3채가 모였습니다. E를 누르거나 건물을 눌러 합치세요.', `${mining} / ${full}`);
+    const lift = async (cell) => { // 건물을 들었을 때의 글
+      const [x, y] = spot(cell, 0.5);
+      rightClick(); move(x, y); down(x, y); move(x + 30, y); await frames();
+      const text = tip(); rightClick(); up(x, y); await frames();
+      return text;
+    };
+    const lifts = [await lift(at(2, 1)), await lift(at(4, 9))];
+    check('들고 있는 건물을 놓으면 어떻게 되는지 알려 준다', lifts[0].endsWith('같은 건물 위에 놓으면 합칩니다.') && lifts[1].endsWith('건물이 있는 칸이면 자리를 맞바꿉니다.'), lifts.join(' / '));
+    d.match().tick += 180 * LAYOUT.TICK_RATE; d.match().spawnAt += 180 * LAYOUT.TICK_RATE;
+    stand(me(), [[at(2, 1), one], [at(1, 1), two], [at(3, 1), three], [at(4, 9), MINE]]); const late = await says(60);
+    stand(me(), [[at(2, 1), one], [at(1, 1), two], [at(3, 1), three]]); const never = await says(60);
+    d.match().tick -= 180 * LAYOUT.TICK_RATE; d.match().spawnAt -= 180 * LAYOUT.TICK_RATE; await frames(); const soon = tip();
+    check('본전을 찾기 어려운 때에는 광산과 광부를 권하지 않는다', ![late, never].some((text) => text.includes('광')) && soon.startsWith('광산을 지으면'), `${late} / ${never} / ${soon}`);
   }
 
   // ---- 급한 소식 ----
@@ -288,5 +303,51 @@ async function scenario() {
     check('탑이 위험하면 폭탄을 함께 권한다', tip() === '우리 탑이 절반밖에 남지 않았습니다. B를 누르면 우리 쪽에 들어온 적이 모두 쓰러집니다.' && $('tip').dataset.tone === 'bad', tip());
     checkLayout('탑의 위험');
     clear();
+  }
+
+  // ---- 폭탄을 권할 때 ----
+  {
+    const [one] = kindsOf('machine')[0];
+    await quiet(); muster(guard, 1, 48, -8, -8); await frames(2);
+    const open = tip();
+    clear(); muster(guard, 1, 48, -34, -8); await frames(2);
+    const flooded = tip();
+    rightClick(); me().gold = 0; press(card(one)); tapCell(at(0, 0)); await frames(2);
+    check('적이 성벽을 넘었을 때만 폭탄을 권한다', !open.includes('성벽을 넘어') && flooded.startsWith('적이 성벽을 넘어 몰려옵니다.'), `${open} / ${flooded}`);
+    check('카드를 짓지 못한 까닭이 폭탄을 권하는 글보다 먼저다', tip().startsWith(`골드가 ${LAYOUT.BUILD_COST[0]} 모자랍니다.`) && $('tip').dataset.tone === 'bad', tip());
+    rightClick(); clear(); await frames();
+  }
+
+  // ---- 그사이에 사실이 아니게 된 소식 ----
+  {
+    const said = []; // 그동안 뜬 글
+    const watch = new MutationObserver(() => said.push(tip()));
+    watch.observe($('tip'), { childList: true, characterData: true, subtree: true });
+    await quiet();
+    foe().upgrades = [2, 1]; await frames(); foe().walls[2] = 0; await frames();
+    muster(guard, 1, 1, 50); d.match().command(1, 'bomb'); await frames(); await quiet();
+    check('상대가 이미 쓴 폭탄을 쓸 수 있다고 하지 않는다', foe().bombed && said.some((text) => text.includes('상대 성벽이 무너졌습니다')) && !said.some((text) => text.includes('이제 상대도 폭탄')), said.join(' / '));
+    watch.disconnect();
+
+    foe().upgrades = [3, 1]; await frames();
+    const before = tip();
+    rightClick(); key('Escape'); await wait(9000);
+    press($('resume')); await frames();
+    check('멈춰 둔 동안에는 소식이 지나가지 않는다', before.includes('공격력을 3단계') && tip() === before, `${before} / ${tip()}`);
+    await quiet();
+
+    const [, legend] = kindsOf(foe().race)[3];
+    stand(foe(), [[at(1, 3), legend]]); await frames();
+    const first = tip();
+    d.match().command(1, 'move', at(1, 3), at(4, 3)); await frames();
+    check('전설 건물이 옮겨지면 알리는 길도 바뀐다', first.includes('위쪽 길로') && tip().includes('맨 아래 길로'), `${first} / ${tip()}`);
+    await quiet();
+
+    muster(guard, 1, 48, -34, -8); me().hp = TOWER_HP * 0.2; await frames();
+    const alarm = tip();
+    me().hp = 0; await until(() => d.match().winner >= 0, 2000); await frames(3);
+    const after = tip();
+    await until(() => d.mode() === 'over', 8000); await frames();
+    check('판이 끝나면 소식과 안내를 거둔다', alarm.startsWith('우리 탑이 곧 무너집니다.') && !after && !tip(), `${alarm} / ${after} / ${tip()}`);
   }
 }
