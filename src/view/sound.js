@@ -2,7 +2,7 @@
 // 싸움 소리는 유닛마다 내지 않는다. 같은 종류를 잠깐 모았다가 개수에 맞는 세기로 한 번 낸다.
 
 import { TICK_RATE, TOWER_HP, TOWER_X, UNITS, WALL } from '../rules/data.js';
-import { HALF_WIDTH } from './layout.js';
+import { BASE_HALF, FIELD_HALF } from './layout.js';
 
 const SOUND_KEY = 'defense-muted';
 const SOUND_VOICES = 24; // 동시에 나는 소리는 이보다 많지 않다
@@ -373,7 +373,7 @@ export class Sound {
       } else if (event.kind === 'bomb') this.#hear('bomb', (event.side * 2 - 1) * WALL);
       else if (event.kind === 'chest') this.#hear(event.side === this.#me ? 'chest' : 'rival', event.x);
       else if (event.kind === 'breach') this.#hear('breach', (event.side * 2 - 1) * WALL);
-      else if (event.kind === 'merge' && event.side !== this.#me) this.#hear('rival', (event.side * 2 - 1) * HALF_WIDTH);
+      else if (event.kind === 'merge' && event.side !== this.#me) this.#hear('rival', (event.side * 2 - 1) * FIELD_HALF);
     }
     const { shots, id, type, x, struckAt } = battle;
     // 새로 쏜 것은 늘 목록의 끝에 있다
@@ -387,8 +387,8 @@ export class Sound {
     this.#heat += (strikes * TICK_RATE - this.#heat) * 0.06;
   }
 
-  // me는 내 진영이다. 1이면 화면처럼 좌우를 바꿔서 내 기지가 왼쪽에서 들린다
-  update({ match, mode, speed = 1, me = 0 }) {
+  // me는 내 진영이다. 1이면 화면처럼 좌우를 바꿔서 내 기지가 왼쪽에서 들린다. slide는 화면의 가운데에 온 전장의 x다
+  update({ match, mode, speed = 1, me = 0, slide = 0 }) {
     this.#me = me;
     if (!this.#awake) return;
     const now = this.#clock();
@@ -408,10 +408,10 @@ export class Sound {
       const heard = this.#heard[kind];
       if (!heard.count || now < heard.next) continue;
       const gain = 0.3 + 0.7 * Math.min(1, Math.log2(1 + heard.count) / Math.log2(1 + full * slow));
-      const pan = (0.9 * heard.x) / HALF_WIDTH;
+      const pan = Math.max(-0.9, Math.min(0.9, (0.9 * ((me === 1 ? -heard.x : heard.x) - slide)) / BASE_HALF));
       const at = Math.random() * 0.03;
       const bend = 0.92 + Math.random() * 0.16;
-      for (const layer of layers) this.#sing('war', layer, { at, bend, gain, pan: me === 1 ? -pan : pan });
+      for (const layer of layers) this.#sing('war', layer, { at, bend, gain, pan });
       heard.count = 0;
       heard.next = now + every * slow * (0.8 + Math.random() * 0.5);
     }

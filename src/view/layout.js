@@ -1,15 +1,16 @@
 // 기지가 보이는 자리. 규칙은 칸 번호만 알고, 칸이 화면 어디에 있는지는 여기서만 정한다.
-// 전장(높이 0)의 뒤쪽, 화면에서는 위쪽에 언덕이 있고 두 기지가 그 위에 나란히 놓인다.
+// 전장(높이 0)의 뒤쪽, 화면에서는 위쪽에 언덕이 있고 두 기지가 그 위에 나란히 놓인다. 언덕은 화면에 붙어 있고 전장은 그 앞에서 좌우로 움직인다.
 
 import { COLS, EDGE, HALF_DEPTH, ROWS } from '../rules/data.js';
 
-export const HALF_WIDTH = EDGE + 2.5; // 가운데에서 화면에 보이는 좌우 끝까지
 export const CLIFF = -HALF_DEPTH - 1.5; // 절벽의 y. 이보다 뒤는 언덕 위다
 export const BASE_HEIGHT = 5; // 언덕의 높이
 
 export const CELL_WIDTH = 4.6;
 export const CELL_DEPTH = 4.5;
 export const BASE_SPLIT = 2; // 가운데에서 0번 열까지
+export const BASE_HALF = BASE_SPLIT + COLS * CELL_WIDTH + 0.7; // 가운데에서 기지의 좌우 끝까지. 기지는 늘 한 화면에 다 보인다
+export const FIELD_HALF = EDGE + 2.5; // 가운데에서 전장의 좌우 끝까지. 화면보다 넓어서, 기지는 그대로 두고 전장만 좌우로 밀어 본다
 export const BASE_FRONT = CLIFF - 0.8; // 맨 앞줄의 앞쪽 끝
 export const BASE_BACK = BASE_FRONT - ROWS * CELL_DEPTH; // 맨 뒷줄의 뒤쪽 끝
 

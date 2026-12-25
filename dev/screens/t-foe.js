@@ -40,7 +40,7 @@ async function scenario() {
   check('세 채를 넘으면 알려 준다', $('tip').textContent === PEEK, $('tip').textContent);
   checkLayout('상대 건물 도움말');
   const tick = d.match().tick;
-  d.match().tick = 180 * TICK_RATE; d.match().spawnAt = 1e6; await frames(3);
+  d.match().tick = 180 * TICK_RATE; noSpawn(); await frames(3);
   check('3분이 지나면 알려 주지 않는다', $('tip').textContent !== PEEK);
   d.match().tick = tick; await frames(2);
 

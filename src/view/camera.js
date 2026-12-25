@@ -1,7 +1,8 @@
-// 두 기지와 전장이 한 화면에 들어오는 고정 카메라. 휠로 확대하고 끌어서 옮겨 볼 수 있다.
+// 두 기지가 한 화면에 들어오는 카메라. 전장은 화면보다 넓어서, 기지는 그대로 두고 전장만 좌우로 밀어 본다.
+// 휠로 확대할 수 있고, 확대한 화면은 끌어서 옮긴다.
 
 import { HALF_DEPTH } from '../rules/data.js';
-import { BASE_BACK, BASE_HEIGHT, HALF_WIDTH } from './layout.js';
+import { BASE_BACK, BASE_FRONT, BASE_HALF, BASE_HEIGHT, CLIFF, FIELD_HALF } from './layout.js';
 import { lookAt, multiply, perspective, projectPoint } from './matrix.js';
 
 const TILT = (50 * Math.PI) / 180; // 내려다보는 각도
@@ -16,11 +17,13 @@ export class Camera {
     this.zoom = 1;
     this.panX = 0;
     this.panY = 0;
+    this.slide = 0; // 화면의 가운데에 온 전장의 x. 0이면 전장의 한가운데, +면 화면에서 오른쪽을 본다
+    this.reach = 0; // 전장을 좌우로 이만큼까지 민다. 창이 아주 넓어서 전장이 다 들어오면 0이다
     this.matrix = new Float32Array(16);
     this.whole = new Float32Array(16); // 확대하지 않았을 때의 행렬
   }
 
-  // 두 기지와 전장이 다 들어오는 가장 가까운 거리를 찾는다
+  // 두 기지와 전장의 앞뒤가 다 들어오는 가장 가까운 거리를 찾는다
   fit(width, height, top = 0, bottom = 0) {
     this.width = width;
     this.height = height;
@@ -37,10 +40,13 @@ export class Camera {
     const shift = (bottom - top) / height - (box.top + box.bottom) / 2;
     for (let c = 0; c < 16; c += 4) box.matrix[c + 1] += shift * box.matrix[c + 3];
     this.whole = box.matrix;
+    const [end] = projectPoint(box.matrix, FIELD_HALF, 0, HALF_DEPTH); // 보이는 폭이 가장 좁은 앞쪽 끝에서 잰다
+    this.reach = Math.max(0, FIELD_HALF * (1 - 1 / end));
     this.compose();
+    this.slideTo(this.slide);
   }
 
-  // 이 거리에서 볼 때 전장의 앞쪽 끝부터 맨 뒷줄 건물의 지붕까지가 화면에서 차지하는 범위
+  // 이 거리에서 볼 때 전장의 앞쪽 끝부터 맨 뒷줄 건물의 지붕까지가 화면에서 차지하는 범위. right는 기지의 오른쪽 끝이다
   frame(distance) {
     const middle = (HALF_DEPTH + BASE_BACK) / 2;
     const eye = [0, Math.sin(TILT) * distance, middle + Math.cos(TILT) * distance];
@@ -48,9 +54,10 @@ export class Camera {
       perspective(FIELD_OF_VIEW, this.width / this.height, distance / 4, distance * 3),
       lookAt(eye, [0, 0, middle]),
     );
-    const front = projectPoint(matrix, HALF_WIDTH, 0, HALF_DEPTH + 2.2);
-    const back = projectPoint(matrix, HALF_WIDTH, BASE_HEIGHT + ROOF, BASE_BACK);
-    return { matrix, right: Math.max(front[0], back[0]), top: back[1], bottom: front[1] };
+    const [, bottom] = projectPoint(matrix, 0, 0, HALF_DEPTH + 2.2);
+    const [, top] = projectPoint(matrix, 0, BASE_HEIGHT + ROOF, BASE_BACK);
+    const [right] = projectPoint(matrix, BASE_HALF, BASE_HEIGHT + ROOF, BASE_FRONT);
+    return { matrix, right, top, bottom };
   }
 
   zoomAt(factor, px, py) {
@@ -64,10 +71,42 @@ export class Camera {
     this.compose();
   }
 
+  // 확대한 화면을 픽셀만큼 옮긴다. 확대하지 않았으면 움직이지 않는다
   pan(dx, dy) {
     this.panX += (dx / this.width) * 2;
     this.panY -= (dy / this.height) * 2;
     this.compose();
+  }
+
+  slideTo(x) {
+    this.slide = Math.min(this.reach, Math.max(-this.reach, x));
+  }
+
+  // 전장을 잡고 끈다. 잡은 땅이 포인터를 따라온다. 전장의 끝까지 밀었으면 남은 만큼 확대한 화면이 따라온다
+  drag(fromX, fromY, toX, toY) {
+    const from = this.slide;
+    const want = this.ground(fromX, toY).x - this.ground(toX, toY).x;
+    this.slideTo(from + want);
+    const rest = want ? 1 - (this.slide - from) / want : 0;
+    this.pan((toX - fromX) * rest, toY - fromY);
+  }
+
+  // 화면을 픽셀만큼 옆으로 옮겨 본다. +면 오른쪽이다
+  nudge(dx) {
+    const { y } = this.toScreen(0, 0);
+    this.drag(this.width / 2 + dx, y, this.width / 2, y);
+  }
+
+  // 전장의 x가 화면의 가운데에 오게 한다
+  center(x) {
+    this.nudge(this.toScreen(x, 0).x - this.width / 2);
+  }
+
+  // 화면의 위아래 top과 bottom(픽셀) 사이로 보이는 전장의 네 귀퉁이. 왼쪽 위부터 시계 방향이다
+  corners(top, bottom) {
+    const high = Math.max(top, this.toScreen(0, -HALF_DEPTH).y);
+    const low = Math.max(high, Math.min(bottom, this.toScreen(0, HALF_DEPTH).y));
+    return [[0, high], [this.width, high], [this.width, low], [0, low]].map(([px, py]) => this.ground(px, py));
   }
 
   compose() {
@@ -97,11 +136,17 @@ export class Camera {
     const e = m[9] - ny * m[11];
     const f = m[13] + height * m[5] - ny * w;
     const det = a * e - b * d;
-    return { x: (b * f - c * e) / det, y: (c * d - a * f) / det };
+    return { x: (b * f - c * e) / det + (height ? 0 : this.slide), y: (c * d - a * f) / det };
   }
 
+  // 언덕 앞의 전장을 가리키는지
+  onField(px, py) {
+    return this.ground(px, py, BASE_HEIGHT).y > CLIFF;
+  }
+
+  // 전장에 있는 것은 민 만큼 옮겨 보인다
   toScreen(x, y, height = 0) {
-    const [nx, ny] = projectPoint(this.matrix, x, height, y);
+    const [nx, ny] = projectPoint(this.matrix, x - (y > CLIFF ? this.slide : 0), height, y);
     return { x: ((nx + 1) / 2) * this.width, y: ((1 - ny) / 2) * this.height };
   }
 }

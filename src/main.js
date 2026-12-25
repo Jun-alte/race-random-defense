@@ -10,6 +10,7 @@ import {
 import { Match } from './rules/match.js';
 import { Story } from './story.js';
 import { Camera } from './view/camera.js';
+import { Follow } from './view/follow.js';
 import { ARM_KEYS, CARD_KEYS, Hud } from './view/hud.js';
 import { BASE_FRONT, BASE_HEIGHT, cellAt, cellX, cellY } from './view/layout.js';
 import { projectPoint } from './view/matrix.js';
@@ -25,6 +26,10 @@ function runDefense() {
   const LATE_SECONDS = 360; // #late-종족으로 열 때 미리 진행해 두는 시간
   const ENDING_TIME = 2000; // 탑이 무너지는 모습을 보여 주는 시간 (ms)
   const SPEEDS = [1, 2, 4];
+  const SIDE_KEYS = { KeyA: -1, ArrowLeft: -1, KeyD: 1, ArrowRight: 1 }; // 전장을 좌우로 옮겨 보는 자판의 자리
+  const SCROLL_SPEED = 0.6; // 그때 1초에 화면 폭의 이만큼 움직인다
+  const RIM = 12; // 포인터를 전장의 좌우 끝에서 이만큼(픽셀) 안에 두어도 움직인다
+  const RIM_WAIT = 200; // 스쳐 지나갈 때는 움직이지 않게 기다리는 시간 (ms)
   const PENDING = '앞서 한 조작이 적용되고 있습니다.'; // 온라인에서 보낸 조작을 기다리는 동안 같은 것을 또 하려 할 때
   const NORMAL = 1; // 처음에 골라 두는 상대 (BOT_LEVELS의 번호)
   const ONLINE = BOT_LEVELS.length; // 상대 고르개에서 온라인의 번호
@@ -44,12 +49,14 @@ function runDefense() {
   }
   const scene = new Scene(renderer);
   const camera = new Camera();
+  const follow = new Follow();
   const sound = new Sound();
 
   // placing: 지으려고 카드에서 고른 건물의 종류(광산은 MINE). 없으면 null
   // selected: 고른 내 건물의 칸, foe: 보고 있는 상대 건물의 칸, hover: 포인터가 가리키는 칸, lifted: 끌고 있는 건물의 칸. 없으면 -1
   // proven: 고른 카드로 하나를 지었는지. 그 뒤로는 정보 창을 비워 업그레이드가 보이게 한다, peeked: 이 판에서 상대 건물을 눌러 봤는지
-  const ui = { placing: null, proven: false, selected: -1, foe: -1, hover: -1, lifted: -1, peeked: false };
+  // looked: 이 판에서 전장을 옮겨 봤는지
+  const ui = { placing: null, proven: false, selected: -1, foe: -1, hover: -1, lifted: -1, peeked: false, looked: false };
   let mode = 'menu'; // menu 메뉴, watch 구경, seek 상대를 기다림, play 하는 중, pause 멈춤, over 결과
   let game; // LocalGame이나 Duel
   let match; // game.match
@@ -69,6 +76,8 @@ function runDefense() {
   let endsAt = 0; // 결과를 보여 줄 때
   let record = null; // 이번 판까지 쌓은 전적
   let press = null; // 누르고 있는 포인터가 하려는 일
+  const sideKeys = new Set(); // 누르고 있는 SIDE_KEYS의 자판
+  let rim = { way: 0, since: 0 }; // 포인터가 전장의 왼쪽(-1)이나 오른쪽(1) 끝에 있는지와 거기 닿은 때
 
   // 저장소가 막힌 곳에서도 게임은 되어야 한다
   const recall = (key) => {
@@ -120,6 +129,8 @@ function runDefense() {
     useSelected,
     upgrade: (which) => order('upgrade', which),
     dropBomb,
+    pressMap,
+    toFight,
     changeSpeed: () => {
       speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
       pace = speed;
@@ -146,6 +157,7 @@ function runDefense() {
     const [, above] = projectPoint(camera.whole, 0, BASE_HEIGHT, BASE_FRONT);
     const [, below] = projectPoint(camera.whole, 0, 0, -HALF_DEPTH);
     hud.placeNote(((2 - above - below) / 4) * innerHeight);
+    hud.placeMap(((1 - projectPoint(camera.whole, 0, 0, 0)[1]) / 2) * innerHeight);
   }
 
   // told: 이어하는 판이면 그때까지의 흐름
@@ -164,7 +176,8 @@ function runDefense() {
     ending = '';
     saveAt = performance.now() + saveEvery;
     camera.zoom = 1;
-    ui.peeked = false;
+    follow.reset();
+    Object.assign(ui, { peeked: false, looked: false });
     cancel();
     scene.reset();
     hud.showLesson(null);
@@ -551,6 +564,48 @@ function runDefense() {
     else order('move', from, to);
   }
 
+  // ---- 전장을 좌우로 옮겨 보기 ----
+
+  // 사람이 옮겼으므로, 돌아가라고 할 때까지 싸움을 따라가지 않는다
+  function lookAround() {
+    follow.on = false;
+    ui.looked = true;
+  }
+
+  function nudge(pixels) {
+    camera.nudge(pixels);
+    lookAround();
+  }
+
+  // 확대를 풀고 싸움을 다시 따라간다
+  function toFight() {
+    camera.zoom = 1;
+    camera.compose();
+    follow.on = true;
+  }
+
+  // 작은 지도를 누르거나 끈다
+  function pressMap(e) {
+    if (e.button !== 0) return;
+    hold('map', e);
+    lookOnMap(e);
+  }
+
+  function lookOnMap(e) {
+    camera.center(hud.mapX(e.clientX));
+    lookAround();
+  }
+
+  // 자판을 누르고 있거나 포인터를 전장의 끝에 대고 있으면 그쪽으로 옮기고, 아니면 싸움을 따라간다
+  function moveView(now, seconds) {
+    const pushed = rim.way && now - rim.since > RIM_WAIT ? rim.way : 0;
+    const way = Math.sign([...sideKeys].reduce((sum, code) => sum + SIDE_KEYS[code], pushed));
+    if (way && canLook()) nudge(way * innerWidth * SCROLL_SPEED * seconds);
+    follow.step(camera, match, game.me, seconds);
+  }
+
+  const canLook = () => mode === 'play' || mode === 'watch';
+
   // ---- 포인터가 가리키는 칸 ----
 
   // 내 기지는 늘 화면 왼쪽에 있다. 내가 1번 진영이면 좌우를 뒤집어 보므로 x의 부호가 규칙과 반대다.
@@ -591,7 +646,11 @@ function runDefense() {
   function point(e) {
     ui.hover = -1;
     let foe = -1;
-    if (mode === 'play' && overField(e)) {
+    const inside = overField(e);
+    const field = inside && canLook() && camera.onField(e.clientX, e.clientY);
+    const way = !field || press || e.pointerType !== 'mouse' ? 0 : e.clientX < RIM ? -1 : e.clientX >= innerWidth - RIM ? 1 : 0;
+    if (way !== rim.way) rim = { way, since: performance.now() };
+    if (mode === 'play' && inside) {
       const spot = [e.clientX, e.clientY];
       if (ui.lifted >= 0) {
         ui.hover = groundCell(...spot);
@@ -601,7 +660,8 @@ function runDefense() {
         foe = buildingCell(...spot, 1 - game.me);
       }
     }
-    canvas.style.cursor = ui.lifted >= 0 ? 'grabbing' : ui.hover >= 0 || foe >= 0 ? 'pointer' : '';
+    const dragging = ui.lifted >= 0 || (press?.moved && press.field);
+    canvas.style.cursor = dragging ? 'grabbing' : ui.hover >= 0 || foe >= 0 ? 'pointer' : field ? 'grab' : '';
   }
 
   // 손가락을 여럿 대면 첫 손가락만 따른다. 섞이면 한 손가락으로 든 건물을 다른 손가락이 빼앗는다
@@ -614,7 +674,7 @@ function runDefense() {
     if (e.button !== 0) return;
     const cell = mode === 'play' ? buildingCell(e.clientX, e.clientY) : -1;
     const open = mode === 'play' && openCell(e.clientX, e.clientY) >= 0;
-    hold(cell >= 0 && !open ? 'building' : 'ground', e, { cell });
+    hold(cell >= 0 && !open ? 'building' : 'ground', e, { cell, field: canLook() && camera.onField(e.clientX, e.clientY) });
   });
 
   addEventListener('pointermove', (e) => {
@@ -629,7 +689,11 @@ function runDefense() {
       }
       if (press.type === 'ground' && press.cell >= 0) {
         if (!stays(press, e)) lift();
+      } else if (press.moved && press.field) {
+        camera.drag(press.lastX, press.lastY, e.clientX, e.clientY);
+        lookAround();
       } else if (press.moved && press.type === 'ground') camera.pan(e.clientX - press.lastX, e.clientY - press.lastY);
+      else if (press.type === 'map') lookOnMap(e);
       press.lastX = e.clientX;
       press.lastY = e.clientY;
     }
@@ -654,7 +718,7 @@ function runDefense() {
     const done = press;
     if (!done || e.button !== 0) return;
     press = null;
-    if (mode === 'play') {
+    if (mode === 'play' && done.type !== 'map') {
       const inField = overField(e);
       const cell = inField ? groundCell(e.clientX, e.clientY) : -1;
       if (done.type === 'card') {
@@ -684,11 +748,16 @@ function runDefense() {
     e.preventDefault();
     cancel();
   });
+  // 옆으로 굴리면(터치패드나 Shift) 전장을 옆으로 옮긴다
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
-    camera.zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY);
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && canLook()) nudge(e.deltaX);
+    else camera.zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY);
   }, { passive: false });
 
+  addEventListener('keyup', (e) => sideKeys.delete(e.code));
+  addEventListener('blur', () => sideKeys.clear());
+  document.documentElement.addEventListener('pointerleave', () => { rim = { way: 0, since: 0 }; });
   addEventListener('keydown', (e) => {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'Escape') {
@@ -697,8 +766,10 @@ function runDefense() {
       if (mode === 'seek') return stopSeeking();
       if (mode === 'pause') return setMode('play');
     }
-    if (mode !== 'play') return;
     // 한글 자판에서도 되도록 글자가 아니라 자판의 자리(code)를 본다. 숫자판의 숫자도 된다
+    if (canLook() && SIDE_KEYS[e.code]) sideKeys.add(e.code);
+    else if (canLook() && e.code === 'KeyS') toFight();
+    if (mode !== 'play') return;
     const card = Object.keys(CARD_KEYS).indexOf(e.code.replace('Numpad', 'Digit'));
     if (card >= 0) {
       const kind = RACES[mine().race].kinds.flat()[card];
@@ -793,14 +864,16 @@ function runDefense() {
     const part = resting || match.winner >= 0 ? 1 : debt;
     clock = match.tick + part;
 
+    moveView(now, passed);
     // 그림을 새로 만들 때 같은 캔버스를 쓸 수 있으므로 장면보다 먼저 부른다
     const ahead = plan();
     hud.update({
-      match, me: game.me, plan: ahead, mode, ui, speed, fps,
+      match, me: game.me, plan: ahead, mode, ui, speed, fps, camera,
+      fight: follow.on && camera.zoom === 1 ? null : follow.spot,
       waiting: [...ahead.cells].map((cell) => onScreen(cell, 1)),
       stalled: game.state === 'wait',
     });
-    sound.update({ match, mode, speed, me: game.me });
+    sound.update({ match, mode, speed, me: game.me, slide: camera.slide });
     scene.draw(match, camera, {
       time: now / 1000,
       part,
@@ -843,7 +916,7 @@ function runDefense() {
 
   // 시험할 때 콘솔에서 상태를 본다
   window.defense = {
-    game: () => game, match: () => match, mode: () => mode, story: () => story, ui, camera, renderer, scene, sound, start: startMatch,
+    game: () => game, match: () => match, mode: () => mode, story: () => story, ui, camera, follow, renderer, scene, sound, start: startMatch,
   };
 
   hud.showSound(sound.muted);

@@ -38,7 +38,7 @@ async function scenario() {
   checkLayout('도감 기계족');
   const pressed = () => $('codexTabs').querySelector('[aria-pressed=true]').textContent;
   press($('codexTabs').lastElementChild); await frames();
-  check('도감의 규칙 칸', pressed() === '규칙' && entries().length === 8 && entries().every((el) => el.querySelector('img').src.startsWith('data:image/png')), `${pressed()}, ${entries().length}칸`);
+  check('도감의 규칙 칸', pressed() === '규칙' && entries().length === 9 && entries().every((el) => el.querySelector('img').src.startsWith('data:image/png')), `${pressed()}, ${entries().length}칸`);
   check('규칙에 업그레이드, 폭탄, 골드 상자가 있다', ['업그레이드QW', '폭탄B', '골드 상자'].every((title) => entries().some((el) => el.querySelector('h4').textContent === title)), entries().map((el) => el.querySelector('h4').textContent).join());
   check('종족의 규칙과 속성은 치운다', !$('codexRule').textContent && !$('codexGems').children.length);
   checkLayout('도감 규칙');
@@ -169,9 +169,9 @@ async function scenario() {
   me().gold = 200;
   const from0 = [innerWidth * 0.55, innerHeight * 0.75];
   canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -600, clientX: 400, clientY: 300 })); await frames();
-  const seen = d.camera.panX;
+  const under0 = d.camera.ground(...from0).x; // 잡은 땅은 포인터를 따라온다
   await drag(from0, [innerWidth * 0.45, innerHeight * 0.75]);
-  check('카드를 들고도 화면을 끌어 옮길 수 있다', d.camera.panX !== seen && d.ui.placing === bones);
+  check('카드를 들고도 화면을 끌어 옮길 수 있다', Math.abs(d.camera.ground(innerWidth * 0.45, innerHeight * 0.75).x - under0) < 0.3 && d.ui.placing === bones);
   canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 5000, clientX: 400, clientY: 300 })); await frames();
   rightClick();
 
@@ -291,11 +291,12 @@ async function scenario() {
   // ---- 확대와 옮기기 ----
   canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -600, clientX: 400, clientY: 300 })); await frames();
   check('휠로 확대', d.camera.zoom > 1.5, d.camera.zoom.toFixed(2));
-  const panned = d.camera.panX;
   const from = [innerWidth * 0.7, innerHeight * 0.75];
+  const held = d.camera.ground(...from).x;
   const touched = under(...from);
   await drag(from, [innerWidth * 0.6, innerHeight * 0.75]);
-  check('빈 바닥을 끌어 화면 옮기기', Number.isFinite(d.camera.panX) && d.camera.panX < panned, `${touched.id} ${panned.toFixed(3)} > ${d.camera.panX.toFixed(3)}`);
+  const now = d.camera.ground(innerWidth * 0.6, innerHeight * 0.75).x;
+  check('빈 바닥을 끌어 화면 옮기기', Math.abs(now - held) < 0.3, `${touched.id} ${held.toFixed(1)} → ${now.toFixed(1)}`);
   canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 5000, clientX: 400, clientY: 300 })); await frames();
   check('휠로 축소하면 처음 화면', d.camera.zoom === 1 && Math.abs(d.camera.panX) < 1e-9);
 

@@ -7,6 +7,7 @@ import {
   MINER_COST, MINER_PERIOD, MINE_COST, RACES, ROWS, SPAWN_EVERY, SPAWN_INCOME, TICK_RATE, TOWER_HP, UNITS, UNITS_PER_BUILDING,
   UPGRADES, UPGRADE_COST, UPGRADE_POWER, WALL, WALL_HP,
 } from '../rules/data.js';
+import { FieldMap } from './map.js';
 import { Report, clockText } from './report.js';
 
 // 건물 카드를 고르는 키. 자판의 자리(code)와 카드에 적는 글자다
@@ -60,7 +61,8 @@ const RULE_NOTES = [
   ['폭탄', 'B', ['bomb'], `${BOMB_OPENS} 한 번 쓸 수 있습니다. 전장의 가운데부터 우리 쪽 끝까지 들어온 적이 모두 쓰러집니다.`],
   ['골드 상자', '', ['chest'], `전장 한가운데에 나타나 ${CHEST_WAIT / TICK_RATE}초 뒤에 열립니다. 그때 가장 가까이 있는 쪽이 ${CHEST_GOLD}골드를 얻습니다. 센 건물을 그 줄로 옮기면 차지하기 쉽습니다.`],
   ['성벽과 탑', '', ['tower-kingdom-0'], `탑이 먼저 무너지는 쪽이 집니다. 성벽은 길마다 따로 무너지고, 비행 유닛은 성벽을 넘어가는 대신 탑에 피해를 덜 줍니다. ${CRUMBLE_FROM / TICK_RATE / 60}분이 지나면 양쪽 탑이 저절로 조금씩 무너집니다.`],
-  ['조작', '', ['banner'], '건물은 숫자 키로도 고릅니다. 고른 것은 오른쪽 버튼이나 Esc로 내려놓고, 고른 것이 없을 때 Esc를 누르면 멈춥니다. 마우스 휠로 확대하고, 확대한 화면은 끌어서 옮깁니다.'],
+  ['전장 보기', 'A S D', ['banner'], '전장은 화면보다 넓고, 화면은 싸움을 따라갑니다. 전장을 끌거나 A와 D를 누르거나 아래의 작은 지도를 누르면 다른 곳을 봅니다. S를 누르면 싸움으로 돌아갑니다. 마우스 휠로 확대합니다.'],
+  ['조작', '', ['minerKing'], '건물은 숫자 키로도 고릅니다. 고른 것은 오른쪽 버튼이나 Esc로 내려놓고, 고른 것이 없을 때 Esc를 누르면 멈춥니다.'],
 ];
 const LESSON_UNTIL = FIRST_SPAWN + 5 * TICK_RATE; // 유닛이 싸우는 자리까지 오기 전에 규칙 안내를 치운다
 const PEEK_UNTIL = 180 * TICK_RATE; // 상대 건물을 눌러 볼 수 있다고 알려 주는 동안
@@ -71,6 +73,7 @@ const BOMB_ADVICE = 25; // 우리 성벽을 넘어온 적이 이만큼이면 폭
 const CRUMBLE_NOTICE = 60 * TICK_RATE; // 탑이 저절로 무너지기 시작하는 것을 이만큼 앞서 알린다
 const UPGRADE_SHARE = 0.08; // 업그레이드의 값이 건물에 쓴 골드의 이만큼 아래면 권한다. 이보다 이르면 건물을 짓는 편이 낫다 (bot.js의 arms)
 const SPARE_GOLD = 2 * BUILD_COST[1]; // 이만큼 쌓였으면 더 비싼 건물을 지으라고 한다. 싼 건물만 짓는 사람은 다 쓰지 못하고 진다
+const OFF_SCREEN = 8; // 싸움이 화면의 좌우 끝에서 이만큼 안쪽에 있어도 화면 밖으로 친다
 const LANE_NAMES = ['맨 위', '위쪽', '가운데', '아래쪽', '맨 아래'].map((name) => `${name} 길`); // 0번 줄부터
 
 // 건물이 유닛에게 더해 주는 힘. match.power가 준 것이나 ELEMENTS의 한 줄을 넘긴다
@@ -122,6 +125,7 @@ export class Hud {
   #seen = null; // 지난 프레임에 본 판의 모습. 소식은 이것과 견주어 찾는다
   #news = []; // 차례로 띄울 소식 { tone, text, since 띄우기 시작한 때 }
   #report; // 결과 화면의 표와 그래프
+  #map; // 전장의 작은 지도
   #comma = new Intl.NumberFormat('ko-KR');
 
   constructor(renderer, actions) {
@@ -129,6 +133,9 @@ export class Hud {
     const at = this.#at;
     for (const el of document.querySelectorAll('[id]')) at[el.id] = el;
     this.#report = new Report({ versus: at.versus, graph: at.graph, plot: at.plot, scale: at.plotScale, spot: at.plotSpot, lesson: at.resultLesson });
+
+    this.#map = new FieldMap(at.map);
+    at.map.addEventListener('pointerdown', actions.pressMap);
 
     const letters = Object.values(CARD_KEYS);
     const most = Math.max(...Object.values(RACES).map(({ kinds }) => kinds.flat().length));
@@ -163,6 +170,7 @@ export class Hud {
       [[at.infoAction], actions.useSelected],
       [[at.speed], actions.changeSpeed],
       [[at.bomb], actions.dropBomb],
+      [[at.toFight], actions.toFight],
       [[at.stop], actions.pause],
       [[at.resume], actions.resume],
       [[at.restart], actions.restart],
@@ -185,7 +193,7 @@ export class Hud {
     });
     at.lessonClose.addEventListener('click', () => { at.lesson.hidden = true; });
     // 마우스로 누른 버튼에 초점이 남으면 다른 곳을 보고 있어도 Space나 Enter가 그 버튼을 누른다. 초점은 키보드로만 옮긴다.
-    for (const area of [at.tray, at.sound, at.lesson]) area.addEventListener('mousedown', (e) => e.preventDefault());
+    for (const area of [at.tray, at.sound, at.lesson, at.toFight]) area.addEventListener('mousedown', (e) => e.preventDefault());
 
     [...BOT_LEVELS.map(({ name }) => name), '온라인'].forEach((name, i) => {
       const label = document.createElement('label');
@@ -250,6 +258,17 @@ export class Hud {
   // 안내 글을 띄울 높이. 기지와 전장 사이의 절벽이라 어느 쪽도 가리지 않는다
   placeNote(y) {
     document.body.style.setProperty('--cliff', `${Math.round(y)}px`);
+  }
+
+  // 작은 지도를 창에 맞추고, 싸움이 있는 쪽을 가리키는 단추를 띄울 높이(전장의 한가운데)를 정한다
+  placeMap(y) {
+    document.body.style.setProperty('--field', `${Math.round(y)}px`);
+    this.#map.fit();
+  }
+
+  // 작은 지도에서 화면의 가로 위치가 가리키는 전장의 x
+  mapX(clientX) {
+    return this.#map.xAt(clientX);
   }
 
   // 처음 해 보는 종족의 고유 규칙을 빈 전장 위에 띄운다. null이면 치운다. 유닛이 나오면 저절로 사라진다.
@@ -345,7 +364,8 @@ export class Hud {
 
   // 프레임마다 부른다. 바뀐 값만 화면에 쓴다.
   // plan: 보낸 조작까지 셈한 내 진영, waiting: 적용을 기다리는 칸의 화면 위치, stalled: 상대의 신호가 끊겼는지
-  update({ match, me: side, plan, waiting, stalled, mode, ui, speed, fps }) {
+  // fight: 싸움이 벌어지는 전장의 x. 화면이 저절로 따라가고 있으면 null
+  update({ match, me: side, plan, waiting, stalled, mode, ui, speed, fps, camera, fight }) {
     const at = this.#at;
     const put = this.#put;
     const now = performance.now();
@@ -359,6 +379,7 @@ export class Hud {
     if (mode !== 'play' && mode !== 'pause') return;
 
     const me = match.sides[side];
+    this.#showView(match, side, camera, fight, now);
     this.#showBase(me, '우리', at.homeRace, at.homeBar, at.homeHp, at.homeWalls);
     this.#showBase(match.sides[1 - side], '상대', at.foeRace, at.foeBar, at.foeHp, at.foeWalls);
     this.#showPerks(at.homePerks, me, match.canBomb(side));
@@ -405,6 +426,19 @@ export class Hud {
     put(at.tip, stalled ? '' : text);
     const tone = refused ? 'bad' : news?.tone ?? '';
     if (at.tip.dataset.tone !== tone) at.tip.dataset.tone = tone;
+  }
+
+  // 작은 지도에 지금 보이는 곳을 그리고, 싸움이 화면 밖에 있으면 그쪽 끝에 단추를 띄운다
+  #showView(match, side, camera, fight, now) {
+    const { toFight, tray, status } = this.#at;
+    const view = camera.corners(tray.offsetHeight, camera.height - status.offsetHeight);
+    this.#map.draw(match, side, view, now);
+    const [left, right] = [Math.max(view[0].x, view[3].x), Math.min(view[1].x, view[2].x)];
+    let way = '';
+    if (fight !== null && fight < left + OFF_SCREEN && (camera.zoom > 1 || camera.slide > -camera.reach)) way = 'left';
+    else if (fight !== null && fight > right - OFF_SCREEN && (camera.zoom > 1 || camera.slide < camera.reach)) way = 'right';
+    toFight.hidden = !way;
+    if (way && toFight.dataset.way !== way) toFight.dataset.way = way;
   }
 
   // ---- 도감 ----
@@ -874,6 +908,9 @@ export class Hud {
     }
     if (army.length > 3 && !ui.peeked && match.tick < PEEK_UNTIL && match.sides[1 - side].cells.some(Boolean)) {
       return '상대 건물을 누르면 어떤 유닛이 어느 길로 나오는지 볼 수 있습니다.';
+    }
+    if (army.length > 3 && !ui.looked && match.tick < PEEK_UNTIL) {
+      return '전장은 화면보다 넓습니다. 전장을 끌거나 A와 D를 누르면 좌우를 볼 수 있습니다.';
     }
     return '';
   }

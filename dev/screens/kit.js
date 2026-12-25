@@ -91,6 +91,8 @@ const statsOf = () => Object.fromEntries([...$('infoStats').children].map((row) 
 const gemsIn = (el) => [...el.querySelectorAll('.gem')].reduce((sum, g) => sum | (LAYOUT.ELEMENTS[g.dataset.gem]?.bit ?? 0), 0);
 // 아무 일도 일어나지 않게 상대를 세워 둔다
 const calm = () => { if (d.game().bot) d.game().bot = null; };
+// 이제부터 건물에서 유닛이 나오지 않게 한다. 화면에는 늘 19초쯤 남은 것으로 보인다
+const noSpawn = () => setInterval(() => { d.match().spawnAt = d.match().tick + 19 * LAYOUT.TICK_RATE; }, 100);
 
 // 안내 글이 기지와 전장 사이의 절벽을 벗어난 만큼 [위, 아래]. 벗어나지 않았으면 null
 const level = (x, y, height) => d.camera.toScreen(x, y, height);
@@ -138,7 +140,9 @@ function problems() {
     const [front, edge] = [level(0, BASE_FRONT, HILL).y, level(0, HALF_DEPTH, 0).y];
     if (roof < under - 1) found.push(`위쪽 판이 기지를 가림 ${(under - roof).toFixed(0)}`);
     if (edge > over + 1) found.push(`아래쪽 판이 전장을 가림 ${(edge - over).toFixed(0)}`);
-    if (level(LAYOUT.cellX(0, COLUMNS - 1) - 2.3, BASE_FRONT, HILL).x < -1 || level(-EDGE, HALF_DEPTH, 0).x < -1) found.push('기지나 전장이 창 밖');
+    if (level(LAYOUT.cellX(0, COLUMNS - 1) - 2.3, BASE_FRONT, HILL).x < -1) found.push('기지가 창 밖');
+    const unit = level(1, HALF_DEPTH, 0).x - level(0, HALF_DEPTH, 0).x; // 전장의 앞쪽 끝에서 1이 차지하는 픽셀
+    if (level(-EDGE, HALF_DEPTH, 0).x + (d.camera.slide + d.camera.reach) * unit < -1) found.push('끝까지 밀어도 전장의 끝이 창 밖');
     const info = $('info');
     if (shown(info)) {
       const r = info.getBoundingClientRect();
@@ -157,7 +161,7 @@ function problems() {
       if (off) found.push(`${id}이 절벽을 벗어남 ${off}`);
     }
   }
-  const boxes = ['purse', 'cards', 'info', 'infoEmpty', 'speed', 'stop', 'leave', 'bomb', 'sound', 'meter', 'tip', 'band', 'lesson', 'home', 'clock', 'foe', 'intro', 'rivalPicks', 'rivalNote', 'races']
+  const boxes = ['purse', 'cards', 'info', 'infoEmpty', 'speed', 'stop', 'leave', 'bomb', 'sound', 'meter', 'tip', 'band', 'lesson', 'toFight', 'home', 'clock', 'map', 'crowd', 'foe', 'intro', 'rivalPicks', 'rivalNote', 'races']
     .map((id) => $(id)).concat([...document.querySelectorAll('claude-share')]).filter((el) => el && shown(el) && !el.closest('[inert]') && !(el.id === 'tip' && !el.textContent)); // 창에 덮인 것은 겹쳐도 된다
   boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => {
     if (a.contains(b) || b.contains(a)) return;
