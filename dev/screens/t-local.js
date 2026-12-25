@@ -321,6 +321,7 @@ async function scenario() {
     check('성벽은 길마다 한 토막씩', $('homeWalls').children.length === 5 && $('homeWalls').children[0].title.startsWith('맨 위 길의 우리 성벽') && $('foeWalls').children[4].title.startsWith('맨 아래 길의 상대 성벽'), $('homeWalls').children[0].title);
     me().walls = [WALL_HP, WALL_HP / 2, 0.004 * WALL_HP, WALL_HP, WALL_HP]; await frames();
     check('깎인 성벽', marks('homeWalls') === '1.000,0.500,0.004,1.000,1.000' && $('homeWalls').children[2].title.endsWith('0.4%'), marks('homeWalls'));
+    me().walls[2] = WALL_HP / 4; // 그사이 들어온 적에게 무너져서 아래 소식의 차례가 달라지지 않게
 
     // 진짜 규칙으로 상대 성벽 한 토막을 무너뜨린다
     foe().walls[1] = 60; // 거의 무너진 토막
@@ -334,7 +335,7 @@ async function scenario() {
     // 우리 성벽이 무너진 것은 나쁜 소식이라, 먼저 와서 기다리던 상대의 폭탄보다 앞서 뜬다
     const wanted = ['위쪽 길의 상대 성벽이 무너졌습니다.', '맨 위 길의 우리 성벽이 무너졌습니다.', '맨 아래 길의 우리 성벽이 무너졌습니다.', '이제 상대도 폭탄을', '이제 폭탄을 쓸 수 있습니다.'];
     check('소식이 급한 차례로 뜨고 사라진다', wanted.every((line, i) => news[i]?.startsWith(line)) && news.length === 6, news.join(' → '));
-    check('무너진 성벽은 비어 있다', marks('homeWalls') === 'x,0.500,0.004,1.000,x', marks('homeWalls'));
+    check('무너진 성벽은 비어 있다', marks('homeWalls').split(',').map((mark) => (mark === 'x' ? 'x' : 'o')).join('') === 'xooox', marks('homeWalls')); // 나머지는 적이 조금 깎았을 수 있다
     d.match().chest = -1; d.match().chestAt = CRUMBLE_FROM + 600;
     await frames(3); await until(() => $('tip').dataset.tone === '', 15000); // 상자 소식이 떠 있으면 지나갈 때까지
     d.match().tick = CRUMBLE_FROM - 60 * LAYOUT.TICK_RATE - 30; d.match().spawnAt = CRUMBLE_FROM + 300;

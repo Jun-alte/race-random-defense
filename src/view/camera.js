@@ -27,6 +27,7 @@ export class Camera {
 
   // 두 기지와 전장의 앞뒤가 다 들어오는 가장 가까운 거리를 찾는다
   fit(width, height, top = 0, bottom = 0) {
+    if (!(width > 0 && height > 0)) return; // 숨겨 둔 창이다. 크기가 생기면 다시 맞춘다
     this.width = width;
     this.height = height;
     this.top = top;

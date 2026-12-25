@@ -144,6 +144,7 @@ function runDefense() {
   const theirs = () => match.sides[1 - game.me];
 
   function setMode(next) {
+    if (mode === 'watch' || next === 'watch') follow.on = true; // 구경하면서 옮겨 본 화면은 드나들 때 싸움으로 돌아간다
     mode = next;
     hud.setMode(next);
     layout();
@@ -582,6 +583,7 @@ function runDefense() {
     camera.zoom = 1;
     camera.compose();
     follow.on = true;
+    rim.since = Infinity; // 포인터가 아직 창의 끝에 있으면 곧바로 다시 밀린다. 한 번 벗어났다가 올 때까지 기다린다
   }
 
   // 작은 지도를 누르거나 끈다
@@ -598,7 +600,7 @@ function runDefense() {
 
   // 자판을 누르고 있거나 포인터를 전장의 끝에 대고 있으면 그쪽으로 옮기고, 아니면 싸움을 따라간다
   function moveView(now, seconds) {
-    const pushed = rim.way && now - rim.since > RIM_WAIT ? rim.way : 0;
+    const pushed = rim.way && !press && now - rim.since > RIM_WAIT ? rim.way : 0;
     const way = Math.sign([...sideKeys].reduce((sum, code) => sum + SIDE_KEYS[code], pushed));
     if (way && canLook()) nudge(way * innerWidth * SCROLL_SPEED * seconds);
     follow.step(camera, match, game.me, seconds);
@@ -648,8 +650,9 @@ function runDefense() {
     let foe = -1;
     const inside = overField(e);
     const field = inside && canLook() && camera.onField(e.clientX, e.clientY);
-    const way = !field || press || e.pointerType !== 'mouse' ? 0 : e.clientX < RIM ? -1 : e.clientX >= innerWidth - RIM ? 1 : 0;
-    if (way !== rim.way) rim = { way, since: performance.now() };
+    const way = !field || e.pointerType !== 'mouse' ? 0 : e.clientX < RIM ? -1 : e.clientX >= innerWidth - RIM ? 1 : 0;
+    // 전장을 끌다가 닿은 끝이면, 놓은 뒤에 끌던 것과 반대로 밀리지 않게 한 번 벗어났다가 올 때까지 기다린다
+    if (way !== rim.way) rim = { way, since: press ? Infinity : performance.now() };
     if (mode === 'play' && inside) {
       const spot = [e.clientX, e.clientY];
       if (ui.lifted >= 0) {
@@ -674,7 +677,7 @@ function runDefense() {
     if (e.button !== 0) return;
     const cell = mode === 'play' ? buildingCell(e.clientX, e.clientY) : -1;
     const open = mode === 'play' && openCell(e.clientX, e.clientY) >= 0;
-    hold(cell >= 0 && !open ? 'building' : 'ground', e, { cell, field: canLook() && camera.onField(e.clientX, e.clientY) });
+    hold(cell >= 0 && !open ? 'building' : 'ground', e, { cell, field: cell < 0 && canLook() && camera.onField(e.clientX, e.clientY) });
   });
 
   addEventListener('pointermove', (e) => {
@@ -731,8 +734,8 @@ function runDefense() {
         else choose({ selected: done.cell });
       } else if (inField) {
         const open = openCell(e.clientX, e.clientY);
-        // 확대하지 않았거나 건물 위에서 누르면 화면이 끌리지 않는다. 그때는 자리를 벗어나지만 않으면 누른 것이다
-        const held = (camera.zoom === 1 || done.cell >= 0) && stays(done, e);
+        // 전장은 늘 끌리지만, 기지는 확대했을 때 빈 땅을 눌러야 끌린다. 끌리지 않는 곳에서는 자리를 벗어나지만 않으면 누른 것이다
+        const held = !done.field && (camera.zoom === 1 || done.cell >= 0) && stays(done, e);
         if (done.moved && !held) return point(e);
         const foe = buildingCell(e.clientX, e.clientY, 1 - game.me);
         if (open >= 0) buildAt(open, false);
@@ -755,9 +758,16 @@ function runDefense() {
     else camera.zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY);
   }, { passive: false });
 
-  addEventListener('keyup', (e) => sideKeys.delete(e.code));
-  addEventListener('blur', () => sideKeys.clear());
-  document.documentElement.addEventListener('pointerleave', () => { rim = { way: 0, since: 0 }; });
+  const leaveRim = () => { rim = { way: 0, since: 0 }; };
+  addEventListener('keyup', (e) => {
+    if (e.key === 'Meta') sideKeys.clear(); // 맥에서는 Cmd를 누른 동안 뗀 자판을 알려 주지 않는다
+    else sideKeys.delete(e.code);
+  });
+  addEventListener('blur', () => {
+    sideKeys.clear();
+    leaveRim();
+  });
+  document.documentElement.addEventListener('pointerleave', leaveRim);
   addEventListener('keydown', (e) => {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'Escape') {

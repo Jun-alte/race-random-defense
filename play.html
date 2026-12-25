@@ -672,7 +672,7 @@ const UNITS_PER_BUILDING = [5, 20, 40, 60];
 const LEVEL_POWER = [1, 1.2, 2, 3.5];
 // 종족마다 체력과 공격력에 곱하는 값: [1~3레벨, 전설]. 유닛 하나하나를 고치지 않고 종족끼리의 세기를 맞춘다.
 // 하나로는 맞지 않는다. 전설이 드문 '보통'끼리 맞추면 전설이 많은 '어려움'끼리가 크게 기울고, 거꾸로도 그렇다.
-const RACE_POWER = { undead: [1.22, 0.975], machine: [0.925, 1.06], kingdom: [0.835, 1.13], spirit: [1.1, 0.965] };
+const RACE_POWER = { undead: [1.135, 0.975], machine: [0.87, 1.355], kingdom: [0.95, 0.96], spirit: [1.1, 0.885] };
 
 const RISE_EVERY = 5; // 언데드: 적이 이만큼 쓰러질 때마다 해골병 하나가 일어난다
 const RISEN_TICKS = 12 * TICK_RATE; // 일어난 해골병이 싸우는 시간
@@ -3044,6 +3044,7 @@ class Camera {
 
   // 두 기지와 전장의 앞뒤가 다 들어오는 가장 가까운 거리를 찾는다
   fit(width, height, top = 0, bottom = 0) {
+    if (!(width > 0 && height > 0)) return; // 숨겨 둔 창이다. 크기가 생기면 다시 맞춘다
     this.width = width;
     this.height = height;
     this.top = top;
@@ -3238,7 +3239,7 @@ class Follow {
 const REDRAW = 100; // 화면이 움직이지 않는 동안 다시 그리는 간격 (ms)
 const UNIT_DOT = 2; // 유닛 하나를 찍는 점의 크기 (픽셀)
 const ALARM_TIME = 600; // 탑이 맞은 뒤 이만큼 깜빡인다 (ms)
-const MAP_COLORS = { field: '#4c6b4c', shade: 'rgb(14 38 30 / .55)', frame: '#fff', gold: '#ffd24a', rubble: 'rgb(14 38 30 / .8)' };
+const MAP_COLORS = { field: '#4c6b4c', shade: 'rgb(14 38 30 / .55)', frame: '#fff', gold: '#ffd24a', rubble: 'rgb(14 38 30 / .8)', aim: 'rgb(255 70 50 / .5)' };
 const MAP_SIDES = [ // 왼쪽의 우리, 오른쪽의 상대
   { land: '#3d6076', wall: '#5d9bff', unit: '#a9ccff' },
   { land: '#7a5549', wall: '#ff6a5c', unit: '#ffb0a8' },
@@ -3251,6 +3252,7 @@ class FieldMap {
   #height = 1;
   #drawnAt = 0;
   #drawnFor = ''; // 마지막으로 그린 화면의 자리
+  #match = null; // 마지막으로 그린 판
   #towers = [0, 0]; // 마지막으로 본 두 탑의 체력. 왼쪽이 먼저다
   #hitAt = [-Infinity, -Infinity]; // 탑이 맞아서 체력이 줄어든 것을 본 때
 
@@ -3278,12 +3280,17 @@ class FieldMap {
     return (((clientX - left) / width) * 2 - 1) * EDGE;
   }
 
-  // view는 지금 화면에 보이는 땅의 네 귀퉁이 { x, y }다. 왼쪽 위부터 시계 방향으로 적는다
-  draw(match, me, view, now) {
+  // view는 지금 화면에 보이는 땅의 네 귀퉁이 { x, y }다. 왼쪽 위부터 시계 방향으로 적는다. aiming이면 우리 폭탄이 닿는 곳을 붉게 칠한다
+  draw(match, me, view, now, aiming) {
     const seen = view.map(({ x }) => x.toFixed(1)).join();
     if (seen === this.#drawnFor && now - this.#drawnAt < REDRAW) return;
     this.#drawnFor = seen;
     this.#drawnAt = now;
+    if (match !== this.#match) { // 다른 판에서 본 체력과 견주지 않는다
+      this.#match = match;
+      this.#towers = [0, 0];
+      this.#hitAt = [-Infinity, -Infinity];
+    }
 
     const pen = this.#pen;
     const [width, height] = [this.#width, this.#height];
@@ -3307,6 +3314,10 @@ class FieldMap {
         pen.fillRect(px(way * WALL) - 1.5, top + tall * (1 - hp / WALL_HP), 3, (tall * hp) / WALL_HP); // 남은 체력만큼 아래부터 찬다
       });
     });
+    if (aiming) {
+      pen.fillStyle = MAP_COLORS.aim;
+      pen.fillRect(0, 0, px(BOMB_PAST), height);
+    }
     MAP_SIDES.forEach(({ unit }, k) => {
       const side = k === 0 ? me : 1 - me;
       pen.fillStyle = unit;
@@ -3832,10 +3843,11 @@ class Hud {
     put(at.meter, `${names} · 유닛 ${this.#comma.format(counts[0] + counts[1])}명 · ${fps}fps`);
     at.band.hidden = !stalled || mode !== 'play';
     this.#showWaiting(mode === 'play' ? waiting : []);
-    if (mode !== 'play' && mode !== 'pause') return;
+    if (mode !== 'play' && mode !== 'pause' && mode !== 'over') return;
+    this.#showView(match, side, camera, fight, now, this.aiming && !plan.bombed);
+    if (mode === 'over') return; // 결과 창 뒤에서는 지도만 다시 그린다. 창을 맞출 때마다 지워진다
 
     const me = match.sides[side];
-    this.#showView(match, side, camera, fight, now);
     this.#showBase(me, '우리', at.homeRace, at.homeBar, at.homeHp, at.homeWalls);
     this.#showBase(match.sides[1 - side], '상대', at.foeRace, at.foeBar, at.foeHp, at.foeWalls);
     this.#showPerks(at.homePerks, me, match.canBomb(side));
@@ -3885,10 +3897,10 @@ class Hud {
   }
 
   // 작은 지도에 지금 보이는 곳을 그리고, 싸움이 화면 밖에 있으면 그쪽 끝에 단추를 띄운다
-  #showView(match, side, camera, fight, now) {
+  #showView(match, side, camera, fight, now, aiming) {
     const { toFight } = this.#at;
     const view = camera.corners();
-    this.#map.draw(match, side, view, now);
+    this.#map.draw(match, side, view, now, aiming);
     const [left, right] = [Math.max(view[0].x, view[3].x), Math.min(view[1].x, view[2].x)];
     let way = '';
     if (fight !== null && fight < left + OFF_SCREEN && (camera.zoom > 1 || camera.slide > -camera.reach)) way = 'left';
@@ -6954,7 +6966,7 @@ const MODEL_FLOATS = 9; // 모델 하나: x, y, z, 방향, 크기(1번 진영은
 const CUBE_FLOATS = 12; // 상자 하나: x, y, z, yaw, 가로, 높이, 길이, pitch, r, g, b, 빛남
 const MARK_FLOATS = 9; // 바닥 표시 하나: x, z, 가로, 세로, r, g, b, a, 종류
 const GROUND_FLOATS = 7; // 땅의 꼭짓점 하나: 위치 3, 법선 3, 칠 1 (scenery.js의 buildTerrain)
-const MARK_KINDS = { cell: 0, ring: 1, disc: 2, lane: 3, glow: 2 }; // 셰이더에서 그리는 모양
+const MARK_KINDS = { cell: 0, ring: 1, disc: 2, lane: 3, zone: 4, glow: 2 }; // 셰이더에서 그리는 모양
 
 // 셰이더에서 쓰는 배치의 숫자
 const PLACE_GLSL = Object.entries({
@@ -7108,15 +7120,18 @@ void main() {
     float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.7;
     float soft = max(fwidth(d), 0.01);
     a = (1.0 - smoothstep(-soft, 0.0, d)) * mix(0.45, 1.0, smoothstep(-0.2 - soft, -0.2, d));
-  } else if (vKind == 3) {
-    // 성문에서 뻗은 길. 양옆에 줄이 있고, 화살표가 나아가는 쪽으로 흐른다. 가로가 음수면 -x로 뻗는다.
+  } else if (vKind >= 3) {
+    // 전장의 끝에서 뻗은 길. 양옆에 줄이 있고, 화살표가 나아가는 쪽으로 흐른다. 가로가 음수면 -x로 뻗는다.
+    // 3은 멀어질수록 옅어지고, 4는 끝까지 고르게 칠하고 끝에도 줄을 긋는다.
     vec2 p = vAt / vHalf;
     float ahead = (p.x + 1.0) * abs(vHalf.x);
     float beside = abs(p.y);
     float arrow = fract((ahead + beside * 1.8) / 3.6 - uTime * 0.8);
     arrow = smoothstep(0.58, 0.64, arrow) * (1.0 - smoothstep(0.94, 1.0, arrow)) * (1.0 - smoothstep(0.72, 0.8, beside));
     float line = smoothstep(0.88, 0.91, beside) * (1.0 - smoothstep(0.96, 0.99, beside));
-    a = (1.0 - smoothstep(-0.2, 1.0, p.x)) * max(0.26 * (1.0 - step(0.96, beside)), max(line, arrow));
+    float inside = 1.0 - step(0.96, beside);
+    if (vKind == 4) line = max(line, inside * step(2.0 * abs(vHalf.x) - 0.4, ahead));
+    a = (vKind == 4 ? 1.0 : 1.0 - smoothstep(-0.2, 1.0, p.x)) * max(0.26 * inside, max(line, arrow));
   } else {
     float r = length(vAt / vHalf);
     float soft = max(fwidth(r), 0.01);
@@ -7461,10 +7476,10 @@ class Renderer {
   }
 
   // 바닥 표시. (x, z)가 언덕 위면 언덕 높이에 깔린다. 아래 둘은 바닥이 아니라 유닛 위에 덧칠한다.
-  // 'lane'은 w가 음수면 -x쪽으로 뻗고, 'glow'는 그 둘레를 a만큼 밝힌다.
+  // 'lane'과 'zone'은 w가 음수면 -x쪽으로 뻗고, 'glow'는 그 둘레를 a만큼 밝힌다.
   mark(kind, x, z, w, d, r, g, b, a) {
     const { mirrored } = this;
-    const lane = kind === 'lane';
+    const lane = kind === 'lane' || kind === 'zone';
     const list = lane ? this.guides : kind === 'glow' ? this.glows : this.marks;
     const o = list.claim(MARK_FLOATS);
     const { data } = list;
@@ -8536,7 +8551,7 @@ class Scene {
     const long = EDGE + BOMB_PAST;
     const pulse = 0.55 + 0.12 * Math.sin(this.time * 6);
     for (let row = 0; row < ROWS; row++) {
-      this.renderer.mark('lane', outward(side) * (long / 2 - EDGE), laneY(row), outward(side) * long, LANE_WIDTH - 0.3, 0.9, 0.16, 0.06, pulse);
+      this.renderer.mark('zone', outward(side) * (long / 2 - EDGE), laneY(row), outward(side) * long, LANE_WIDTH - 0.3, 0.9, 0.16, 0.06, pulse);
     }
   }
 
@@ -9459,6 +9474,7 @@ function runDefense() {
   const theirs = () => match.sides[1 - game.me];
 
   function setMode(next) {
+    if (mode === 'watch' || next === 'watch') follow.on = true; // 구경하면서 옮겨 본 화면은 드나들 때 싸움으로 돌아간다
     mode = next;
     hud.setMode(next);
     layout();
@@ -9897,6 +9913,7 @@ function runDefense() {
     camera.zoom = 1;
     camera.compose();
     follow.on = true;
+    rim.since = Infinity; // 포인터가 아직 창의 끝에 있으면 곧바로 다시 밀린다. 한 번 벗어났다가 올 때까지 기다린다
   }
 
   // 작은 지도를 누르거나 끈다
@@ -9913,7 +9930,7 @@ function runDefense() {
 
   // 자판을 누르고 있거나 포인터를 전장의 끝에 대고 있으면 그쪽으로 옮기고, 아니면 싸움을 따라간다
   function moveView(now, seconds) {
-    const pushed = rim.way && now - rim.since > RIM_WAIT ? rim.way : 0;
+    const pushed = rim.way && !press && now - rim.since > RIM_WAIT ? rim.way : 0;
     const way = Math.sign([...sideKeys].reduce((sum, code) => sum + SIDE_KEYS[code], pushed));
     if (way && canLook()) nudge(way * innerWidth * SCROLL_SPEED * seconds);
     follow.step(camera, match, game.me, seconds);
@@ -9963,8 +9980,9 @@ function runDefense() {
     let foe = -1;
     const inside = overField(e);
     const field = inside && canLook() && camera.onField(e.clientX, e.clientY);
-    const way = !field || press || e.pointerType !== 'mouse' ? 0 : e.clientX < RIM ? -1 : e.clientX >= innerWidth - RIM ? 1 : 0;
-    if (way !== rim.way) rim = { way, since: performance.now() };
+    const way = !field || e.pointerType !== 'mouse' ? 0 : e.clientX < RIM ? -1 : e.clientX >= innerWidth - RIM ? 1 : 0;
+    // 전장을 끌다가 닿은 끝이면, 놓은 뒤에 끌던 것과 반대로 밀리지 않게 한 번 벗어났다가 올 때까지 기다린다
+    if (way !== rim.way) rim = { way, since: press ? Infinity : performance.now() };
     if (mode === 'play' && inside) {
       const spot = [e.clientX, e.clientY];
       if (ui.lifted >= 0) {
@@ -9989,7 +10007,7 @@ function runDefense() {
     if (e.button !== 0) return;
     const cell = mode === 'play' ? buildingCell(e.clientX, e.clientY) : -1;
     const open = mode === 'play' && openCell(e.clientX, e.clientY) >= 0;
-    hold(cell >= 0 && !open ? 'building' : 'ground', e, { cell, field: canLook() && camera.onField(e.clientX, e.clientY) });
+    hold(cell >= 0 && !open ? 'building' : 'ground', e, { cell, field: cell < 0 && canLook() && camera.onField(e.clientX, e.clientY) });
   });
 
   addEventListener('pointermove', (e) => {
@@ -10046,8 +10064,8 @@ function runDefense() {
         else choose({ selected: done.cell });
       } else if (inField) {
         const open = openCell(e.clientX, e.clientY);
-        // 확대하지 않았거나 건물 위에서 누르면 화면이 끌리지 않는다. 그때는 자리를 벗어나지만 않으면 누른 것이다
-        const held = (camera.zoom === 1 || done.cell >= 0) && stays(done, e);
+        // 전장은 늘 끌리지만, 기지는 확대했을 때 빈 땅을 눌러야 끌린다. 끌리지 않는 곳에서는 자리를 벗어나지만 않으면 누른 것이다
+        const held = !done.field && (camera.zoom === 1 || done.cell >= 0) && stays(done, e);
         if (done.moved && !held) return point(e);
         const foe = buildingCell(e.clientX, e.clientY, 1 - game.me);
         if (open >= 0) buildAt(open, false);
@@ -10070,9 +10088,16 @@ function runDefense() {
     else camera.zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY);
   }, { passive: false });
 
-  addEventListener('keyup', (e) => sideKeys.delete(e.code));
-  addEventListener('blur', () => sideKeys.clear());
-  document.documentElement.addEventListener('pointerleave', () => { rim = { way: 0, since: 0 }; });
+  const leaveRim = () => { rim = { way: 0, since: 0 }; };
+  addEventListener('keyup', (e) => {
+    if (e.key === 'Meta') sideKeys.clear(); // 맥에서는 Cmd를 누른 동안 뗀 자판을 알려 주지 않는다
+    else sideKeys.delete(e.code);
+  });
+  addEventListener('blur', () => {
+    sideKeys.clear();
+    leaveRim();
+  });
+  document.documentElement.addEventListener('pointerleave', leaveRim);
   addEventListener('keydown', (e) => {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'Escape') {

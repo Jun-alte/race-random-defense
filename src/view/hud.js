@@ -377,10 +377,11 @@ export class Hud {
     put(at.meter, `${names} · 유닛 ${this.#comma.format(counts[0] + counts[1])}명 · ${fps}fps`);
     at.band.hidden = !stalled || mode !== 'play';
     this.#showWaiting(mode === 'play' ? waiting : []);
-    if (mode !== 'play' && mode !== 'pause') return;
+    if (mode !== 'play' && mode !== 'pause' && mode !== 'over') return;
+    this.#showView(match, side, camera, fight, now, this.aiming && !plan.bombed);
+    if (mode === 'over') return; // 결과 창 뒤에서는 지도만 다시 그린다. 창을 맞출 때마다 지워진다
 
     const me = match.sides[side];
-    this.#showView(match, side, camera, fight, now);
     this.#showBase(me, '우리', at.homeRace, at.homeBar, at.homeHp, at.homeWalls);
     this.#showBase(match.sides[1 - side], '상대', at.foeRace, at.foeBar, at.foeHp, at.foeWalls);
     this.#showPerks(at.homePerks, me, match.canBomb(side));
@@ -430,10 +431,10 @@ export class Hud {
   }
 
   // 작은 지도에 지금 보이는 곳을 그리고, 싸움이 화면 밖에 있으면 그쪽 끝에 단추를 띄운다
-  #showView(match, side, camera, fight, now) {
+  #showView(match, side, camera, fight, now, aiming) {
     const { toFight } = this.#at;
     const view = camera.corners();
-    this.#map.draw(match, side, view, now);
+    this.#map.draw(match, side, view, now, aiming);
     const [left, right] = [Math.max(view[0].x, view[3].x), Math.min(view[1].x, view[2].x)];
     let way = '';
     if (fight !== null && fight < left + OFF_SCREEN && (camera.zoom > 1 || camera.slide > -camera.reach)) way = 'left';

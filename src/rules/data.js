@@ -72,7 +72,7 @@ export const UNITS_PER_BUILDING = [5, 20, 40, 60];
 export const LEVEL_POWER = [1, 1.2, 2, 3.5];
 // 종족마다 체력과 공격력에 곱하는 값: [1~3레벨, 전설]. 유닛 하나하나를 고치지 않고 종족끼리의 세기를 맞춘다.
 // 하나로는 맞지 않는다. 전설이 드문 '보통'끼리 맞추면 전설이 많은 '어려움'끼리가 크게 기울고, 거꾸로도 그렇다.
-const RACE_POWER = { undead: [1.22, 0.975], machine: [0.925, 1.06], kingdom: [0.835, 1.13], spirit: [1.1, 0.965] };
+const RACE_POWER = { undead: [1.135, 0.975], machine: [0.87, 1.355], kingdom: [0.95, 0.96], spirit: [1.1, 0.885] };
 
 export const RISE_EVERY = 5; // 언데드: 적이 이만큼 쓰러질 때마다 해골병 하나가 일어난다
 export const RISEN_TICKS = 12 * TICK_RATE; // 일어난 해골병이 싸우는 시간

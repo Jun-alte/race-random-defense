@@ -861,7 +861,7 @@ export class Scene {
     const long = EDGE + BOMB_PAST;
     const pulse = 0.55 + 0.12 * Math.sin(this.time * 6);
     for (let row = 0; row < ROWS; row++) {
-      this.renderer.mark('lane', outward(side) * (long / 2 - EDGE), laneY(row), outward(side) * long, LANE_WIDTH - 0.3, 0.9, 0.16, 0.06, pulse);
+      this.renderer.mark('zone', outward(side) * (long / 2 - EDGE), laneY(row), outward(side) * long, LANE_WIDTH - 0.3, 0.9, 0.16, 0.06, pulse);
     }
   }
 

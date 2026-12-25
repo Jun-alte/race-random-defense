@@ -1,7 +1,7 @@
 // 마구 누르기: 아무 자판과 단추와 자리를 누르고 끌어도 오류가 나거나 판이 이상해지지 않는지.
 // window.SEED가 순서를 정한다. 실패하면 마지막에 한 일이 함께 적힌다
 async function scenario() {
-  const { CELLS, MINE, MINERS_PER_MINE, UNITS, UPGRADE_COST, WALL_HP } = LAYOUT;
+  const { CELLS, EDGE, MINE, MINERS_PER_MINE, UNITS, UPGRADE_COST, WALL_HP } = LAYOUT;
   const STEPS = 2000;
   let dice = window.SEED ?? 1;
   const roll = () => { dice = (dice * 48271) % 2147483647; return dice / 2147483647; };
@@ -17,6 +17,8 @@ async function scenario() {
   const handle = () => (cards().some(shown) && some(0.5) ? centre(pick(cards())) : cell()); // 끌 수 있는 것
   const strike = () => { const code = pick([...KEYS, 'KeyM', 'KeyE', 'KeyE', 'KeyQ', 'KeyW', 'KeyB', 'Escape', 'Space', 'Enter', 'Tab']); note(code); key(code); };
   const playing = (job) => () => { if (d.mode() === 'play') job(); };
+  const land = () => inside([roll() * innerWidth, d.camera.toScreen(0, (roll() * 2 - 1) * 18).y]); // 전장의 아무 데나
+  const onMap = () => { const r = $('map').getBoundingClientRect(); return [r.left + roll() * r.width, r.top + r.height / 2]; };
 
   // [얼마나 자주, 이름, 할 일]
   const acts = [
@@ -42,6 +44,19 @@ async function scenario() {
       move(...from); down(...from); move(...to);
       fire(canvas, 'pointercancel', ...to);
     }],
+    [6, '전장 끌기', () => drag(land(), some(0.8) ? land() : anywhere())],
+    [3, '지도', () => (shown($('map')) ? drag(onMap(), some(0.7) ? onMap() : anywhere()) : undefined)],
+    [6, '옮겨 보는 자판', async () => {
+      const code = pick(['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight', 'KeyS', 'KeyS']);
+      note(code);
+      key(code); await frames(1 + Math.floor(roll() * 5));
+      if (some(0.8)) document.body.dispatchEvent(new KeyboardEvent('keyup', { code, bubbles: true })); // 가끔은 뗀 것을 모른다
+    }],
+    [2, '창의 끝', async () => { move(some(0.5) ? 3 : innerWidth - 3, land()[1]); await wait(300); }],
+    [2, '옆으로 굴리기', () => {
+      const [x, y] = land();
+      under(x, y).dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX: (roll() - 0.5) * 900, deltaY: 0, clientX: x, clientY: y }));
+    }],
     [3, '확대', () => {
       const [x, y] = anywhere();
       under(x, y).dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: (roll() - 0.5) * 900, clientX: x, clientY: y }));
@@ -59,6 +74,7 @@ async function scenario() {
     const mode = d.mode();
     if (window.__errors.length) return '오류';
     if (document.body.dataset.mode !== mode) return `화면은 ${document.body.dataset.mode}, 게임은 ${mode}`;
+    if (!(Math.abs(d.camera.slide) <= d.camera.reach && d.camera.reach < EDGE)) return `밀린 전장 ${d.camera.slide} / ${d.camera.reach}`;
     if (d.ui.lifted >= 0) return `놓았는데 들려 있는 칸 ${d.ui.lifted}`;
     for (const { gold, cells, upgrades } of d.match().sides) {
       if (!(gold >= 0)) return `골드 ${gold}`;

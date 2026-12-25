@@ -13,7 +13,7 @@ const MODEL_FLOATS = 9; // 모델 하나: x, y, z, 방향, 크기(1번 진영은
 const CUBE_FLOATS = 12; // 상자 하나: x, y, z, yaw, 가로, 높이, 길이, pitch, r, g, b, 빛남
 const MARK_FLOATS = 9; // 바닥 표시 하나: x, z, 가로, 세로, r, g, b, a, 종류
 const GROUND_FLOATS = 7; // 땅의 꼭짓점 하나: 위치 3, 법선 3, 칠 1 (scenery.js의 buildTerrain)
-const MARK_KINDS = { cell: 0, ring: 1, disc: 2, lane: 3, glow: 2 }; // 셰이더에서 그리는 모양
+const MARK_KINDS = { cell: 0, ring: 1, disc: 2, lane: 3, zone: 4, glow: 2 }; // 셰이더에서 그리는 모양
 
 // 셰이더에서 쓰는 배치의 숫자
 const PLACE_GLSL = Object.entries({
@@ -167,15 +167,18 @@ void main() {
     float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.7;
     float soft = max(fwidth(d), 0.01);
     a = (1.0 - smoothstep(-soft, 0.0, d)) * mix(0.45, 1.0, smoothstep(-0.2 - soft, -0.2, d));
-  } else if (vKind == 3) {
-    // 성문에서 뻗은 길. 양옆에 줄이 있고, 화살표가 나아가는 쪽으로 흐른다. 가로가 음수면 -x로 뻗는다.
+  } else if (vKind >= 3) {
+    // 전장의 끝에서 뻗은 길. 양옆에 줄이 있고, 화살표가 나아가는 쪽으로 흐른다. 가로가 음수면 -x로 뻗는다.
+    // 3은 멀어질수록 옅어지고, 4는 끝까지 고르게 칠하고 끝에도 줄을 긋는다.
     vec2 p = vAt / vHalf;
     float ahead = (p.x + 1.0) * abs(vHalf.x);
     float beside = abs(p.y);
     float arrow = fract((ahead + beside * 1.8) / 3.6 - uTime * 0.8);
     arrow = smoothstep(0.58, 0.64, arrow) * (1.0 - smoothstep(0.94, 1.0, arrow)) * (1.0 - smoothstep(0.72, 0.8, beside));
     float line = smoothstep(0.88, 0.91, beside) * (1.0 - smoothstep(0.96, 0.99, beside));
-    a = (1.0 - smoothstep(-0.2, 1.0, p.x)) * max(0.26 * (1.0 - step(0.96, beside)), max(line, arrow));
+    float inside = 1.0 - step(0.96, beside);
+    if (vKind == 4) line = max(line, inside * step(2.0 * abs(vHalf.x) - 0.4, ahead));
+    a = (vKind == 4 ? 1.0 : 1.0 - smoothstep(-0.2, 1.0, p.x)) * max(0.26 * inside, max(line, arrow));
   } else {
     float r = length(vAt / vHalf);
     float soft = max(fwidth(r), 0.01);
@@ -520,10 +523,10 @@ export class Renderer {
   }
 
   // 바닥 표시. (x, z)가 언덕 위면 언덕 높이에 깔린다. 아래 둘은 바닥이 아니라 유닛 위에 덧칠한다.
-  // 'lane'은 w가 음수면 -x쪽으로 뻗고, 'glow'는 그 둘레를 a만큼 밝힌다.
+  // 'lane'과 'zone'은 w가 음수면 -x쪽으로 뻗고, 'glow'는 그 둘레를 a만큼 밝힌다.
   mark(kind, x, z, w, d, r, g, b, a) {
     const { mirrored } = this;
-    const lane = kind === 'lane';
+    const lane = kind === 'lane' || kind === 'zone';
     const list = lane ? this.guides : kind === 'glow' ? this.glows : this.marks;
     const o = list.claim(MARK_FLOATS);
     const { data } = list;
