@@ -5,7 +5,8 @@
 #   1. 커밋에 섞이지 않게 저장소 밖의 폴더에서 열쇠를 만든다. 비밀번호를 물으면 그냥 Enter를 누른다
 #      ssh-keygen -t ed25519 -C race-defense -f pages_key
 #   2. race-defense의 Settings > Deploy keys에 pages_key.pub의 내용을 넣고, Allow write access를 켠다
-#   3. race-random-defense의 Settings > Secrets and variables > Actions에 pages_key의 내용을 PAGES_KEY라는 이름으로 넣는다
+#   3. race-random-defense의 Settings > Secrets and variables > Actions에 pages_key의 내용을 DEPOLY라는 이름으로 넣는다
+#      처음 등록된 철자 그대로다. 바꾸려면 아래에서 읽는 이름도 함께 바꾼다
 #   4. 만든 두 파일을 지운다
 # 이 저장소에 쓸 수 있는 사람은 이 열쇠로 공개 페이지도 바꿀 수 있다. 열쇠는 race-defense에만 통한다.
 name: 공개 페이지에 올리기
@@ -29,10 +30,10 @@ jobs:
     steps:
       - name: 열쇠가 있는지 보기
         env:
-          PAGES_KEY: ${{ secrets.PAGES_KEY }}
+          KEY: ${{ secrets.DEPOLY }}
         run: |
-          if [ -z "$PAGES_KEY" ]; then
-            echo '::error::공개 저장소의 열쇠(PAGES_KEY)가 없어서 올리지 못했습니다. .github/workflows/pages.yml 맨 위의 설명대로 등록한 뒤 다시 돌려 주세요.'
+          if [ -z "$KEY" ]; then
+            echo '::error::공개 저장소의 열쇠(DEPOLY)가 없어서 올리지 못했습니다. .github/workflows/pages.yml 맨 위의 설명대로 등록한 뒤 다시 돌려 주세요.'
             exit 1
           fi
 
@@ -47,7 +48,7 @@ jobs:
         with:
           repository: Jun-alte/race-defense
           ref: main
-          ssh-key: ${{ secrets.PAGES_KEY }}
+          ssh-key: ${{ secrets.DEPOLY }}
           path: page
 
       - name: 네 파일을 올리기
