@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>종족 랜덤 디펜스 · 8종족 대전 기록</title>
+<style>
+:root{color-scheme:light;--ink:#142e38;--muted:#51666d;--rule:#d9e2e1;--teal:#077767;--paper:#fcfdfb}
+*{box-sizing:border-box}
+body{margin:0;background:#edf1ef;color:var(--ink);font:15px/1.56 "Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;letter-spacing:-.025em;word-break:keep-all;font-variant-numeric:tabular-nums}
+main{max-width:990px;margin:24px auto 36px;background:var(--paper);box-shadow:0 6px 32px #1936360c;border:1px solid var(--rule);border-radius:18px;overflow:hidden}
+header{padding:28px 40px 24px;background:#102f39;color:white}
+.brand{display:flex;align-items:center;gap:10px;color:#a8e4d8;font-weight:700;font-size:13px;letter-spacing:.05em}
+.tag{margin-left:auto;letter-spacing:0;color:#d1e3df;font-weight:500}
+h1,h2,p,dl,dd{margin:0}h1{font-size:clamp(27px,4.6vw,39px);letter-spacing:-.056em;line-height:1.23;margin:17px 0 8px}
+header p{color:#d7e4e2;font-size:16px}
+dl{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid #39545c;padding-top:17px;margin-top:22px}
+dl div{padding:0 16px;border-left:1px solid #39545c}dl div:first-child{padding-left:0;border:0}
+dt{color:#b8cfce;font-size:13px}dd{font-size:clamp(18px,2.6vw,25px);font-weight:750;letter-spacing:-.04em}
+dl div:last-child dd{color:#ffda8f}
+.limits{padding:14px 40px;background:#fff3dc;color:#694411;font-size:14px;line-height:1.65}
+section{margin:0 40px;padding:25px 0 21px;border-bottom:1px solid var(--rule)}
+section:last-child{border:0}
+h2{font-size:21px;letter-spacing:-.044em}
+h2 span{font-size:13px;letter-spacing:0;margin-right:10px;color:var(--teal)}
+.note{color:var(--muted);font-size:13px;margin-top:5px}
+table{width:100%;text-align:right;border-collapse:collapse;font-size:14px}
+th,td{white-space:nowrap}
+thead th{color:var(--muted);font-size:13px;font-weight:600}
+tbody th,thead th:first-child{text-align:left}
+.league{margin:10px 0}
+.league th,.league td{padding:7px 9px;border-bottom:1px solid #e6ebe9}
+.league thead th{background:#f0f4f3}
+.league td:last-child{font-weight:600}
+.rank{display:inline-block;min-width:26px;color:#708184;font-size:12px}
+.rate{width:38%}.rate div{display:flex;align-items:center}
+.rate b{min-width:63px}
+.bar{flex:1;position:relative;background:#e5edea;height:10px;border-radius:2px;overflow:hidden}
+.bar i{display:block;height:100%}
+.bar:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0,transparent calc(100% / 14 - 1.5px),var(--paper) calc(100% / 14 - 1.5px),var(--paper) calc(100% / 14))}
+.sides{text-align:center}
+.records{display:flex;gap:10px 28px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.records strong{color:var(--ink);margin-right:6px}
+.scroll{overflow:auto;scrollbar-width:thin;margin:12px -3px 9px}
+.matrix{table-layout:fixed;text-align:center;border-collapse:separate;border-spacing:3px;min-width:632px}
+.matrix th:first-child{position:sticky;left:0;background:var(--paper);width:82px;z-index:1}
+.matrix th{padding:3px 0}
+.matrix td{padding:0}
+.score,.na{min-height:32px;border-radius:4px}
+.score{font:inherit;letter-spacing:inherit;font-weight:700;border:0;width:100%;cursor:pointer}
+.s2{background:#c6ebe1;color:#035d52}.s1{background:#e3eaf2;color:#304c6b}.s0{background:#fae3d9;color:#893d25}
+.na{background:#f2f5f4;color:#73898b}
+.score:hover,.score[aria-pressed=true]{box-shadow:inset 0 0 0 2px #1e404c}
+.score:focus-visible{outline:2px solid #213e91;outline-offset:1px}
+#pair{border-left:3px solid var(--teal);background:#edf5f1;display:flex;gap:4px 21px;padding:11px 16px;font-size:14px;flex-wrap:wrap}
+#pair strong{color:#075d53}
+ol{margin:10px 0 0;padding-left:21px}
+li{margin:6px 0}li::marker{color:var(--teal);font-weight:700}
+.source{border-top:1px solid var(--rule);padding-top:14px;margin-top:20px;font-size:12px;color:var(--muted)}
+@media(max-width:720px){
+body{font-size:14px}main{border:0;border-radius:0;margin:0}
+header{padding:21px 17px 18px}.tag{font-size:11px}.brand{font-size:11px;letter-spacing:0;gap:6px}header p{font-size:14px}
+dl{grid-template-columns:1fr 1fr;gap:12px 0;padding-top:12px;margin-top:17px}dl div:nth-child(odd){border-left:0;padding:0}dt{font-size:12px}dd{font-size:21px}
+.limits{padding:12px 17px;font-size:13px}section{margin:0 17px;padding:20px 0}
+.league td,.league th{padding:7px 2px;font-size:12px}.sides{display:none}.rank{min-width:15px;font-size:10px}.rate{width:30%}.rate b{min-width:46px}
+.records{flex-direction:column;gap:2px}.note{font-size:12px}#pair{display:grid;gap:5px}
+}
+@media print{
+@page{size:A4;margin:10mm}
+*{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+main{margin:0;box-shadow:none;border:none;border-radius:0}
+body{font-size:11px;background:white}
+header{padding:12px 20px}h1{font-size:24px;margin:6px 0 2px}header p,dt,.brand{font-size:11px}
+dl{padding-top:7px;margin-top:7px}dd{font-size:16px}
+.limits{padding:7px 20px;font-size:11px}
+section{padding:9px 0;margin:0 10px}h2{font-size:16px}.note,.records,.source{font-size:10px}
+.league,.scroll{margin:4px 0}.league td,.league th,.matrix th,.matrix td{padding:2px;font-size:11px}
+.score,.na{min-height:19px}.matrix{min-width:0;border-spacing:1px}.score[aria-pressed=true]{box-shadow:none}
+#pair,.hint{display:none}li{margin:3px 0}.source{margin-top:8px;padding-top:7px}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="brand"><svg width="27" height="25" viewBox="0 0 28 26" aria-hidden="true" fill="#8ce3cc"><path d="M1 2h5v4h4V2h8v4h4V2h5v8l-4 3v7l-9 5-9-5v-7l-4-3z"/><path fill="#102f39" d="M11 20v-6a3 3 0 0 1 6 0v6l-3 2z"/></svg>종족 랜덤 디펜스<span class="tag">확장 전장 · 어려움 AI · 시드 7</span></div>
+<h1>8종족 일대일 대전 기록</h1>
+<p>언데드는 14경기를 모두 이겼습니다. 몬스터족과 용족은 서로를 상대로만 한 번씩 이겼습니다.</p>
+<dl>
+<div><dt>전체 경기</dt><dd>56경기</dd></div>
+<div><dt>평균 경기 시간</dt><dd>9분 02초</dd></div>
+<div><dt>왼쪽 · 오른쪽 승수</dt><dd>28승 · 28승</dd></div>
+<div><dt>최고·최저 승률 차이</dt><dd>92.9%p</dd></div>
+</dl>
+</header>
+<p class="limits"><strong>측정 시점</strong>　전장 확장 후, 크라켄의 둔화 특성을 ‘심연의 난타’로 교체하기 직전입니다.<br>어려움 AI끼리 시드 7 하나로 진행한 1대1 경기이므로 실제 사람의 승률이나 스킬 교체 후의 성적은 판단할 수 없습니다.</p>
+<section>
+<h2><span>01</span>종족별 성적</h2>
+<p class="note">종족마다 나머지 7종족과 좌우를 바꿔 두 번씩 싸웠습니다. 평균 시간에는 승리와 패배를 모두 포함했습니다.</p>
+<table class="league" aria-label="종족별 승패와 평균 경기 시간">
+<thead><tr><th scope="col">순위 · 종족</th><th scope="col">승패</th><th scope="col">승률</th><th scope="col" class="sides">왼쪽 / 오른쪽 승수</th><th scope="col">평균 시간</th></tr></thead>
+<tbody><tr><th scope="row"><span class="rank">1</span>언데드</th><td>14승 0패</td><td class="rate"><div><span class="bar"><i style="width:100.000%;background:#087767"></i></span><b>100%</b></div></td><td class="sides">7 / 7</td><td>6분 05초</td></tr><tr><th scope="row"><span class="rank">2</span>기계족</th><td>12승 2패</td><td class="rate"><div><span class="bar"><i style="width:85.714%;background:#087767"></i></span><b>85.7%</b></div></td><td class="sides">6 / 6</td><td>7분 59초</td></tr><tr><th scope="row"><span class="rank">3</span>식물족</th><td>8승 6패</td><td class="rate"><div><span class="bar"><i style="width:57.143%;background:#5177a7"></i></span><b>57.1%</b></div></td><td class="sides">4 / 4</td><td>9분 54초</td></tr><tr><th scope="row"><span class="rank">3</span>외계인족</th><td>8승 6패</td><td class="rate"><div><span class="bar"><i style="width:57.143%;background:#5177a7"></i></span><b>57.1%</b></div></td><td class="sides">4 / 4</td><td>9분 52초</td></tr><tr><th scope="row"><span class="rank">3</span>심해족</th><td>8승 6패</td><td class="rate"><div><span class="bar"><i style="width:57.143%;background:#5177a7"></i></span><b>57.1%</b></div></td><td class="sides">3 / 5</td><td>10분 07초</td></tr><tr><th scope="row"><span class="rank">6</span>왕국군</th><td>4승 10패</td><td class="rate"><div><span class="bar"><i style="width:28.571%;background:#5177a7"></i></span><b>28.6%</b></div></td><td class="sides">2 / 2</td><td>10분 01초</td></tr><tr><th scope="row"><span class="rank">7</span>몬스터족</th><td>1승 13패</td><td class="rate"><div><span class="bar"><i style="width:7.143%;background:#b35134"></i></span><b>7.1%</b></div></td><td class="sides">1 / 0</td><td>9분 34초</td></tr><tr><th scope="row"><span class="rank">7</span>용족</th><td>1승 13패</td><td class="rate"><div><span class="bar"><i style="width:7.143%;background:#b35134"></i></span><b>7.1%</b></div></td><td class="sides">1 / 0</td><td>8분 48초</td></tr></tbody></table>
+<div class="records"><span><strong>최단</strong>언데드 대 왕국군 · 4분 55초</span><span><strong>최장</strong>왕국군 대 외계인족 · 13분 53초</span></div>
+</section>
+<section>
+<h2><span>02</span>상대별 승수</h2>
+<p class="note">왼쪽 행의 종족이 위쪽 열의 상대에게 거둔 승수입니다. 28개 대진 중 23개는 한 종족이 두 번 이겼고, 5개는 1승씩 나눴습니다. <span class="hint">칸을 선택하면 두 경기의 결과가 아래에 표시됩니다.</span></p>
+<div class="scroll"><table class="matrix" aria-label="대진별 두 경기에서 행의 종족이 이긴 횟수">
+<thead><tr><th scope="col">종족</th><th scope="col">언데드</th><th scope="col">기계족</th><th scope="col">식물족</th><th scope="col">외계인족</th><th scope="col">심해족</th><th scope="col">왕국군</th><th scope="col">몬스터족</th><th scope="col">용족</th></tr></thead>
+<tbody><tr><th scope="row">언데드</th><td class="na">—</td><td><button type="button" class="score s2" data-a="0" data-b="1" aria-label="언데드 대 기계족 2승 0패" aria-pressed="true">2승</button></td><td><button type="button" class="score s2" data-a="0" data-b="3" aria-label="언데드 대 식물족 2승 0패" aria-pressed="false">2승</button></td><td><button type="button" class="score s2" data-a="0" data-b="5" aria-label="언데드 대 외계인족 2승 0패" aria-pressed="false">2승</button></td><td><button type="button" class="score s2" data-a="0" data-b="6" aria-label="언데드 대 심해족 2승 0패" aria-pressed="false">2승</button></td><td><button type="button" class="score s2" data-a="0" data-b="2" aria-label="언데드 대 왕국군 2승 0패" aria-pressed="false">2승</button></td><td><button type="button" class="score s2" data-a="0" data-b="4" aria-label="언데드 대 몬스터족 2승 0패" aria-pressed="false">2승</button></td><td><button type="button" class="score s2" data-a="0" data-b="7" aria-label="언데드 대 용족 2승 0패" aria-pressed="false">2승</button></td></tr><tr><th scope="row">기계족</th><td><button type="button" class="score s0" data-a="1" data-b="0" aria-label="기계족 대 언데드 0승 2패" aria-pressed="false">0승</button></td><td class="na">—</td><td><button type="button" class="score s2" data-a="1" data-b="3" aria-label="기계족 대 식물족 2승 0패" aria-pressed="false">2승</button></td><td><button type="button" class="score s2" data-a="1" data-b="5" aria-label="기계족 대 외계인족 2승 0패" aria-pressed="false">2승</button></td><td><button type="button" class="score s2" data-a="1" data-b="6" aria-label="기계족 대 심해족 2승 0패" aria-pressed="false">2승</button></td><td><button type="button" class="score s2" data-a="1" data-b="2" aria-label="기계족 대 왕국군 2승 0패" aria-pressed="false">2승</button></td><td><button type="button" class="score s2" data-a="1" data-b="4" aria-label="기계족 대 몬스터족 2승 0패" aria-pressed="false">2승</button></td><td><button type="button" class="score s2" data-a="1" data-b="7" aria-label="기계족 대 용족 2승 0패" aria-pressed="false">2승</button></td></tr><tr><th scope="row">식물족</th><td><button type="button" class="score s0" data-a="3" data-b="0" aria-label="식물족 대 언데드 0승 2패" aria-pressed="false">0승</button></td><td><button type="button" class="score s0" data-a="3" data-b="1" aria-label="식물족 대 기계족 0승 2패" aria-pressed="false">0승</button></td><td class="na">—</td><td><button type="button" class="score s1" data-a="3" data-b="5" aria-label="식물족 대 외계인족 1승 1패" aria-pressed="false">1승</button></td><td><button type="button" class="score s1" data-a="3" data-b="6" aria-label="식물족 대 심해족 1승 1패" aria-pressed="false">1승</button></td><td><button type="button" class="score s2" data-a="3" data-b="2" aria-label="식물족 대 왕국군 2승 0패" aria-pressed="false">2승</button></td><td><button type="button" class="score s2" data-a="3" data-b="4" aria-label="식물족 대 몬스터족 2승 0패" aria-pressed="false">2승</button></td><td><button type="button" class="score s2" data-a="3" data-b="7" aria-label="식물족 대 용족 2승 0패" aria-pressed="false">2승</button></td></tr><tr><th scope="row">외계인족</th><td><button type="button" class="score s0" data-a="5" data-b="0" aria-label="외계인족 대 언데드 0승 2패" aria-pressed="false">0승</button></td><td><button type="button" class="score s0" data-a="5" data-b="1" aria-label="외계인족 대 기계족 0승 2패" aria-pressed="false">0승</button></td><td><button type="button" class="score s1" data-a="5" data-b="3" aria-label="외계인족 대 식물족 1승 1패" aria-pressed="false">1승</button></td><td class="na">—</td><td><button type="button" class="score s1" data-a="5" data-b="6" aria-label="외계인족 대 심해족 1승 1패" aria-pressed="false">1승</button></td><td><button type="button" class="score s2" data-a="5" data-b="2" aria-label="외계인족 대 왕국군 2승 0패" aria-pressed="false">2승</button></td><td><button type="button" class="score s2" data-a="5" data-b="4" aria-label="외계인족 대 몬스터족 2승 0패" aria-pressed="false">2승</button></td><td><button type="button" class="score s2" data-a="5" data-b="7" aria-label="외계인족 대 용족 2승 0패" aria-pressed="false">2승</button></td></tr><tr><th scope="row">심해족</th><td><button type="button" class="score s0" data-a="6" data-b="0" aria-label="심해족 대 언데드 0승 2패" aria-pressed="false">0승</button></td><td><button type="button" class="score s0" data-a="6" data-b="1" aria-label="심해족 대 기계족 0승 2패" aria-pressed="false">0승</button></td><td><button type="button" class="score s1" data-a="6" data-b="3" aria-label="심해족 대 식물족 1승 1패" aria-pressed="false">1승</button></td><td><button type="button" class="score s1" data-a="6" data-b="5" aria-label="심해족 대 외계인족 1승 1패" aria-pressed="false">1승</button></td><td class="na">—</td><td><button type="button" class="score s2" data-a="6" data-b="2" aria-label="심해족 대 왕국군 2승 0패" aria-pressed="false">2승</button></td><td><button type="button" class="score s2" data-a="6" data-b="4" aria-label="심해족 대 몬스터족 2승 0패" aria-pressed="false">2승</button></td><td><button type="button" class="score s2" data-a="6" data-b="7" aria-label="심해족 대 용족 2승 0패" aria-pressed="false">2승</button></td></tr><tr><th scope="row">왕국군</th><td><button type="button" class="score s0" data-a="2" data-b="0" aria-label="왕국군 대 언데드 0승 2패" aria-pressed="false">0승</button></td><td><button type="button" class="score s0" data-a="2" data-b="1" aria-label="왕국군 대 기계족 0승 2패" aria-pressed="false">0승</button></td><td><button type="button" class="score s0" data-a="2" data-b="3" aria-label="왕국군 대 식물족 0승 2패" aria-pressed="false">0승</button></td><td><button type="button" class="score s0" data-a="2" data-b="5" aria-label="왕국군 대 외계인족 0승 2패" aria-pressed="false">0승</button></td><td><button type="button" class="score s0" data-a="2" data-b="6" aria-label="왕국군 대 심해족 0승 2패" aria-pressed="false">0승</button></td><td class="na">—</td><td><button type="button" class="score s2" data-a="2" data-b="4" aria-label="왕국군 대 몬스터족 2승 0패" aria-pressed="false">2승</button></td><td><button type="button" class="score s2" data-a="2" data-b="7" aria-label="왕국군 대 용족 2승 0패" aria-pressed="false">2승</button></td></tr><tr><th scope="row">몬스터족</th><td><button type="button" class="score s0" data-a="4" data-b="0" aria-label="몬스터족 대 언데드 0승 2패" aria-pressed="false">0승</button></td><td><button type="button" class="score s0" data-a="4" data-b="1" aria-label="몬스터족 대 기계족 0승 2패" aria-pressed="false">0승</button></td><td><button type="button" class="score s0" data-a="4" data-b="3" aria-label="몬스터족 대 식물족 0승 2패" aria-pressed="false">0승</button></td><td><button type="button" class="score s0" data-a="4" data-b="5" aria-label="몬스터족 대 외계인족 0승 2패" aria-pressed="false">0승</button></td><td><button type="button" class="score s0" data-a="4" data-b="6" aria-label="몬스터족 대 심해족 0승 2패" aria-pressed="false">0승</button></td><td><button type="button" class="score s0" data-a="4" data-b="2" aria-label="몬스터족 대 왕국군 0승 2패" aria-pressed="false">0승</button></td><td class="na">—</td><td><button type="button" class="score s1" data-a="4" data-b="7" aria-label="몬스터족 대 용족 1승 1패" aria-pressed="false">1승</button></td></tr><tr><th scope="row">용족</th><td><button type="button" class="score s0" data-a="7" data-b="0" aria-label="용족 대 언데드 0승 2패" aria-pressed="false">0승</button></td><td><button type="button" class="score s0" data-a="7" data-b="1" aria-label="용족 대 기계족 0승 2패" aria-pressed="false">0승</button></td><td><button type="button" class="score s0" data-a="7" data-b="3" aria-label="용족 대 식물족 0승 2패" aria-pressed="false">0승</button></td><td><button type="button" class="score s0" data-a="7" data-b="5" aria-label="용족 대 외계인족 0승 2패" aria-pressed="false">0승</button></td><td><button type="button" class="score s0" data-a="7" data-b="6" aria-label="용족 대 심해족 0승 2패" aria-pressed="false">0승</button></td><td><button type="button" class="score s0" data-a="7" data-b="2" aria-label="용족 대 왕국군 0승 2패" aria-pressed="false">0승</button></td><td><button type="button" class="score s1" data-a="7" data-b="4" aria-label="용족 대 몬스터족 1승 1패" aria-pressed="false">1승</button></td><td class="na">—</td></tr></tbody></table></div>
+<div id="pair" aria-live="polite"></div>
+</section>
+<section>
+<h2><span>03</span>다음 조정 실험</h2>
+<ol>
+<li><strong>상위 두 종족을 따로 검증합니다.</strong> 기계족의 두 패배는 모두 언데드전이었습니다. 여러 시드에서 같은 양상이 반복되면 두 종족의 공격력과 체력을 한 항목씩 소폭 낮춰 비교합니다.</li>
+<li><strong>하위 세 종족의 대진을 우선 확인합니다.</strong> 왕국군의 4승은 모두 몬스터족과 용족을 상대로 나왔습니다. 두 종족의 초반 병력 생존력을 각각 높여 왕국군전과 나머지 상대전이 어떻게 달라지는지 봅니다.</li>
+<li><strong>크라켄 교체 후 같은 대진을 다시 측정합니다.</strong> 8승 6패로 동률인 심해족·식물족·외계인족끼리는 모두 1승 1패였습니다. 같은 시드로 변경 전후를 비교한 뒤 다른 시드와 사람 간 대전으로 확인합니다.</li>
+</ol>
+<p class="source">자료　big-7-0.jsonl ~ big-7-7.jsonl · 8개 파일, 56경기. 경기 시간은 기록의 seconds를 기준으로 평균을 낸 뒤 초 단위로 반올림했습니다. 순위는 공동 순위를 적용했습니다.</p>
+</section>
+</main>
+<script>
+const games=[[0,1,0,546],[0,2,0,295],[0,3,0,343],[0,4,0,306],[0,5,0,355],[0,6,0,315],[0,7,0,318],[1,2,1,391],[1,3,1,650],[1,4,1,388],[1,5,1,476],[1,6,1,528],[1,7,1,373],[1,0,0,622],[2,3,3,631],[2,4,2,703],[2,5,5,833],[2,6,6,552],[2,7,2,829],[2,0,0,310],[2,1,1,360],[3,4,3,483],[3,5,3,653],[3,6,6,786],[3,7,3,572],[3,0,0,352],[3,1,1,652],[3,2,3,550],[4,5,5,731],[4,6,6,665],[4,7,4,508],[4,0,0,318],[4,1,1,419],[4,2,2,762],[4,3,3,581],[5,6,6,712],[5,7,5,435],[5,0,0,355],[5,1,1,387],[5,2,5,708],[5,3,5,767],[5,4,5,656],[6,7,6,473],[6,0,0,327],[6,1,1,537],[6,2,6,690],[6,3,3,809],[6,4,6,773],[6,5,5,712],[7,0,0,348],[7,1,1,378],[7,2,2,796],[7,3,3,484],[7,4,7,744],[7,5,5,510],[7,6,6,624]], names=["언데드","기계족","왕국군","식물족","몬스터족","외계인족","심해족","용족"];
+const scores=document.querySelectorAll('.score');
+function showPair(button){
+ const a=Number(button.dataset.a), b=Number(button.dataset.b);
+ const rows=games.filter(([i,j])=>i===a&&j===b||i===b&&j===a).sort(([i],[k])=>Number(k===a)-Number(i===a));
+ const items=rows.map(([i,j,w,t])=>'<span>'+names[a]+(i===a?' 왼쪽':' 오른쪽')+' · '+names[w]+' 승 · '+Math.floor(t/60)+'분 '+String(t%60).padStart(2,'0')+'초</span>');
+ document.getElementById('pair').innerHTML='<strong>'+names[a]+' 대 '+names[b]+'</strong>'+items.join('');
+ scores.forEach(el=>el.setAttribute('aria-pressed',String(el===button)));
+}
+scores.forEach(el=>el.addEventListener('click',()=>showPair(el)));
+showPair(scores[0]);
+</script>
+</body>
+</html>
