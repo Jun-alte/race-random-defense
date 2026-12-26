@@ -1,2 +1,10 @@
 # 다시 만들 수 있는 시험용 결과물
 dev/out/
+
+# 독립 호스팅용 로컬 설정과 빌드 산출물
+/.cf-public/
+/.wrangler/
+/wrangler.toml
+/.dev.vars*
+/.env*
+/node_modules/

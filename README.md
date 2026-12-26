@@ -7,6 +7,8 @@
 - **심해족의 밀물**은 같은 줄에 서로 다른 역할을 배치하면 발동합니다. 그 줄에서 출전하는 유닛마다 첫 피해를 50% 줄입니다.
 - **용족의 강하**로 비룡과 흑룡은 날아서 진군하다가 교전할 때 착지합니다. 착지한 동안에는 적의 근접 공격에 맞습니다.
 
+[개발 이어가기](docs/CONTINUE.md) · [멀티플레이 외부 배포 준비](docs/HOSTING.md) · [그래픽 시안](docs/preview/)
+
 ## 해 보기
 
 [다인전 페이지](https://race-random-defense.just-quail-5018.chatgpt.site)를 열거나, `play.html`을 내려받아 브라우저로 열면 됩니다. 내려받은 파일 하나로 설치 없이 혼자 플레이할 수 있습니다.
@@ -78,7 +80,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1 dev/storm.html dev
 
 Node 24로 `node dev/arena-local.mjs`를 실행하면 같은 PC에서 여러 탭으로 대전 로비를 시험할 수 있습니다. 방 목록과 조작 기록은 로컬 테스트용 메모리 DB에 저장됩니다. 실제 서비스는 `server/arena.mjs`의 gameServer에 빌드한 HTML을 전달하고 D1의 DB 바인딩에 server/drizzle의 마이그레이션을 적용합니다.
 
-`main`에 합치면 GitHub Pages 정적 버전이 저절로 바뀝니다(`.github/workflows/pages.yml`). `play.html`을 그대로 올리므로, `src`를 고쳤으면 새로 만든 `play.html`도 함께 커밋해야 합니다. 합치지 않고 손으로 올릴 때는 `dev\pages.ps1 -Message 글.txt`를 씁니다. 이 저장소는 비공개이고, 공개 저장소에는 게임 파일과 짧은 소개만 갑니다.
+`main`에 합치면 GitHub Pages 정적 버전이 저절로 바뀝니다(`.github/workflows/pages.yml`). `play.html`을 그대로 올리므로, `src`를 고쳤으면 새로 만든 `play.html`도 함께 커밋해야 합니다. 합치지 않고 손으로 올릴 때는 `dev\pages.ps1 -Message 글.txt`를 씁니다. 기존 Pages 작업은 별도 저장소에 정적 게임과 소개를 복사합니다. 방 서버는 함께 배포되지 않습니다.
 
 | 자리 | 내용 |
 |---|---|
