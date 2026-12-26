@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>전설 유닛 훈련장 · 종족 랜덤 디펜스</title>
+<style>
+*{box-sizing:border-box}body{margin:0;overflow:hidden;background:#102921;color:#f8f4de;font:16px/1.5 "Malgun Gothic",system-ui,sans-serif}
+canvas{width:100%;height:100%;position:fixed;inset:0}header,footer{position:fixed;width:min(820px,95%);left:50%;transform:translateX(-50%);background:#102d26f7;border:1px solid #5d896d;border-radius:19px;box-shadow:0 6px 0 #081f1988,0 16px 40px #0b180f42}
+header{top:3.6%;padding:15px 20px;display:flex;align-items:center;gap:18px}section{flex:1}small{color:#efc05f;font-weight:bold;letter-spacing:1px}h1{margin:0;font-size:24px}h1 em{font:600 15px/1.4 system-ui;color:#8de0ce;margin-left:12px}p{margin:4px 0 0;color:#c7decc;font-size:14px}
+footer{bottom:4%;padding:12px}nav{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}button{border:0;border-radius:10px;padding:10px;color:#f4ecd6;font:inherit;font-weight:bold;background:#265043;cursor:pointer}button:hover{background:#3c6c58}button[aria-pressed=true]{background:#ffce62;color:#142b26}button span{display:block;font-size:12px;opacity:.83}button:focus-visible{outline:3px solid white}aside{display:flex;gap:6px}aside button{font-size:14px}footer p{text-align:center;font-size:13px;margin-top:9px}
+@media(max-width:690px){header{top:1.5%;padding:10px;gap:5px}header aside{flex-direction:column}button{font-size:13px;padding:6px}nav{grid-template-columns:repeat(4,1fr)}h1{font-size:19px}h1 em{font-size:12px}p,footer p{font-size:12px}footer{bottom:2%;padding:8px}small{font-size:11px}}
+</style>
+<canvas id="arena" aria-label="전설 유닛 공격 시연"></canvas>
+<header><section><small>종족 랜덤 디펜스　/　전설 훈련장</small><h1><b id="hero"></b><em id="ability"></em></h1><p id="detail"></p></section>
+<aside><button id="special" aria-pressed="true">스킬 발동</button><button id="rate">속도 0.5×</button><button id="pause">일시 정지</button></aside></header>
+<footer><nav id="roster" aria-label="유닛 선택"></nav><p>연출 비교용 시연입니다. 스킬 발동 조건을 맞춘 뒤 같은 표적에 반복 공격합니다.</p></footer>
+<script type="module" src="legends.js"></script>
+</html>

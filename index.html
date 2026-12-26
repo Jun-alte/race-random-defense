@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>종족 랜덤 디펜스</title>
-<meta name="claude:search" content="종족을 골라 컴퓨터나 같은 링크를 연 사람과 겨루는 3D 웹 디펜스 게임이다. 종족마다 열두 가지인 건물 가운데 원하는 것을 골라 기지에 짓고, 같은 건물 3채를 합쳐 레벨을 올리고, 광산에서 골드를 벌어 수백 명의 군대로 상대의 성벽과 탑을 무너뜨린다. 초록 게임 테이블 위에서 로우폴리 장난감 병사들이 싸우는 모습이고, 캐슬 파이트와 랜덤 디펜스를 섞은 방식이다.">
+<meta name="claude:search" content="종족을 골라 컴퓨터나 같은 링크를 연 사람과 겨루는 3D 웹 디펜스 게임이다. 종족마다 열한 가지인 건물 가운데 원하는 것을 골라 기지에 짓고, 광산에서 골드를 벌어 수백 명의 군대로 상대의 성벽과 탑을 무너뜨린다. 초록 게임 테이블 위에서 로우폴리 장난감 병사들이 싸우는 모습이고, 캐슬 파이트와 랜덤 디펜스를 섞은 방식이다.">
 <meta name="description" content="종족을 골라 건물을 지으면 수백 명의 유닛이 쏟아져 나와 맞붙는 3D 웹 게임. 설치 없이 브라우저에서 바로 합니다.">
 <!-- 공개 페이지(dev/pages.ps1)의 주소를 메신저로 보냈을 때 함께 뜨는 글과 그림 -->
 <meta property="og:type" content="website">
@@ -36,6 +36,33 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 kbd { font: inherit; font-size: 13px; opacity: .65; }
 #view { position: fixed; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; }
 
+/* 팀원의 배치는 WebGL 화면에 실시간으로 그리고 이 버튼이 관전 영역의 입력을 받는다. */
+#allyBases { position: fixed; inset: 0; pointer-events: none; }
+#allyBases button {
+  position: absolute; display: flex; align-items: flex-start; min-height: 0;
+  padding: 0; border-radius: 7px; overflow: hidden; background: transparent; color: var(--paper);
+  border: 2px solid #83bfad; box-shadow: 0 3px 14px #02241bbb; pointer-events: auto; cursor: zoom-in;
+  touch-action: manipulation; font-variant-numeric: tabular-nums;
+}
+#allyBases button.deployed { border-color: var(--gold); }
+#allyBases button:is(:hover,:focus-visible) { border-color: #fff6c8; }
+#allyBases.expanded button { cursor: zoom-out; box-shadow: 0 0 0 200vmax #041c18c4; }
+#allyBases .allyCaption {
+  display: flex; align-items: center; gap: 8px; width: 100%; height: calc(var(--caption) - 2px);
+  padding: 0 10px; background: var(--felt-low); color: #b7d3c7; white-space: nowrap; font-size: 12px;
+}
+#allyBases strong { margin-right: auto; color: #bfe1ff; font-size: 14px; }
+#allyBases .deployed strong { color: #ffdb80; }
+#allyBases b { color: var(--paper); }
+#allyBases .compact .allyCaption { font-size: 11px; padding: 0 5px; gap: 4px; }
+#allyBases .compact strong { font-size: 12px; }
+#allyBases .compact .allyCaption span { display: none; }
+
+#allyBases .allyCaption b { display: inline-block; flex: none; color: #fee29f; margin-left: 3px; }
+#allyBases .allyCaption strong { overflow: hidden; text-overflow: ellipsis; }
+#allyBases .mini .allyCaption b { display: none; }
+body:has(#allyBases.expanded:not([hidden])) :is(#tierGate, #marks) { visibility: hidden; }
+
 /* 상태에 따라 보이는 것 */
 body:not([data-mode=play], [data-mode=pause], [data-mode=over]) :is(#tray, #status, #tip),
 body:is([data-mode=play], [data-mode=pause], [data-mode=over]) #meter,
@@ -58,7 +85,7 @@ body[data-online] :is(#speed, #stop) { display: none; }
 .coin { flex: none; display: inline-block; width: .8em; height: .8em; border-radius: 50%; background: var(--gold); box-shadow: inset 0 0 0 .13em var(--gold-low); }
 
 /* 건물 카드. 레벨 차례로 놓는다. 같은 레벨은 바탕과 값의 색이 같다. 광산도 같은 모양이다 */
-#cards { grid-area: cards; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+#cards { grid-area: cards; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
 .card { --face: 32px; position: relative; display: grid; grid-template: 1fr 1fr / var(--face) minmax(0, 1fr); column-gap: 3px; width: 100%; height: 48px; padding: 0 1px 0 0; border-radius: 8px; background: var(--paper); color: var(--ink); font-size: 13px; text-align: left; white-space: nowrap; overflow: hidden; touch-action: none; }
 .card[data-level="1"] { background: #dbeed6; }
 .card[data-level="2"] { background: #e5daf6; }
@@ -68,36 +95,19 @@ body[data-online] :is(#speed, #stop) { display: none; }
 .card em { align-self: start; justify-self: start; display: flex; align-items: center; gap: 3px; padding: 0 5px; font-variant-numeric: tabular-nums; }
 .card em small { display: none; font-size: 13px; }
 .card kbd { position: absolute; padding: 0 4px; border-radius: 0 0 6px; background: rgb(255 255 255 / .7); line-height: 15px; opacity: 1; }
-.card .gem { position: absolute; top: 3px; left: calc(var(--face) - 13px); width: 11px; height: 11px; padding: 0; border-radius: 50%; }
 .card:hover { box-shadow: 0 0 0 2px var(--paper); }
 .card[aria-pressed=true] { z-index: 1; box-shadow: 0 0 0 3px var(--gold); }
 :is(.card, .arm).poor::after { content: ""; position: absolute; inset: 0; background: rgb(23 56 45 / .48); } /* 골드가 모자라다. 그래도 고를 수 있다 */
-/* 기지에 있는 같은 건물의 수. 둘이면 하나만 더 지으면 합칠 수 있어서 금색이다. 전설은 합치지 않으므로 빈 점이 없다 */
-.pips { position: absolute; bottom: 2px; left: 0; display: flex; justify-content: center; gap: 2px; width: var(--face); }
-.pips i { width: 8px; height: 8px; border: 1px solid var(--ink); border-radius: 50%; background: #fff; }
-[data-copies="0"] .pips { display: none; }
-[data-level="3"] .pips i { opacity: 0; }
-:is([data-copies="1"] .pips i:nth-child(1), [data-copies="2"] .pips i:nth-child(-n+2), [data-copies="3"] .pips i) { background: var(--ink); opacity: 1; }
-:is([data-copies="2"] .pips i:nth-child(-n+2), [data-copies="3"] .pips i) { background: var(--gold); }
-#mine { grid-template-columns: var(--face) auto minmax(0, 1fr); height: 47px; margin-top: 4px; }
-#mine em { align-self: end; margin: 0 0 1px 3px; }
-#mineIncome { grid-column: 2 / 4; font-size: 13px; line-height: 18px; }
 em[data-level] { padding: 0 6px; border-radius: 6px; background: var(--ink-low); color: #fff; font-size: 13px; font-style: normal; font-weight: 700; line-height: 19px; white-space: nowrap; }
 em[data-level="1"] { background: #1f7a55; }
 em[data-level="2"] { background: #7346b8; }
 em[data-level="3"] { background: var(--gold); color: var(--ink); }
 em[data-level="3"] .coin { background: #fff1c2; }
 
-/* 정령족의 속성. 색은 models-spirit.js의 불, 얼음, 바람, 땅과 맞춘다 */
-.gem { flex: none; display: inline-block; padding: 0 5px; border-radius: 6px; box-shadow: inset 0 0 0 1px rgb(29 38 33 / .35); color: var(--ink); font-size: 13px; font-style: normal; font-weight: 700; line-height: 18px; white-space: nowrap; }
-.gem[data-gem=fire] { background: #ffa03f; }
-.gem[data-gem=ice] { background: #93defb; }
-.gem[data-gem=wind] { background: #dcf5a4; }
-.gem[data-gem=earth] { background: #72cd60; }
 .traits { display: flex; flex-wrap: wrap; gap: 5px 14px; }
 .trait { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
 .trait small { font-size: 13px; }
-:is(#payIncome, #infoElement, #infoGems, #infoNote, .traits):empty { display: none; }
+:is(#payIncome, #infoElement, #infoNote, .traits):empty { display: none; }
 
 #info, #infoEmpty { grid-area: info; justify-self: center; }
 #info { display: grid; grid-template-columns: minmax(0, 1fr) 142px; gap: 8px; align-items: center; width: 100%; max-width: 620px; height: 100px; padding: 0 8px 0 12px; border-radius: 10px; background: var(--paper); color: var(--ink); overflow: hidden; }
@@ -105,22 +115,29 @@ em[data-level="3"] .coin { background: #fff1c2; }
 #info h2 { display: flex; align-items: center; gap: 4px; font-size: 16px; line-height: 1.3; white-space: nowrap; }
 #info p { color: var(--ink-low); font-size: 13px; line-height: 1.35; }
 #infoFrom { white-space: nowrap; }
+#infoHint strong, .codexSkill strong { color: #725020; font-weight: 850; }
+#info > div:first-of-type { max-height: 100%; overflow-y: auto; scrollbar-width: thin; }
+#info #infoHint { color: var(--ink); line-height: 1.3; }
 #infoFrom b { color: #1b5fc7; }
-#infoGems { display: flex; align-items: center; gap: 3px; white-space: nowrap; }
-#infoGems span { margin-right: 3px; }
 #info #infoPower { color: #1b5fc7; font-weight: 700; }
-#infoFoe { padding: 0 5px; border-radius: 6px; background: #c9362c; color: #fff; font-size: 13px; font-style: normal; font-weight: 700; line-height: 19px; }
 #infoNote { display: grid; place-items: center; min-height: 40px; text-align: center; text-wrap: balance; }
 #info #infoNote { color: var(--ink); font-weight: 700; }
 #infoSide { display: grid; gap: 5px; }
-#infoSide:has(dl > :nth-child(5)) { gap: 3px; line-height: 1.25; } /* 치료하는 유닛은 능력치가 세 줄이다 */
+#sellBuilding { display: grid; place-content: center; width: 100%; min-height: 40px; padding: 2px 4px; color: #362606; background: var(--gold); border-radius: 8px; box-shadow: inset 0 -2px 0 var(--gold-low); line-height: 1.2; white-space: nowrap; }
+#sellBuilding > span { display: flex; justify-content: center; align-items: center; gap: 6px; }
+#sellBuilding kbd { border: 1px solid currentColor; border-radius: 4px; font-size: 12px; padding: 0 4px; opacity: .85; }
+#sellBuilding small { font-size: 11px; font-weight: 600; }
+#sellBuilding:hover:enabled { background: #ffd267; }
+#sellBuilding:disabled { background: var(--paper-low); color: var(--ink-low); box-shadow: none; }
+#info:has(#sellBuilding:not([hidden])) #infoFrom { white-space: normal; }
+#infoSide:has(dl > :nth-child(5)) { gap: 3px; line-height: 1.25; } /* 탱커와 힐러는 능력치가 세 줄이다 */
 #infoStats, #codex dl { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; font-size: 13px; }
 :is(#infoStats, #codex dl) div { display: flex; justify-content: space-between; }
 :is(#infoStats, #codex dl) dt { color: var(--ink-low); }
 :is(#infoStats, #codex dl) dd { font-weight: 800; font-variant-numeric: tabular-nums; }
-#infoAction { display: flex; align-items: center; justify-content: center; gap: 6px; background: var(--home); color: #fff; font-weight: 700; white-space: nowrap; }
-#infoAction:disabled { background: var(--paper-low); color: var(--ink-low); }
-#infoAction:has(.kept) { flex-direction: column; gap: 1px; padding: 2px; line-height: 1.25; }
+:is(#infoStats, #codex dl) .tankGuard { grid-column: span 2; color: #116653; background: #d6eddf; border-radius: 4px; }
+:is(#infoStats, #codex dl) .tankGuard dt { color: inherit; padding-left: 4px; font-weight: 700; }
+:is(#infoStats, #codex dl) .tankGuard dd { padding-right: 4px; }
 .kept { display: flex; gap: 3px; }
 :is(#info, #lesson, .veil) button:focus-visible { outline-color: var(--ink); }
 /* 정보 창이 비어 있을 때 그 자리에 놓이는 업그레이드. 모든 유닛에 바로 듣는다 */
@@ -155,6 +172,28 @@ body[data-online] #bomb { grid-area: 1 / 1; }
 body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12px; right: 12px; width: 44px; min-height: 44px; background: var(--felt); }
 
 /* 아래: 전장의 상태. 왼쪽이 우리, 오른쪽이 상대다. 성벽은 길마다 한 토막이고, 전장에서처럼 맨 위 길부터 쌓는다. 가운데의 작은 지도는 화면보다 넓은 전장을 다 보여 준다 */
+#roundBanner {
+  position: absolute; bottom: calc(100% + 10px); left: 50%; translate: -50% 0;
+  display: flex; align-items: center; gap: .45em; width: max-content; pointer-events: none;
+  padding: .34em .85em; border-radius: 10px; border: 1px solid #e9c16b;
+  color: var(--paper); background: linear-gradient(#245143, var(--felt-low));
+  box-shadow: 0 3px 9px #041c1899, inset 0 0 0 2px #0e261e;
+  font-size: clamp(14px, 1.3vw, 18px); font-weight: 800; line-height: 1.2;
+  animation: showRound 2s ease-out both;
+}
+#roundBanner::before, #roundBanner::after {
+  content: ''; width: .36em; height: .36em; rotate: 45deg; margin: 0 .18em;
+  background: var(--gold); box-shadow: 0 0 5px #efb93a80;
+}
+#roundBanner strong { color: #ffcf60; font-size: 1.28em; }
+#roundBanner span { border-left: 1px solid #ffffff50; padding-left: .65em; font-size: .86em; }
+#roundBanner[data-mine] span { color: #9dffdc; }
+@keyframes showRound {
+  from { opacity: 0; transform: translateY(5px); }
+  9%, 82% { opacity: 1; transform: none; }
+  to { opacity: 0; }
+}
+body:not([data-view=battle]) #roundBanner { bottom: calc(100% + 1px); padding-block: 2px; font-size: 14px; }
 #status { position: fixed; inset: auto 0 0; display: grid; grid-template: "home middle foe" / minmax(0, 1fr) auto minmax(0, 1fr); gap: 2px 20px; align-items: center; min-height: 47px; padding: 3px 12px 0; background: var(--felt); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .base { --side: var(--home); grid-area: home; display: grid; grid-template: "race hp walls" "bar bar walls" / minmax(0, 1fr) auto auto; gap: 2px 10px; align-items: center; }
 #foe { --side: var(--foe); grid-area: foe; grid-template: "walls hp race" "walls bar bar" / auto auto minmax(0, 1fr); }
@@ -185,7 +224,7 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
 #foeCrowd { color: #ff8d83; }
 #countBar { position: absolute; inset: 0 0 auto; height: 3px; background: var(--gold); transform-origin: 0 50%; }
 
-/* 기지와 전장 사이의 절벽에 뜨는 글. 높이는 Hud.placeNote가 정한다 */
+/* 조작 막대 아래에 뜨는 글. 높이는 Hud.placeNote가 정한다 */
 #tip, #band { position: fixed; top: var(--cliff, 50%); left: 50%; translate: -50% -50%; width: max-content; max-width: calc(100vw - 24px); padding: 6px 16px; border-radius: 17px; background: var(--ink); text-align: center; pointer-events: none; }
 #tip:empty { display: none; }
 #tip[data-tone=good] { background: #2059c4; }
@@ -222,7 +261,21 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
 #intro nav { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
 #intro button { flex: 1 1 auto; padding: 0 16px; font-weight: 700; }
 #intro #savedGame { flex-basis: 100%; min-height: 48px; background: var(--gold); color: var(--ink); box-shadow: inset 0 -3px 0 var(--gold-low); font-size: 16px; }
-#rivals { grid-area: rivals; display: flex; align-items: center; gap: 8px 14px; }
+#rivals { grid-area: rivals; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+#botOpponents { display: contents; }
+#botOpponents.freeForAll { display: flex; flex-wrap: wrap; align-items: center; flex: 1 1 100%; gap: 8px 16px; padding: 8px 12px; border-radius: 12px; background: #102c26; }
+#botOpponents label { display: flex; align-items: center; gap: 10px; font-weight: 700; }
+#botOpponents select { min-height: 44px; min-width: 116px; padding: 0 10px; border: 0; border-radius: 10px; background: var(--paper); color: var(--ink); font: inherit; cursor: pointer; }
+#botOpponents select:focus-visible { outline: 3px solid var(--gold); outline-offset: -4px; }
+#botOpponents.freeForAll label::before { content: ''; width: 10px; height: 10px; background: #ff685e; border-radius: 50%; }
+#botOpponents.freeForAll label + label::before { background: #bf7bff; }
+#triangleNote { flex: 1 1 240px; font-size: 14px; line-height: 1.4; color: var(--felt-text); word-break: keep-all; }
+#triangleNote b { color: var(--gold); }
+@media (max-width: 500px) {
+  #botOpponents.freeForAll { gap: 8px; padding: 8px; }
+  #botOpponents.freeForAll label { flex: 1; gap: 5px; font-size: 14px; white-space: nowrap; }
+  #botOpponents.freeForAll select { flex: 1; min-width: 0; padding: 0 5px; }
+}
 #rivalTitle { flex: none; }
 #rivalPicks { flex: none; display: flex; gap: 2px; border-radius: 10px; overflow: hidden; }
 #rivalPicks label { position: relative; display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 20px; background: var(--felt-high); font-weight: 700; white-space: nowrap; }
@@ -268,21 +321,76 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
 #seek h2 { font-size: 28px; }
 #seek .ring { width: 52px; height: 52px; margin: 18px auto 14px; border-color: var(--gold-low); border-width: 7px; }
 #seekHere { font-weight: 700; }
+#inviteLink { width: 100%; font: 14px system-ui; padding: 10px; color: var(--ink); background: white; border: 1px solid #bfb7a1; border-radius: 8px; margin-bottom: 12px; user-select: all; }
+#newInvite { min-height: 34px; padding: 0 12px; }
+#seekBox { max-height: calc(100vh - 20px); overflow-y: auto; }
 #seekHere + p { margin: 4px 0 22px; color: var(--ink-low); font-size: 14px; text-wrap: balance; }
-#resultBox { width: min(660px, calc(100vw - 32px)); max-height: calc(100vh - 24px); padding: 20px 26px 22px; overflow-y: auto; }
-#result h2 { font-size: 50px; color: var(--home); }
+#resultBox {
+  width: min(1000px, calc(100vw - 32px)); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px);
+  padding: 18px 24px 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  box-shadow: 0 6px 0 #ad9f81, 0 25px 60px #071b15a3;
+}
+#resultBox > header { display: flex; align-items: center; gap: 18px; text-align: left; padding-right: 48px; }
+#result h2 { font-size: 40px; color: var(--home); border-right: 2px solid #dad1bb; padding-right: 18px; white-space: nowrap; }
+#resultBox > nav { position: sticky; z-index: 1; bottom: 0; padding: 14px 0 18px; background: var(--paper); border-top: 1px solid #dbd2bd; }
+#resultBox > nav button:hover { filter: brightness(1.04); }
+#resultBox > nav button:active { transform: translateY(1px); }
+#resultGrid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr); align-items: start; gap: 24px; margin: 17px 0; text-align: left; }
+#resultGrid h3 { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; font-size: 18px; line-height: 1.4; color: var(--felt); letter-spacing: -.03em; }
+#resultGrid h3 small { font-size: 13px; color: var(--ink-low); font-weight: 600; letter-spacing: 0; }
+#damage { --hit-u: #14917a; --hit-f: #e99a23; container-type: inline-size; font-variant-numeric: tabular-nums; }
+#damageTeams { display: grid; grid-template-columns: repeat(auto-fit, minmax(98px, 1fr)); gap: 4px; margin: 9px 0; }
+#damageTeams button { min-height: 37px; padding: 4px; font-size: 14px; color: #444c40; border-radius: 8px; overflow-wrap: anywhere; }
+#damageTeams button:hover { background: #d8d0bb; }
+#damageTeams button[aria-pressed=true] { color: var(--paper); background: var(--felt); box-shadow: inset 0 -3px #0d241e; }
+#damageSummary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding: 10px 14px; border-radius: 10px; background: #ece6d6; font-size: 13px; color: #495549; }
+#damageSummary span { display: flex; align-items: center; gap: 6px; }
+#damageSummary span:first-child { margin-right: auto; }
+#damageSummary b { font-size: 15px; color: var(--ink); }
+#damageSummary span:first-child b { font-size: 21px; color: var(--felt); }
+#damage .hitUnits::before, #damage .hitFort::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 2px; background: var(--hit-u); }
+#damage .hitFort::before { background: var(--hit-f); border-radius: 50%; }
+#damageList { list-style: none; max-height: clamp(206px, calc(100vh - 365px), 352px); overflow-y: auto; padding: 0 6px 0 0; scrollbar-width: thin; scrollbar-color: #aba894 transparent; }
+#damageList:focus-visible { outline: 2px solid var(--felt-high); border-radius: 6px; }
+.damageEmpty { padding: 40px 4px; font-size: 14px; text-align: center; color: var(--ink-low); }
+.damageRow { display: grid; grid-template-columns: 23px 44px minmax(0,1fr); align-items: center; gap: 9px; padding: 7px 0; border-bottom: 1px solid #e5dcc7; }
+.damageRow:last-child { border: 0; }
+.damageRow img { width: 44px; height: 44px; border-radius: 9px; }
+.damageIndex { font-size: 14px; font-weight: 800; text-align: center; color: var(--ink-low); }
+.damageRow:first-child .damageIndex { border-radius: 6px; line-height: 23px; color: #593606; background: var(--gold); box-shadow: inset 0 -2px 0 var(--gold-low); }
+.damageBody { display: grid; grid-column: 3; grid-template-columns: 1fr auto minmax(70px,auto); align-items: baseline; gap: 6px 12px; }
+.damageBody strong { overflow-wrap: anywhere; }
+.damageBody b { font-size: 16px; text-align: right; }
+.damageSplit, .damageSplit span { display: flex; align-items: center; gap: 5px; }
+.damageSplit { gap: 12px; font-size: 13px; color: #495549; }
+.damageTrack { display: flex; grid-column: 1 / -1; height: 9px; overflow: hidden; border-radius: 3px; background: #e3dac6; }
+.damageTrack i { background: var(--hit-u); }
+.damageTrack i + i { background: var(--hit-f); }
+@container (max-width: 465px) {
+  #damageSummary { gap: 3px 14px; }
+  #damageSummary span:first-child { width: 100%; }
+  .damageBody { grid-template-columns: 1fr auto; gap: 4px; }
+  .damageSplit { grid-row: 3; grid-column: 1 / -1; flex-wrap: wrap; gap: 2px 10px; }
+  .damageRow { gap: 6px; }
+}
+@container (max-width: 405px) {
+  #damageTeams { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .damageRow { grid-template-columns: 21px 36px minmax(0,1fr); }
+  .damageRow img { width: 36px; height: 36px; }
+}
 #reason { font-weight: 700; }
 #resultNote { color: var(--ink-low); font-size: 14px; }
 #resultLesson { margin-top: 12px; padding: 9px 14px; border-radius: 10px; background: var(--ink); color: var(--paper); font-size: 14px; font-weight: 600; text-wrap: balance; }
 [data-ending=lose] #verdict { color: var(--foe); }
 [data-ending=broken] #verdict { color: var(--ink-low); }
 /* 판을 돌아보는 표와 그래프. 진영의 색은 이름 옆의 짧은 줄에만 쓰고 글자는 늘 먹색이다 */
-#story { --side: var(--home); display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 26px; margin: 16px 0 20px; text-align: left; }
-#story:has(#graph[hidden]) { grid-template-columns: minmax(0, 320px); justify-content: center; }
+#story { --side: var(--home); display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+#story #graph { height: clamp(144px, calc(100vh - 536px), 190px); }
+#versus tr:not(:last-child) { border-bottom: 1px solid #e5dcc7; }
 #story .foe { --side: var(--foe); }
 #versus { border-collapse: collapse; font-size: 14px; line-height: 23px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 #versus th { padding: 0; color: var(--ink-low); font-weight: 500; }
-#versus td { padding: 0 0 0 14px; font-weight: 800; }
+#versus td { padding: 0 0 0 6px; font-weight: 800; }
 #versus :is(td, thead th) { text-align: right; }
 #versus thead th { font-weight: 700; }
 .key::before { content: ""; display: inline-block; width: 14px; height: 3px; margin-right: 5px; border-radius: 2px; background: var(--side); vertical-align: 4px; }
@@ -304,6 +412,21 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
 #plotSpot p { position: absolute; top: 0; left: 8px; display: grid; width: max-content; padding: 4px 10px; border-radius: 8px; background: var(--ink); color: var(--paper); line-height: 19px; white-space: nowrap; }
 #plotSpot[data-turn=true] p { left: auto; right: 8px; }
 #plotSpot i { position: absolute; left: -5px; width: 11px; height: 11px; margin-top: -5.5px; border: 2px solid var(--paper); border-radius: 50%; background: var(--side); }
+@media (max-width: 835px) {
+  #resultGrid { grid-template-columns: 1fr; gap: 22px; }
+  #damageList { max-height: none; }
+  #resultBox { width: min(630px, calc(100vw - 20px)); padding: 16px 15px 0; }
+  #resultBox > header { gap: 12px; }
+  #result h2 { font-size: 31px; padding-right: 12px; }
+  #resultBox > nav { gap: 6px; padding: 9px 0 12px; }
+  #resultBox > nav button { font-size: 14px; min-height: 44px; }
+}
+@media (max-width: 414px) {
+  #versus { font-size: 13px; white-space: normal; overflow-wrap: anywhere; }
+  #resultBox > header { flex-wrap: wrap; }
+  #result h2 { border: none; }
+  #resultBox > nav button { font-size: 13px; }
+}
 #broken { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; background: var(--felt); font-size: 18px; text-align: center; }
 
 /* 도감: 종족마다의 유닛과 게임의 규칙 */
@@ -312,12 +435,11 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
 #codex::backdrop { background: rgb(14 38 30 / .6); }
 #codex header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 14px 18px 12px; }
 #codex h2 { font-size: 24px; }
-#codexTabs { display: flex; gap: 2px; border-radius: 10px; overflow: hidden; }
-#codexTabs button { padding: 0 20px; border-radius: 0; font-weight: 700; }
+#codexTabs { display: flex; flex-wrap: wrap; gap: 2px; border-radius: 10px; overflow: hidden; }
+#codexTabs button { padding: 0 12px; border-radius: 0; font-weight: 700; }
 #codexTabs button:focus-visible { outline-color: var(--gold); outline-offset: -4px; }
 #codexTabs [aria-pressed=true] { background: var(--paper); color: var(--ink); }
 #codexRule { flex: 1 1 300px; color: var(--felt-text); font-size: 14px; }
-#codexGems { order: 1; flex-basis: 100%; color: var(--felt-text); }
 #codexClose { padding: 0 22px; font-weight: 700; }
 #codexList { display: grid; gap: 10px; padding: 0 18px 18px; overflow-y: auto; overscroll-behavior: contain; }
 #codexList section { display: grid; grid-template-columns: 92px repeat(4, minmax(0, 1fr)); gap: 10px; }
@@ -332,6 +454,8 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
 .flies { display: inline-block; padding: 0 6px; border-radius: 6px; background: #2b77b8; color: #fff; font-style: normal; font-weight: 700; }
 #codexList article div div { padding: 0; }
 #codexList article > p { padding: 4px 12px 9px; font-size: 13px; line-height: 1.35; }
+#codexList article > .codexSkill { grid-column: 1 / -1; padding: 7px 11px 9px; background: #efdfb34d; border-top: 1px solid #76542128; line-height: 1.45; }
+.codexSkill span { display: block; color: #285b59; margin-top: 3px; }
 #codexList.rules { grid-template-columns: 1fr 1fr; grid-auto-rows: max-content; }
 #codexList.rules article { grid-template-columns: 116px minmax(0, 1fr); min-height: 104px; }
 #codexList.rules article > p { font-size: 15px; line-height: 1.5; text-wrap: pretty; }
@@ -340,7 +464,6 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
 @media (min-width: 1400px) {
   .card { --face: 44px; column-gap: 6px; padding-right: 4px; font-size: 14px; }
   .card b { letter-spacing: normal; }
-  #mine { --face: 36px; column-gap: 4px; }
 }
 @media (min-width: 1470px) {
   .card em small { display: inline; }
@@ -354,7 +477,6 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
   #info { grid-template-columns: 88px minmax(0, 1fr) 156px; gap: 12px; }
 }
 @media (max-width: 1699px) {
-  #infoGems span, #infoFoe:not([hidden]) ~ #infoElement { display: none; }
 }
 @media (max-width: 1259px) {
   .whose, .walls span { display: none; }
@@ -380,16 +502,15 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
   #info { grid-template-columns: minmax(0, 1fr) auto; gap: 14px; max-width: none; height: 48px; padding: 0 2px 0 12px; }
   #info > div:first-of-type { display: grid; grid-template: 23px 19px / auto minmax(0, 1fr); gap: 0 18px; align-items: center; }
   #infoFrom { grid-area: 2 / 1; }
-  #infoHint, #infoGems { grid-area: 1 / 2; }
-  #infoGems span { display: inline; }
+  #infoHint { grid-area: 1 / 2; max-height: 100%; overflow-y: auto; scrollbar-width: thin; }
   #infoHint:has(~ #infoPower:empty) { grid-row: 1 / 3; }
   #infoPower { grid-area: 2 / 2; }
   #infoSide { display: flex; align-items: center; gap: 14px; }
-  #infoSide:has(#infoNote:empty + #infoAction[hidden]) { padding-right: 10px; } /* 단추가 없으면 능력치가 끝에 붙는다 */
+  #infoSide:has(#infoNote:empty) { padding-right: 10px; } /* 단추가 없으면 능력치가 끝에 붙는다 */
   #infoStats { grid-template-columns: repeat(2, 70px); }
   #infoStats:has(> :nth-child(5)) { grid-template-columns: repeat(3, 70px); }
   #infoStats:empty { display: none; }
-  #infoNote, #infoAction { width: 142px; }
+  #infoNote, #sellBuilding { width: 142px; flex-shrink: 0; }
   #lesson { gap: 4px; width: min(940px, calc(100vw - 24px)); padding: 4px 18px 8px; }
   #lessonGoal { padding-top: 4px; }
 }
@@ -397,7 +518,6 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
   #tray { grid-template: "purse system" "cards cards" "info info" 100px / minmax(0, 1fr) auto; }
   #purse { display: grid; grid-template-columns: auto minmax(0, 1fr) 140px; gap: 0 14px; align-items: center; }
   #purse p:first-child { font-size: 28px; }
-  #mine { margin: 0; }
   #lesson { gap: 4px; padding: 6px 16px 12px; }
   #lesson header { margin-right: -10px; }
   #system { grid-template: 50px / 50px 50px 50px 51px; }
@@ -433,34 +553,366 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+#views { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 5px; }
+#views button { min-height: 36px; padding: 0 20px; font-weight: 750; white-space: nowrap; border-radius: 8px; }
+#views button[aria-pressed=true] { background: var(--gold); color: var(--ink); }
+#views span { color: var(--felt-text); font-size: 13px; margin-left: 10px; }
+#views kbd { border: 1px solid currentColor; padding: 1px 5px; border-radius: 4px; opacity: 1; }
+body[data-view=battle] #tray { grid-template: "purse views system" / 148px 1fr 204px; }
+body[data-view=battle] #views { grid-area: views; }
+body[data-view=battle] :is(#cards, #info, #infoEmpty) { display: none; }
+body[data-view=battle] #purse { display: block; }
+body[data-view=battle] #system { grid-template: 48px / repeat(4, 1fr); }
+body[data-view=battle] #stop { grid-area: 1 / 2; }
+body[data-view=battle] #bomb { grid-area: 1 / 3; }
+body[data-view=battle] #leave { grid-area: 1 / 1 / 2 / 3; }
+#lesson { max-height: calc(100vh - var(--cliff) - 115px); overflow: auto; }
+@media (max-width: 870px) {
+  body[data-view=battle] #tray { grid-template: "purse system" "views views" / 1fr 204px; }
+  #views span { display: none; }
+  #views button { padding: 0 13px; }
+  #tip { font-size: 13px; }
+}
+
+#cards em small { display: inline; font-size: 11px; font-weight: bold; }
+#infoElement { font-size: 13px; color: var(--felt-high); }
+#races.many { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (min-width:1260px) {
+  #races.many { gap:10px; }
+  .many .race { gap:6px 4px; }
+  .many .race img { max-height:clamp(90px,16vh,170px); object-fit:contain; }
+  .many .race b { font-size:21px; }
+  .many .race strong { min-width:58px; min-height:35px; font-size:14px; }
+  .many .race small { line-height:1.42; min-height:3em; }
+}
+@media (max-width: 1259px) { #races.many { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 920px) {
+  #races.many { grid-template-columns: 1fr; }
+  #cards em small { display: none; }
+}
+
+#mineIncome { color: var(--gold); font-weight: 700; }
+#minePanel { display: flex; align-items: center; gap: 6px; border-left: 1px solid #628074; margin-left: 12px; padding-left: 16px; }
+#minePanel div { margin-right: 6px; font-size: 14px; line-height: 19px; }
+#minePanel small { display: block; color: var(--felt-text); font-size: 12px; }
+#views #minePanel button { padding: 0 12px; font-size: 14px; color: var(--ink); background: var(--paper); }
+#views #minePanel button:disabled { background: var(--felt-off); color: var(--felt-text); }
+body:not([data-view=home]) #minePanel { display: none; }
+body[data-view=battle] #purse p { display: block; }
+@media (max-width: 1060px) {
+  #views > span { display: none; }
+  #views { flex-wrap: wrap; }
+  #minePanel { margin: 0; padding-left: 6px; }
+  #views #minePanel button { padding: 0 6px; font-size: 13px; }
+}
+@media (max-width: 740px) {
+  #minePanel { width: 100%; justify-content: center; border: 0; padding: 0; }
+  #minePanel kbd { display: none; }
+  #minePanel div { font-size: 12px; margin: 0; }
+  #views #minePanel button { font-size: 12px; white-space: normal; }
+}
+/* 전당 위의 투명한 클릭 영역과 입구 아래의 승급 단추 */
+#tierGate { position: fixed; min-height: 0; padding: 0; border: 0; background: transparent; transform: translateX(-50%); display: flex; justify-content: center; align-items: flex-end; }
+#tierGate span { flex: none; display: flex; align-items: center; column-gap: 5px; padding: 5px 8px; border-radius: 7px; background: #193132; color: #fff7da; font-size: 13px; font-weight: 800; border: 1px solid #ffffff61; box-shadow: 0 2px 0 #0005; white-space: nowrap; }
+#tierGate[data-ready=true] span { background: var(--gold); color: var(--ink); border-color: #fff1af; }
+#tierGate:focus-visible { outline: none; }
+#tierGate:focus-visible span, #tierGate:not(:disabled):hover span { box-shadow: 0 0 0 2px white; }
+#tierGate kbd { font-size: 11px; opacity: 1; border: 1px solid; border-radius: 4px; padding: 0 3px; }
+#tierGate:disabled kbd { display: none; }
+.card[data-lock] { cursor: help; }
+.card[data-lock] img { filter: grayscale(.83) brightness(.65); }
+.card[data-lock]::after { content: attr(data-lock); position: absolute; inset: auto auto 1px 1px; width: calc(var(--face) - 2px); background: #182837; color: #ffda7d; font-weight: 800; font-size: 10px; line-height: 17px; text-align: center; border-radius: 3px; }
+.card[data-lock] b { color: #505459; }
+@media(max-width: 975px), (max-height: 660px) {
+  #tierGate span { padding: 3px 5px; font-size: 11px; }
+  #tierGate kbd { display: none; }
+}
+
+/* 전투 대기실과 다중 전선 */
+#roomOpen { display: inline-flex; align-items: center; gap: 10px; font-weight: 850; padding: 0 16px; background: var(--gold); color: var(--ink); box-shadow: inset 0 -3px #ad7825; }
+#roomOpen small { font-size: 13px; font-weight: 750; }
+#hall { margin: auto; width: min(750px, 96vw); padding: 24px; max-height: 95dvh; border: 1px solid #638570; border-radius: 19px; background: linear-gradient(150deg,#214d3e,#102f25 85%); color: var(--paper); box-shadow: 0 28px 75px #071b15aa; }
+#hall::backdrop { background: #04170fb3; backdrop-filter: blur(5px); }
+#hall header, #hall .roomsTitle, #roomActions, .roomShare, .roomEntry, #joinLink { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+#hall header, .roomsTitle { justify-content: space-between; }
+#hall h2 { font-size: 26px; letter-spacing: -.04em; }
+#hall h3 { font-size: 16px; margin: 14px 0 9px; }
+#hall button, #hall select { border-radius: 9px; padding: 0 15px; min-height: 41px; font-weight: 750; }
+#hall button:hover, #roomOpen:hover { filter: brightness(1.12); }
+#hall button:disabled { opacity: .6; }
+#hall #hallClose { padding: 0; width: 40px; }
+#hallRaces, #roomPlayers { display: grid; grid-template-columns: repeat(8,minmax(0,1fr)); gap: 9px; }
+@media(max-width:790px){#hallRaces { grid-template-columns: repeat(4,1fr); }}
+#hallRaces button, #roomPlayers div { background: var(--felt-high); padding: 0 0 8px; border-radius: 11px; overflow: hidden; font-size: 14px; text-align: center; }
+#hallRaces img, #roomPlayers img { display: block; width: 100%; height: 66px; object-fit: cover; margin-bottom: 7px; }
+#hallRaces button[aria-pressed=true], #roomPlayers .mySeat { outline: 3px solid var(--gold); outline-offset: -1px; background: var(--gold); color: var(--ink); }
+#hall .roomsTitle { margin: 16px 0 8px; }
+#roomCount, #hallStatus { color: #ffd47a; }
+#hall #roomRefresh { min-height: 32px; font-size: 14px; }
+#roomList { max-height: 210px; overflow-y: auto; background: #0c2a23; border-radius: 11px; }
+#roomList:empty::before { content:'대기 중인 공개 방이 없습니다. 새 방을 만들어 보세요.'; display:block; padding: 21px 12px; color: #bfd6c9; text-align: center; font-size: 14px; }
+.roomEntry { padding: 9px 13px; border-bottom: 1px solid #305446; }
+.roomEntry span { flex: 1; font-size: 14px; color: #c6dfcf; }
+.roomEntry b { min-width: 64px; color: var(--gold); }
+#hall button.main { background: var(--gold); color: var(--ink); }
+#roomActions select, #roomLink { font: inherit; background: var(--paper); color: var(--ink); border: none; }
+#roomLink { flex: 1; min-height: 42px; border-radius: 8px; padding: 8px; user-select: all; }
+#roomActions label { display: flex; align-items: center; gap: 7px; }
+#roomActions input { accent-color: var(--gold); width: 18px; height: 18px; }
+#roomCreate { margin-left: auto; }
+#joinLink { margin-top: 22px; }
+#roomPlayers { grid-template-columns: repeat(auto-fit,minmax(90px,1fr)); margin: 23px 0; }
+#roomPlayers div { min-height: 109px; font-weight: bold; }
+#roomPlayers div:empty::before { content: '참가 대기'; line-height: 109px; color: var(--felt-text); }
+#roomPlayers div:empty { background: transparent; border: 1px dashed #749587; }
+#roomPlayers img { height: 90px; }
+.roomShare { margin: 6px 0 14px; }
+#hallStatus:not(:empty) { margin-top: 15px; }
+#hallRule { margin-top: 18px; padding-top: 14px; border-top: 1px solid #396451; font-size: 14px; line-height: 1.55; color: var(--felt-text); }
+#frontBar { display: flex; flex-wrap: wrap; align-items:center; justify-content:center; gap: 6px; }
+#frontBar button { background:#254e41; color:#cce3d4; min-height: 32px; padding: 4px 10px; font-size: 13px; border: 1px solid #497767; font-variant-numeric: tabular-nums; }
+#frontBar button[aria-pressed=true] { background:#ffe9b0; color:#182e26; border-color:#ffca54; }
+#frontBar [data-team]::before { content:''; display:inline-block; margin-right:5px; width:9px; height:9px; background:var(--team); box-shadow:0 0 0 1px #101d2e80; border-radius:50%; }
+#frontBar button:disabled { opacity:.6; text-decoration:line-through; }
+#views:has(#frontBar:not([hidden])) { flex-wrap:wrap; }
+#views:has(#frontBar:not([hidden])) > span { display:none; }
+#views #frontBar b { font-size: 13px; color:#ffd47a; }
+.card.caster { background: #e5d9ff; }
+.card.caster b { color: #543176; }
+.card.caster::before { content: ''; position: absolute; left: 0; bottom: 0; width: 4px; height: 65%; background: #8947b8; }
+.card.assassin { background: #bfe5e3; }
+.card.assassin b { color:#165361; }
+.card.assassin::before { content:''; position:absolute; left:0; bottom:0; width:4px; height:65%; background:#257b85; }
+@media (min-width: 921px) {
+  #cards { grid-template-columns: repeat(6, minmax(0,1fr)); }
+}
+@media (max-width: 1180px) { #cards .card { --face: 28px; font-size:12px; } #cards em small {display:none;} }
+@media (max-width: 920px) and (min-width: 625px) { #cards { grid-template-columns: repeat(4, minmax(0,1fr)); } }
+@media (max-width: 624px) { #cards {grid-template-columns: repeat(3,minmax(0,1fr));} #cards .card {height:41px; min-height:41px;} #cards .card img { height:41px; } }
+@media (max-width: 575px) { #hall { padding:15px; } #hallRaces { grid-template-columns: repeat(4,1fr); } #hallRaces img { height:48px; } #roomCreate {flex-basis:100%;} .roomEntry span {display:none;} #hall #roomActions select { flex:1; } }
+
+#cards .card { container-type:inline-size; }
+@container (max-width: 136px) {
+  #cards .card b { font-size:12px; letter-spacing:-.045em; }
+  #cards .card em small { display:none; }
+  #cards .card b span { position:absolute; bottom:3px; right:4px; color:var(--ink); font-size:12px; letter-spacing:0; }
+}
+@container (max-width: 105px) {
+  #cards .card b { font-size:11.5px; }
+  #cards .card em { padding:0 2px; font-size:12px; }
+}
+@media (min-width:1260px) and (max-width:1470px) { #cards .card {--face:27px; column-gap:2px; padding:0;} }
+#info #infoFrom { white-space:normal; }
+#hallRaces img, #roomPlayers img { object-fit:contain; }
+/* 친구 협동전 */
+#intro #coopOpen { display:flex; align-items:center; justify-content:center; gap:9px; flex-basis:100%; min-height:48px; padding:0 10px; background:#95f1d5; color:#10352f; box-shadow:inset 0 -3px #44a48d; font-weight:850; font-size:16px; }
+#coopOpen svg { width:25px; height:24px; fill:currentColor; }
+#coopOpen small { padding:3px 8px; border-radius:6px; background:#157058; color:#effff8; font-size:12px; }
+#intro #coopOpen:hover { background:#baffeb; }
+#hall { overflow:auto; overscroll-behavior:contain; }
+#hall h2 { flex:1; line-height:1.2; }
+#hall select { cursor:pointer; }
+#hall select:focus-visible { outline:3px solid #ffdc8f; outline-offset:2px; }
+#roomModes, #coopSizes { display:flex; gap:4px; border-radius:12px; padding:4px; background:#0b291f; }
+#roomModes { margin-top:12px; }
+#hall :is(#roomModes, #coopSizes) button { background:transparent; color:var(--felt-text); flex:1; }
+#hall #roomModes button[aria-pressed=true] { color:var(--ink); background:var(--paper); }
+#hall #roomModes #coopRoom[aria-pressed=true], #hall #coopSizes button[aria-pressed=true] { color:#10352f; background:#95f1d5; }
+#roomModes small { margin-left:5px; font-weight:650; font-size:13px; opacity:.85; }
+#coopSetup, #roomSummary { display:grid; margin:16px 0 12px; padding:13px 15px; gap:10px; border:1px solid #467861; border-radius:13px; background:#0d2c24; }
+.coopControls { display:flex; flex-wrap:wrap; gap:8px; justify-content:space-between; align-items:center; }
+.coopControls label { display:flex; align-items:center; gap:10px; font-weight:750; }
+#hall #coopSizes button { min-height:34px; padding:0 22px; }
+#coopSizes { background:#234d41; }
+#coopLineup { font-size:14px; color:#ddf6eb; }
+#coopRosters { display:grid; grid-template-columns:repeat(auto-fit,minmax(115px,1fr)); gap:10px; }
+#coopRosters label { display:grid; gap:5px; font-weight:750; font-size:14px; color:#ffbc99; }
+#coopRosters label:first-child { color:#87dfff; }
+#hall #coopSetup select { padding:0 9px; min-height:38px; border:1px solid #548875; background:#234d41; color:#fff; font:inherit; font-weight:700; }
+#hall #coopLevel { min-width:106px; }
+#roomSummary { gap:5px; font-size:14px; }
+#roomFormat { font-size:16px; color:#ffe29d; }
+#roomRoster { color:#b8e3ff; }
+#roomEnemies { color:#ffc1a0; }
+#hall .roomsTitle h3 { margin:0; }
+#roomCount { font-size:13px; font-weight:600; margin-left:4px; }
+#hall .roomEntry { display:grid; grid-template-columns:max-content minmax(0,1fr) max-content; gap:4px 12px; }
+#hall .roomEntry b { min-width:0; }
+#hall .roomEntry small { grid-column:1/3; color:var(--felt-text); font-size:13px; }
+#hall .roomEntry button { grid-area:1/3/3/4; }
+#hall .roomEntry span { display:block; color:var(--paper); }
+#hall .roomEntry.cooperative b { color:#95f1d5; }
+#hall #roomActions label { cursor:pointer; min-height:40px; }
+#hall #roomActions input { cursor:pointer; }
+#hall #roomCreate { padding-inline:21px; }
+@media(max-width:630px){
+  #hall h2 { font-size:21px; }
+  #hall #roomModes button { padding:4px; font-size:14px; }
+  #roomModes small { display:block; margin-left:0; }
+  #coopSetup, #roomSummary { padding:10px; }
+  #coopRosters { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #hall .roomEntry { font-size:14px; padding:9px; gap:4px 8px; }
+  #hall .roomEntry button { padding-inline:10px; }
+  #hall .roomEntry small { line-height:1.5; }
+  #hall #roomPlayers { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:12px 0; }
+}
+@media(max-width:440px){
+  #coopSizes, .coopControls label { width:100%; }
+  #coopLevel { flex:1; }
+  #hall .roomsTitle { gap:4px; }
+  #hall #roomRefresh { padding:0 9px; }
+  #hall #roomCount { display:block; margin:0; }
+}
+/* 컴퓨터 팀전과 전투 효과 */
+#teamSetup { display:flex; align-items:center; gap:7px; flex-wrap:wrap; }
+#squads { display:flex; gap:4px; padding:4px; border-radius:12px; background:#0b261f; }
+#squads button { min-height:36px; font-weight:800; padding:0 12px; border-radius:8px; color:#d5e3de; background:transparent; }
+#squads button[aria-pressed=true] { background:var(--gold); color:var(--ink); }
+@media(max-width:410px){ #squads button { padding:0 9px; } }
+#teamOptions { display:flex; flex-wrap:wrap; gap:6px 14px; flex:1 0 100%; }
+#teamOptions div { padding:6px 8px; background:#102c26; border-radius:10px; color:#a6d9ff; display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+#teamOptions div:last-child { color:#ffbd99; }
+#teamOptions b { font-size:14px; margin:0 4px; }
+#teamOptions select { font:inherit; font-size:14px; color:#fff; background:#285244; border:1px solid #538170; min-height:34px; border-radius:7px; padding:0 4px; }
+#teamOptions p { color:#d5ddd9; font-size:13px; align-self:center; flex:1 1 225px; }
+#views #fxLevel { display:none; background:#143d38; border:1px solid #4c8276; color:#cfebe1; padding:0 11px; font-size:13px; }
+body[data-view=battle] #views #fxLevel { display:block; }
+#views #teamStrip { display:grid; grid-template:"allies turn" "enemies turn" / auto max-content; align-items:center; gap:1px 5px; font-size:13px; font-weight:700; line-height:1.35; font-variant-numeric:tabular-nums; }
+#teamStrip i { grid-area:allies; display:flex; gap:2px; font-style:normal; color:#a9d6ff; }
+#teamStrip i:last-child { grid-area:enemies; color:#ffc1a4; }
+#teamStrip em { width:7em; border-radius:4px; text-align:center; font-style:normal; white-space:nowrap; }
+#teamStrip em[aria-current=true] { background:#a9d6ff; color:#102b38; }
+#teamStrip i:last-child em[aria-current=true] { background:#ffc1a4; color:#472516; }
+#teamStrip b { grid-area:turn; color:#ffe3a1; width:8.1em; text-align:center; white-space:pre; }
+#views:has(#teamStrip:not([hidden])) { flex-wrap:wrap; }
+#views:has(#teamStrip:not([hidden])) > span { display:none; }
+#stormLink { display:flex; align-items:center; justify-content:center; padding:0 16px; min-height:42px; border-radius:10px; color:#ffdc8a; border:1px solid #ab914d; font-weight:750; text-decoration:none; flex:1 1 auto; }
+html:not([data-rooms]) #stormLink { display:none; }
+@media(max-width:1120px){ #views button[data-view]{padding:0 11px} #views>span{display:none} }
+@media(max-width:630px){#views{flex-wrap:wrap} #views button[data-view],#views #fxLevel{padding:0 8px;font-size:13px} #views #teamStrip {font-size:clamp(9px,3vw,12px);gap:1px 3px} }
+/* 세로 팀전에서는 조작창 높이를 줄이고 아래에 아군 두 기지가 들어갈 자리를 남긴다. */
+@media(max-width: 624px) {
+  body[data-view=home]:has(#teamStrip:not([hidden])) #tray { grid-template-rows: auto auto 78px auto; padding: 5px 7px; gap: 5px; }
+  body[data-view=home]:has(#teamStrip:not([hidden])) :is(#info, #infoEmpty) { height: 78px; }
+  body[data-view=home]:has(#teamStrip:not([hidden])) :is(#infoEmpty p, #infoNote) { display: none; }
+  body[data-view=home]:has(#teamStrip:not([hidden])) #infoStats { font-size: 11px; line-height: 1.15; }
+  body[data-view=home]:has(#teamStrip:not([hidden])) #sellBuilding { min-height: 30px; height: 30px; }
+  body[data-view=home]:has(#teamStrip:not([hidden])) #views { gap: 3px; }
+}
+@media(min-width: 356px) and (max-width: 624px) {
+  body[data-view=home]:has(#teamStrip:not([hidden])) #cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  body[data-view=home]:has(#teamStrip:not([hidden])) #cards .card { --face: 24px; column-gap: 1px; }
+}
+
+#views #quickMusic { display: grid; place-items: center; padding: 0; min-width: 36px; }
+#views #quickMusic.playing { color: var(--gold); }
+#musicDialog {
+  margin: auto; width: min(384px, 94vw); max-height: 92dvh; padding: 20px; border: 1px solid #669581;
+  border-radius: 16px; background: var(--felt); color: var(--paper); box-shadow: 0 16px 56px #02150faa;
+}
+#musicDialog::backdrop { background: #071913ad; }
+#musicDialog header, .musicActions { display: flex; gap: 7px; align-items: center; }
+#musicTitle { font-size: 22px; flex: 1; }
+#musicDialog button { font-weight: 750; padding: 0 12px; }
+#musicDialog button:disabled { opacity: .55; }
+#musicDialog .musicActions button { padding: 0 9px; white-space: nowrap; font-size: 15px; }
+@media (max-width: 380px) {
+  #musicDialog { padding: 14px; }
+  #musicDialog .musicActions button { font-size: 13px; padding: 0 6px; }
+}
+#musicDialog p { color: var(--felt-text); font-size: 14px; margin-top: 10px; }
+#musicName { display: block; margin: 16px 0 10px; border-radius: 8px; padding: 12px; background: var(--felt-low); overflow-wrap: anywhere; }
+#musicPick { flex: 1; background: var(--gold); color: var(--ink); }
+#musicDialog label { display: flex; align-items: center; gap: 8px; margin-top: 15px; }
+#musicLevel { margin-left: auto; color: var(--gold); font-weight: 750; }
+#musicDialog input { accent-color: var(--gold); }
+#musicKeep { width: 18px; height: 18px; }
+#musicVolume { display: block; width: 100%; height: 26px; cursor: pointer; }
+#musicDialog #musicStatus { color: #ffde8c; }
+#musicStatus:empty { display: none; }
+#formation { display: flex; gap: 3px; }
+body:not([data-view=home]) #formation { display: none; }
+body:has(#allyBases.expanded:not([hidden])) #formation { visibility: hidden; }
+#views #formation button { padding: 0 10px; font-size: 13px; color: #c9f5f1; border: 1px solid #508575; }
+#views #formation button:disabled { color: #9db9ad; border-color: #345949; background: #204437; }
+#views #formation button:not(:disabled):hover { background: #37755f; }
+#views #formation kbd { color: #fff2b8; font-weight: 800; }
+body[data-view=home] #views { flex-wrap: wrap; }
+@media (max-width: 1420px) {
+  #formation kbd, body[data-view=home] #views > span { display: none; }
+  #views #formation button { padding: 0 7px; }
+  body[data-view=home] #views button[data-view] { padding: 0 10px; }
+}
+@media(max-width: 440px) {
+  #views #formation button { padding: 0 5px; font-size: 12px; }
+  body[data-view=home] #views button[data-view] { padding: 0 6px; }
+}
+/* 낮은 가로 화면에서는 카드와 조작을 가로로 스크롤하고 상태판을 한 줄로 합친다. */
+@media(max-height: 590px) and (max-width: 939px) {
+  body[data-view=home] #tray, body[data-view=home]:has(#teamStrip:not([hidden])) #tray {
+    grid-template: "purse cards system" 46px "info info info" 42px / 88px minmax(0,1fr) 172px;
+    gap: 3px 6px; padding: 4px 6px;
+  }
+  body[data-view=home] #purse { display: block; }
+  body[data-view=home] #purse p:first-child { font-size: 20px; line-height: 22px; }
+  body[data-view=home] #purse :is(#spawnIncome, #payIncome) { display: none; }
+  body[data-view=home] #mineIncome { font-size: 11px; }
+  body[data-view=home] #system { grid-template: 42px / repeat(4, 1fr); font-size: 13px; }
+  body[data-view=home] #sound { top: 6px; right: 6px; width: 40px; min-height: 42px; }
+  body[data-view=home] #cards { display: flex; padding: 2px; }
+  body[data-view=home] #cards .card { min-width: 99px; height: 41px; min-height: 41px; touch-action: pan-x; }
+  body[data-view=home] #cards .card img { height: 40px; }
+  body[data-view=home] #cards, body[data-view=home] #views {
+    overflow-x: auto; flex-wrap: nowrap; justify-content: safe center; scrollbar-width: none;
+  }
+  body[data-view=home] #views > * { flex-shrink: 0; }
+  body[data-view=home] #views button { font-size: 12px; }
+  body[data-view=home] #views #minePanel { width: auto; padding: 0; border: none; }
+  body[data-view=home] #views #minePanel div { display: none; }
+  body[data-view=home] #views #teamStrip { font-size: 10px; }
+  body[data-view=home] :is(#info, #infoEmpty) { max-height: 42px; max-width: 100%; overflow-y: auto; }
+  body[data-view=home] #info { grid-template-columns: minmax(0,1fr) auto; }
+  body[data-view=home] #infoSide { display:flex; align-items: center; gap: 12px; }
+  body[data-view=home] #infoStats { grid-template-columns: repeat(2,70px); font-size:11px; line-height:1.1; }
+  body[data-view=home] #infoEmpty p, body[data-view=home] #infoNote { display:none; }
+  body[data-view=home] :is(.arm, #sellBuilding) { min-height:36px; height:38px; }
+  body[data-view=home] .arm { grid-template-rows: 18px 18px; font-size: 12px; }
+  #status { grid-template: "home middle foe" / minmax(0,1fr) 37% minmax(0,1fr); gap: 7px; font-size: 12px; padding: 3px 6px; }
+  #middle { grid-template-columns: auto 1fr; gap: 5px; }
+  #crowd, .walls span, .whose, #status .perks, #tray kbd { display: none; }
+  .walls i { width: 16px; height: 4px; }
+}
 </style>
 </head>
 <body data-mode="loading">
 <canvas id="view"></canvas>
 <div id="marks" aria-hidden="true"></div>
 
+<button type="button" id="tierGate" aria-keyshortcuts="T" hidden><span><b id="tierLabel"></b><kbd>T</kbd></span></button>
+<aside id="allyBases" aria-label="아군 배치" hidden></aside>
 <header id="tray">
   <section id="purse" aria-label="골드">
     <p><i class="coin"></i><b id="gold"></b></p>
-    <p><span id="spawnIncome"></span><span id="payIncome" title="살아 있는 유닛이 많아서 더 버는 골드"></span></p>
-    <button id="mine" class="card" type="button" aria-pressed="false">
-      <img alt="" draggable="false"><b>광산</b><em data-level="0"><i class="coin"></i><span id="mineCost"></span></em><small id="mineIncome"></small><kbd>M</kbd>
-    </button>
+    <p id="spawnIncome"></p>
+    <p id="mineIncome"></p>
+    <span id="payIncome"></span>
   </section>
   <section id="cards" aria-label="지을 건물"></section>
   <section id="info" aria-label="건물 정보" hidden>
     <img id="infoImage" alt="">
     <div>
-      <h2><span id="infoName"></span><em id="infoFoe" hidden>상대</em><em id="infoLevel"></em><span id="infoElement"></span></h2>
+      <h2><span id="infoName"></span><em id="infoLevel"></em><span id="infoElement"></span></h2>
       <p id="infoFrom"></p>
       <p id="infoHint"></p>
-      <p id="infoGems"></p>
       <p id="infoPower"></p>
     </div>
     <div id="infoSide">
       <dl id="infoStats"></dl>
       <p id="infoNote"></p>
-      <button id="infoAction" type="button"></button>
+      <button id="sellBuilding" type="button" aria-describedby="sellHelp" aria-keyshortcuts="X Delete" title="선택한 건물 판매 (X 또는 Delete)" hidden>
+        <span><b id="sellPrice"></b><kbd>X</kbd></span><small id="sellHelp">60% 환급 · 출전 병력 유지</small>
+      </button>
     </div>
   </section>
   <section id="infoEmpty" aria-label="업그레이드">
@@ -472,6 +924,26 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
     <button id="leave" type="button">나가기</button>
     <button id="bomb" type="button">폭탄<small></small></button>
   </section>
+  <nav id="views" aria-label="화면 전환">
+    <button type="button" data-view="home">내 배치</button>
+    <button type="button" data-view="battle">전투</button>
+    <button id="quickMusic" type="button" data-music aria-label="배경음악 설정" title="배경음악 설정" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><path d="M9 5 21 2v14a4 3.5 0 1 1-2-3V7l-8 2v10a4 3.5 0 1 1-2-3Z"/></svg>
+    </button>
+    <span><kbd>Space</kbd> 배치 ↔ 전투</span>
+    <div id="formation" role="group" aria-label="전체 배치 이동">
+      <button type="button" id="shiftBack" aria-keyshortcuts="A ArrowLeft" title="내 배치 전체를 왼쪽으로 한 칸 이동 (A 또는 왼쪽 방향키)" disabled><kbd>A</kbd> 전체 뒤로</button>
+      <button type="button" id="shiftFront" aria-keyshortcuts="D ArrowRight" title="내 배치 전체를 오른쪽으로 한 칸 이동 (D 또는 오른쪽 방향키)" disabled>전체 앞으로 <kbd>D</kbd></button>
+    </div>
+    <button type="button" id="fxLevel" aria-keyshortcuts="V" title="전투 효과 변경 (V)">효과 최대</button>
+    <div id="teamStrip" hidden title="출전 순서와 아군 건물 수"><i role="group" aria-label="아군"></i><b></b><i role="group" aria-label="적군"></i></div>
+    <div id="frontBar" role="group" aria-label="상대 선택" hidden></div>
+    <section id="minePanel" aria-label="광산 관리">
+      <div><b id="mineTitle"></b><small id="mineRate"></small></div>
+      <button type="button" id="hireWorker"><strong id="hireLabel"></strong> <kbd>E</kbd></button>
+      <button type="button" id="deepenMine"><strong id="deepenLabel"></strong> <kbd>M</kbd></button>
+    </section>
+  </nav>
 </header>
 
 <button id="toFight" type="button" hidden>싸움터 <kbd>S</kbd></button>
@@ -481,9 +953,8 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
 <section id="lesson" aria-labelledby="lessonTitle" hidden>
   <header><h2 id="lessonTitle"></h2><button id="lessonClose" type="button">닫기</button></header>
   <p id="lessonRule"></p>
-  <p id="lessonGems" class="traits"></p>
   <p id="lessonAdvice"></p>
-  <p id="lessonGoal"><b>이기는 방법</b> 상대의 탑을 먼저 무너뜨리세요. 탑 앞의 성벽은 길마다 따로 무너집니다. 비행 유닛은 성벽을 넘어가는 대신 탑에 피해를 덜 줍니다.</p>
+  <p id="lessonGoal"><b>이기는 방법</b> 적의 탑을 모두 무너뜨리고 내 탑을 지키세요. 성벽은 지상과 공중의 적을 공격합니다. 비행 유닛도 적 성벽을 부숴야 통과합니다.</p>
 </section>
 
 <footer id="status">
@@ -495,7 +966,7 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
   </section>
   <section id="middle" aria-label="전장">
     <div id="clock">
-      <p>다음 유닛<b id="countdown"></b>초</p>
+      <p><span id="countLabel">다음 유닛</span><b id="countdown"></b>초</p>
       <time id="elapsed" title="경과 시간"></time>
     </div>
     <canvas id="map" role="img" aria-label="전장 지도" title="전장 전체입니다. 누르거나 끌면 그 자리를 봅니다."></canvas>
@@ -508,35 +979,125 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
     <div class="walls"><div id="foeWalls" role="img"></div><span>성벽</span></div>
   </section>
   <i id="countBar"></i>
+  <p id="roundBanner" role="status" aria-atomic="true" hidden>라운드 <strong id="roundNumber"></strong><span id="roundTurn" hidden></span></p>
 </footer>
 <main id="menu">
   <div id="intro">
     <h1>종족 랜덤 디펜스</h1>
-    <p>원하는 건물을 골라 위쪽 기지에 지으면, 아래 전장으로 유닛이 쏟아져 나갑니다. 상대의 탑을 먼저 무너뜨리면 이깁니다.</p>
+    <p>탱커, 딜러, 힐러를 골라 배치하세요. 전투 화면에서 출전한 유닛을 따라갈 수 있습니다. 마지막까지 내 탑을 지키면 이깁니다.</p>
     <nav>
       <button id="savedGame" type="button" hidden></button>
+      <button id="coopOpen" type="button" hidden>
+        <svg viewBox="0 0 30 24" aria-hidden="true"><path d="M9 1 1 4v7c0 5 4 9 8 11 4-2 8-6 8-11V4L9 1Zm0 4 4 6-4 6-4-6 4-6Z" fill-rule="evenodd"/><path d="M18 2.5 21 1l8 3v7c0 5-4 9-8 11l-4-3 2-3 2 1.5c3-2 4.5-4 4.5-7V6.5L20 5Z"/></svg>
+        친구와 AI 상대 <small>협동전</small>
+      </button>
       <button id="menuRules" type="button">게임 규칙</button>
+      <button type="button" data-music aria-haspopup="dialog">배경음악</button>
       <button id="menuCodex" type="button">유닛 도감</button>
+      <a id="stormLink" target="_blank" rel="noopener" href="/storm.html">격전 관람실 ↗</a>
       <button id="watch" type="button">전투 구경</button>
     </nav>
   </div>
   <div id="rivals">
+    <button id="roomOpen" type="button" hidden>대전 로비 <small>2~4인</small></button>
     <b id="rivalTitle">상대</b>
     <div id="rivalPicks" role="radiogroup" aria-labelledby="rivalTitle"></div>
+    <div id="teamSetup">
+      <div id="squads" role="group" aria-label="컴퓨터 대전 인원">
+        <button type="button" data-format="1" aria-pressed="true">1대1</button>
+        <button type="button" data-format="4" aria-pressed="false" title="나와 AI 두 명이 각자 싸우는 개인전">1:1:1</button>
+        <button type="button" data-format="2" aria-pressed="false">2대2</button>
+        <button type="button" data-format="3" aria-pressed="false">3대3</button>
+      </div>
+    </div>
+    <div id="botOpponents">
+      <label id="botRaceField"><span id="rivalRaceLabel">상대 종족</span>
+        <select id="botRace" autocomplete="off"><option value="">무작위</option></select>
+      </label>
+      <label id="botRace2Field" hidden>AI 2
+        <select id="botRace2" autocomplete="off"></select>
+      </label>
+      <p id="triangleNote" hidden><b>3인 개인전</b> 나와 두 AI가 한 전장에서 서로 싸웁니다. 마지막까지 탑을 지키면 승리합니다.</p>
+    </div>
+    <div id="teamOptions" hidden>
+      <div><b>아군 AI</b><select aria-label="아군 2번 AI"></select><select aria-label="아군 3번 AI"></select></div>
+      <div><b>적군 AI</b><select aria-label="적군 AI 2"></select><select aria-label="적군 AI 3"></select></div>
+      <p></p>
+    </div>
     <p id="rivalNote" role="status"></p>
+    <button id="newInvite" type="button" hidden>내 방 만들기로 전환</button>
     <claude-share hidden><button type="button">공유</button></claude-share>
   </div>
   <div id="races"></div>
 </main>
 <button id="showMenu" type="button">메뉴 보기</button>
 
+<dialog id="hall" aria-labelledby="hallTitle">
+  <header><h2 id="hallTitle">대전 로비</h2><button type="button" id="hallClose" aria-label="로비 닫기">✕</button></header>
+  <div id="roomSummary" hidden>
+    <strong id="roomFormat"></strong>
+    <span id="roomRoster"></span>
+    <span id="roomEnemies" hidden></span>
+  </div>
+  <section id="hallBrowse">
+    <div id="roomModes" role="group" aria-label="대전 방식">
+      <button type="button" id="soloRoom" aria-pressed="true">개인전 <small>2~4인</small></button>
+      <button type="button" id="coopRoom" aria-pressed="false">친구 협동전 <small>2대2 · 3대3</small></button>
+    </div>
+    <h3 id="myRaceTitle">내 종족</h3>
+    <div id="hallRaces" role="group" aria-labelledby="myRaceTitle"></div>
+    <div id="hallSetup">
+      <section id="coopSetup" hidden aria-label="협동전 설정">
+        <div class="coopControls">
+          <div id="coopSizes" role="group" aria-label="팀 인원">
+            <button type="button" id="coopDuo" aria-pressed="true">2대2</button>
+            <button type="button" id="coopTrio" aria-pressed="false">3대3</button>
+          </div>
+          <label>AI 난이도 <select id="coopLevel" autocomplete="off"></select></label>
+        </div>
+        <p id="coopLineup"></p>
+        <div id="coopRosters">
+          <label hidden>아군 AI<select id="coopAlly" autocomplete="off"></select></label>
+          <label>적군 AI 1<select id="coopEnemy1" autocomplete="off"></select></label>
+          <label>적군 AI 2<select id="coopEnemy2" autocomplete="off"></select></label>
+          <label hidden>적군 AI 3<select id="coopEnemy3" autocomplete="off"></select></label>
+        </div>
+      </section>
+      <h3 id="individualTitle">개인전 방 만들기</h3>
+      <div id="roomActions">
+        <select id="capacity" aria-label="대전 인원">
+          <option value="2">2인 · 1:1</option><option value="3" selected>3인 · 1:1:1</option><option value="4">4인 · 1:1:1:1</option>
+        </select>
+        <label><input type="checkbox" id="privateRoom" autocomplete="off"> 초대 전용</label>
+        <button class="main" id="roomCreate">공개 방 만들기</button>
+      </div>
+    </div>
+    <div id="joinLink" hidden>
+      <button class="main" id="joinNow">초대받은 방 참가</button>
+      <button id="infoRetry" hidden>다시 확인</button><button id="allRooms">목록으로</button>
+    </div>
+    <div class="roomsTitle" id="publicHeading"><h3><span id="publicTitle">공개 개인전</span> <span id="roomCount"></span></h3><button id="roomRefresh">새로고침</button></div>
+    <div id="roomList"></div>
+  </section>
+  <section id="hallWait" hidden>
+    <div id="roomPlayers"></div>
+    <label for="roomLink">초대 링크</label>
+    <div class="roomShare"><input type="text" id="roomLink" readonly><button id="roomCopy">복사</button></div>
+    <button id="roomLeave">방 나가기</button>
+  </section>
+  <p id="hallStatus" role="status"></p>
+  <p id="hallRule">정원이 차면 자동으로 시작합니다. 3인전은 세 진영이 한 전장에서 맞붙고, 4인전은 상대별 전선에서 동시에 싸웁니다. 마지막까지 본진 탑을 지키면 승리합니다.</p>
+</dialog>
 <section id="seek" class="veil">
   <div id="seekBox" role="dialog" aria-labelledby="seekTitle" tabindex="-1">
     <h2 id="seekTitle">상대를 기다리는 중</h2>
-    <i class="ring"></i>
+    <i class="ring" id="seekRing"></i>
     <p id="seekHere" role="status"></p>
-    <p>이 링크를 함께 연 사람과 붙습니다. 혼자 시험하려면 창을 두 개 여세요.</p>
+    <p id="seekHint">이 링크를 함께 연 사람과 붙습니다. 혼자 시험하려면 창을 두 개 여세요.</p>
+    <input type="text" id="inviteLink" readonly aria-label="대전 초대 링크" hidden>
     <nav>
+      <button type="button" class="main" id="copyInvite" hidden>초대 링크 복사</button>
+      <button type="button" class="main" id="retrySeek" hidden>다시 연결</button>
       <button id="stopSeek" type="button">그만두기</button>
       <claude-share hidden><button class="main" type="button">친구 초대하기</button></claude-share>
     </nav>
@@ -549,6 +1110,7 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
     <nav>
       <button id="resume" class="main" type="button">계속하기</button>
       <button id="pauseRules" type="button">게임 규칙</button>
+      <button type="button" data-music aria-haspopup="dialog">배경음악</button>
       <button id="pauseCodex" type="button">유닛 도감</button>
       <button id="restart" type="button">다시 시작</button>
       <button id="quit" type="button">메뉴로</button>
@@ -558,20 +1120,34 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
 
 <section id="result" class="veil">
   <div id="resultBox" role="dialog" aria-labelledby="verdict" tabindex="-1">
-    <h2 id="verdict"></h2>
-    <p id="reason"></p>
-    <p id="resultNote"></p>
+    <header>
+      <h2 id="verdict"></h2>
+      <div><p id="reason"></p><p id="resultNote"></p></div>
+    </header>
     <p id="resultLesson"></p>
-    <div id="story">
-      <table id="versus">
-        <thead><tr><td></td><th scope="col" class="key">우리</th><th scope="col" class="key foe">상대</th></tr></thead>
-        <tbody></tbody>
-      </table>
-      <figure id="graph">
-        <figcaption><span>전장의 유닛 수</span><span class="key">우리</span><span class="key foe">상대</span></figcaption>
-        <div id="plotBox"><svg id="plot" role="img" viewBox="0 0 100 100" preserveAspectRatio="none"></svg><div id="plotSpot" hidden></div></div>
-        <div id="plotScale"></div>
-      </figure>
+    <div id="resultGrid">
+      <section id="damage" aria-labelledby="damageTitle">
+        <h3 id="damageTitle">유닛별 누적 피해량 <small id="damageScope"></small></h3>
+        <div id="damageTeams" role="group" aria-label="피해량을 볼 진영"></div>
+        <div id="damageSummary" role="group" aria-live="polite" aria-atomic="true">
+          <span>총 피해량 <b></b></span>
+          <span class="hitUnits">적 유닛 <b></b></span>
+          <span class="hitFort">성벽·탑 <b></b></span>
+        </div>
+        <ol id="damageList" tabindex="0"></ol>
+      </section>
+      <section id="story" aria-labelledby="storyTitle">
+        <h3 id="storyTitle">전투 기록 <small id="storyScope"></small></h3>
+        <table id="versus">
+          <thead><tr><td></td><th scope="col" class="key">우리</th><th scope="col" class="key foe">상대</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <figure id="graph">
+          <figcaption><span>전장의 유닛 수</span><span class="key">우리</span><span class="key foe">상대</span></figcaption>
+          <div id="plotBox"><svg id="plot" role="img" viewBox="0 0 100 100" preserveAspectRatio="none"></svg><div id="plotSpot" hidden></div></div>
+          <div id="plotScale"></div>
+        </figure>
+      </section>
     </div>
     <nav><button id="toMenu" type="button">메뉴로</button><button id="again" class="main" type="button">다시 하기</button><button id="nextLevel" type="button"></button></nav>
   </div>
@@ -585,13 +1161,28 @@ body:is([data-mode=menu], [data-mode=watch], [data-mode=seek]) #sound { top: 12p
   </svg>
 </button>
 
+<dialog id="musicDialog" aria-labelledby="musicTitle">
+  <header><h2 id="musicTitle">배경음악</h2><button id="musicClose" type="button">닫기</button></header>
+  <p>기본곡을 반복 재생합니다. 직접 선택한 음악은 내 기기에서만 들립니다.</p>
+  <input id="musicFile" type="file" accept="audio/mpeg,audio/ogg,audio/wav,audio/mp4,.mp3,.wav,.ogg,.m4a" hidden>
+  <strong id="musicName">첫 깃발 · 기본곡</strong>
+  <div class="musicActions">
+    <button id="musicPick" type="button">내 음악 선택</button>
+    <button id="musicToggle" type="button">재생</button>
+    <button id="musicRemove" type="button" disabled>기본곡 복원</button>
+  </div>
+  <label for="musicVolume">음악 음량 <output id="musicLevel" for="musicVolume"></output></label>
+  <input id="musicVolume" type="range" min="0" max="100" value="48">
+  <label><input id="musicKeep" type="checkbox"> 이 브라우저에 내 음악 저장</label>
+  <p id="musicStatus" role="status"></p>
+</dialog>
+
 <dialog id="codex" aria-labelledby="codexTitle">
   <header>
     <h2 id="codexTitle">도감</h2>
     <div id="codexTabs"></div>
     <p id="codexRule"></p>
     <button id="codexClose" type="button">닫기</button>
-    <p id="codexGems" class="traits"></p>
   </header>
   <div id="codexList"></div>
 </dialog>

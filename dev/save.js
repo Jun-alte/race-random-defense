@@ -19,7 +19,7 @@ import { HAND_SAVE, OLD_SAVE, PLAIN_SAVE } from './old-save.js';
   };
 
   const part = location.hash.slice(1);
-  const pairs = [['kingdom', 'spirit'], ['spirit', 'kingdom'], ['undead', 'spirit'], ['machine', 'kingdom']];
+  const pairs = [['kingdom', 'plant'], ['monster', 'alien'], ['undead', 'monster'], ['machine', 'kingdom']];
   pairs.forEach((races, k) => {
     if (part && part !== String(k)) return;
     const whole = new Match(100 + k, races);
@@ -82,12 +82,12 @@ import { HAND_SAVE, OLD_SAVE, PLAIN_SAVE } from './old-save.js';
         say(`${title}의 저장: 되살리지 못했다`);
         continue;
       }
-      // 두 종족 판은 언데드와 기계족뿐이라 번호의 순서가 지금과 같다
-      const cost = (kind) => BUILD_COST[(data.names ? UNITS.find(({ name }) => name === data.names[kind]) : UNITS[kind]).level];
+      // 예전 저장은 한 종족마다 4·3·3·2종씩이었다.
+      const cost = (kind) => BUILD_COST[[0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3][kind % 12]];
       const right = old.sides.every((me, side) => {
         const { gold, hand, summons, cells, hp } = before(data)[side];
         return me.gold === gold + hand.reduce((sum, kind) => sum + cost(kind), 0) && me.built === summons && !('hand' in me)
-          && me.cells.filter(Boolean).length === cells.filter(Boolean).length && Math.abs(me.hp / TOWER_HP - hp / (data.towerHp ?? 800000)) < 1e-6
+          && me.cells.filter(Boolean).length === cells.filter((b) => b && b.kind >= 0).length && Math.abs(me.hp / TOWER_HP - hp / (data.towerHp ?? 800000)) < 1e-6
           && me.upgrades.join() === '0,0' && me.bombed === false;
       }) && old.chest === -1 && old.chestAt > data.tick && old.chestAt >= CHEST_FIRST;
       const gold = before(data).map((me, side) => `${me.gold}과 ${me.hand.length}채 → ${old.sides[side].gold}`).join(' · ');
@@ -100,7 +100,7 @@ import { HAND_SAVE, OLD_SAVE, PLAIN_SAVE } from './old-save.js';
     const fresh = new Match(1, ['undead', 'machine']).save();
     const odd = [
       null, undefined, 3, {}, { ...fresh, shape: 0 }, { ...fresh, shape: 1 }, { ...fresh, battle: null }, { ...fresh, sides: null },
-      { ...fresh, names: [], sides: fresh.sides.map((me) => ({ ...me, cells: me.cells.map(() => ({ kind: 0, queue: 0, miners: 0, gems: 0 })) })) },
+      { ...fresh, names: [], sides: fresh.sides.map((me) => ({ ...me, cells: me.cells.map(() => ({ kind: 0, queue: 0, miners: 0 })) })) },
       { ...fresh, sides: fresh.sides.map((me) => ({ ...me, cells: me.cells.slice(0, 24) })) },
       { ...HAND_SAVE, sides: HAND_SAVE.sides.map((me) => ({ ...me, hand: [999] })) },
     ];

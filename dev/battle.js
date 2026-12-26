@@ -4,7 +4,7 @@
 //   top·bottom 게임에서 버튼과 막대가 가리는 높이(픽셀), zoom·px·py 확대 배율과 중심(화면 비율), slide 화면의 가운데에 둘 전장의 x
 //   place=칸 그 칸에 건물을 놓으려는 화면, select=칸 내 건물을 고른 화면, foe=칸 상대 건물을 고른 화면
 //     (칸 번호는 줄 × 13 + 열. select와 foe는 함께 쓸 수 있다. foe가 빈칸이면 거기에 광산을 놓는다)
-//   build=1 보통 건물과 전설 건물을 새로 짓고 전설 하나를 합성한다. 정령족이면 합성한 건물에 네 속성이 다 모인다
+//   build=1 일반 건물과 전설 건물을 짓는다
 //   walls=1,0.5,0.2,0,1 성벽 다섯 토막의 체력을 이 비율로 붙잡아 둔다. tower=0.4 탑도 그렇게 한다
 //     (둘 다 0번 진영/1번 진영의 차례로 적는다. 예: tower=1/0.3. 하나만 적으면 양쪽이 같다. 안 적으면 무너지지 않는다)
 //   breach=토막 준비가 끝난 순간 그 성벽 토막이 무너진다. 0번 진영은 0~4, 1번 진영은 5~9다
@@ -34,7 +34,7 @@ import { Scene } from '../src/view/scene.js';
   const { battle } = match;
   const me = number('me', 0);
   const mine = match.sides[me];
-  const { kinds, gems } = RACES[mine.race]; // 정령족이면 시험 삼아 놓는 건물에 속성 보석도 띄운다
+  const { kinds } = RACES[mine.race];
   let look; // 비워 두면 구경만 하는 화면
   battle.events = [];
   fillBases(match, number('summons', 80));
@@ -69,20 +69,20 @@ import { Scene } from '../src/view/scene.js';
     hold();
     scene.absorb(match);
   };
-  const put = (cell, kind, miners = 0, held = 0) => {
-    mine.cells[cell] = { kind, queue: 0, miners, gems: gems ? held : 0 };
+  const put = (cell, kind, miners = 0) => {
+    mine.cells[cell] = { kind, queue: 0, miners };
   };
   if (options.has('place')) {
     const hover = number('place', 41);
     put(24, MINE, 4);
     put(46, MINE, 5);
-    [14, 27, 28].forEach((c, k) => put(c, kinds[1][0], 0, [15, 6, 1][k])); // 합칠 수 있는 건물 셋
+    [14, 27, 28].forEach((c) => put(c, kinds[1][0]));
     mine.cells[hover] = null;
     look = { side: me, hover, selected: -1, placing: kinds[2][0], lifted: -1 };
   }
   if (options.has('select') || options.has('foe')) {
     look = { side: me, hover: -1, selected: number('select', -1), placing: null, lifted: -1, foe: number('foe', -1) };
-    if (look.foe >= 0) match.sides[1 - me].cells[look.foe] ??= { kind: MINE, queue: 0, miners: 3, gems: 0 };
+    if (look.foe >= 0) match.sides[1 - me].cells[look.foe] ??= { kind: MINE, queue: 0, miners: 3 };
   }
   if (options.has('siege')) mine.cells.fill(null);
   if (options.has('build')) {
@@ -137,8 +137,8 @@ import { Scene } from '../src/view/scene.js';
   if (options.has('build')) {
     mine.gold = 5000;
     match.command(me, 'build', kinds[0][0], 45);
-    match.command(me, 'build', kinds[3][1], 17);
-    match.command(me, 'merge', 28);
+    match.command(me, 'build', kinds[3][0], 17);
+    match.command(me, 'move', 28, 29);
   }
   if (options.has('breach')) {
     const piece = number('breach', 0);

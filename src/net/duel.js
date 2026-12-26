@@ -25,8 +25,8 @@ export const NET_CLOCK = {
 };
 
 const DUEL_TICK_MS = 1000 / TICK_RATE;
-const DUEL_DELAY = 6; // 처음의 지연 (틱). 누른 조작이 0.3초쯤 뒤에 적용된다
-const DUEL_DELAY_MIN = 4;
+const DUEL_DELAY = 3; // 최초 150ms로 시작해 양쪽의 실제 지연에 맞춘다
+const DUEL_DELAY_MIN = 2;
 const DUEL_DELAY_MAX = 40;
 const DUEL_CHECK = 20; // 확인값과 여유를 이만큼의 틱마다 잰다
 const DUEL_TUNE = 60; // 지연과 속도를 이만큼의 틱마다 고친다
@@ -42,7 +42,7 @@ const DUEL_SILENT_MS = 20000; // 방에는 있지만 신호가 없는 상대를 
 const DUEL_LINGER_MS = 3000; // 판을 떠난 뒤 마지막 값이 전해지도록 방에 남아 있는 시간
 
 // Match.command의 조작. 새 조작을 만들면 여기에도 적어야 상대에게 보낼 수 있다
-const DUEL_ACTIONS = ['build', 'move', 'merge', 'mine', 'hire', 'upgrade', 'bomb'];
+const DUEL_ACTIONS = ['build', 'move', 'deepen', 'hire', 'upgrade', 'bomb', 'sell', 'tier', 'shift'];
 const DUEL_BASE = Math.max(CELLS, UNITS.length); // 조작에 붙는 두 수는 칸이나 건물의 번호다
 const DUEL_CODES = DUEL_ACTIONS.length * DUEL_BASE * DUEL_BASE;
 const duelOrder = (code) => [
@@ -74,19 +74,29 @@ function duelSum({ tick, battle, sides, chest, chestAt }) {
     mix(x[i]);
     mix(y[i]);
     mix(hp[i]);
+    mix(battle.hitNo[i]);
+    mix(battle.airborne[i]);
+    mix(battle.landUntil[i]);
+    mix(battle.tide[i]);
+    mix(battle.moveUntil[i]);
+    mix(battle.moveReady[i]);
   }
   counts.forEach(mix);
   mix(chest);
   mix(chestAt);
   for (const me of sides) {
     mixFloat(me.gold);
+    mix(me.tier);
+    mix(me.mineLevel);
+    mix(me.workers.length);
+    me.workers.forEach(mix);
     mixFloat(me.hp);
     me.walls.forEach(mixFloat);
     me.upgrades.forEach(mix);
     mix((me.bombed ? 2 : 0) + (me.bombing ? 1 : 0));
     for (const cell of me.cells) {
       mix(cell ? cell.kind : -2);
-      if (cell) mix(cell.queue * 16 + cell.miners);
+      if (cell) { mix(cell.queue); mix(cell.launchCell ?? -1); }
     }
   }
   return sum >>> 0;
@@ -367,7 +377,11 @@ export class Duel {
     return log.every((entry) => {
       if (!Array.isArray(entry) || entry.length < 2 || !duelWhole(entry[0], before + 1, open - 1)) return false;
       [before] = entry;
-      return entry.slice(1).every((code) => duelWhole(code, 0, DUEL_CODES - 1));
+      return entry.slice(1).every(code => {
+        if (!duelWhole(code, 0, DUEL_CODES - 1)) return false;
+        const [action, a, b] = duelOrder(code);
+        return action !== 'shift' || (a <= 1 && b === 0);
+      });
     });
   }
 

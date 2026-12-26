@@ -2,6 +2,7 @@
 // 장면은 프레임마다 begin → model, cube, light, mark → end 순서로 부른다.
 
 import { EDGE, HALF_DEPTH, LANE_WIDTH, WALL } from '../rules/data.js';
+import { TRI_X, TRI_BASES } from '../rules/triangle-map.js';
 import { FORT_BACK } from './fort.js';
 import { BASE_BACK, BASE_HALF, BASE_HEIGHT, BASE_SPLIT, CLIFF, FIELD_HALF } from './layout.js';
 import { JOINT_GLSL, SHADE_GLSL, SUN, TEAM_COLORS } from './look.js';
@@ -9,16 +10,20 @@ import { lookAt, multiply, perspective } from './matrix.js';
 import { FLAT_POINTS, buildScenery, buildTerrain } from './scenery.js';
 import { VERTEX_FLOATS } from './shape.js';
 
-const MODEL_FLOATS = 9; // 모델 하나: x, y, z, 방향, 크기(1번 진영은 음수), 걸음, 공격, 쓰러짐, 추위
+const MODEL_FLOATS = 12; // 모델 하나: x, y, z, 방향, 크기, 걸음, 공격, 쓰러짐, 추위, 피격 기울기 x·z, 진영
 const CUBE_FLOATS = 12; // 상자 하나: x, y, z, yaw, 가로, 높이, 길이, pitch, r, g, b, 빛남
 const MARK_FLOATS = 9; // 바닥 표시 하나: x, z, 가로, 세로, r, g, b, a, 종류
 const GROUND_FLOATS = 7; // 땅의 꼭짓점 하나: 위치 3, 법선 3, 칠 1 (scenery.js의 buildTerrain)
-const MARK_KINDS = { cell: 0, ring: 1, disc: 2, lane: 3, zone: 4, glow: 2 }; // 셰이더에서 그리는 모양
+const MARK_KINDS = { cell: 0, ring: 1, disc: 2, lane: 3, zone: 4, slab: 5, glow: 2 }; // 셰이더에서 그리는 모양
 
 // 셰이더에서 쓰는 배치의 숫자
 const PLACE_GLSL = Object.entries({
   HALF_DEPTH, LANE_WIDTH, EDGE, WALL, FORT_BACK, BASE_BACK, BASE_HALF, BASE_HEIGHT, BASE_SPLIT, CLIFF, FIELD_HALF,
-}).map(([name, value]) => `#define ${name} (${value.toFixed(3)})\n`).join('');
+}).map(([name, value]) => `#define ${name} (${value.toFixed(3)})\n`).join('') + `
+uniform highp float uFieldScale;
+// 팀전 지형은 배치 기지와 분리되어 전장 뒤쪽도 평지이다.
+bool onHill(float z) { return uFieldScale == 1.0 && z < CLIFF; }
+`;
 
 // 언덕 위에 있는 것은 늘 제자리에 그리고, 전장에 있는 것은 전장을 민 만큼 옮겨 그린다. 그늘과 색은 모두 옮기기 전의 자리로 셈한다
 const SLIDE_GLSL = `
@@ -31,6 +36,7 @@ vec4 onScreen(vec3 p, bool hill) {
 // 전장과 기지의 바깥은 색을 가라앉혀 싸움보다 눈에 덜 띄게 한다
 const QUIET_GLSL = `
 float outside(vec2 at) {
+  if (uFieldScale > 1.0) return max(abs(at.y) - HALF_DEPTH * uFieldScale, abs(at.x) - FIELD_HALF);
   return max(max(at.y - HALF_DEPTH, BASE_BACK - at.y), abs(at.x) - (at.y < CLIFF ? BASE_HALF : FIELD_HALF));
 }
 vec3 quiet(vec3 color, vec2 at) {
@@ -45,10 +51,11 @@ layout(location = 2) in vec4 aColor;
 layout(location = 3) in vec4 aJoint;
 layout(location = 4) in vec4 iPlace;
 layout(location = 5) in vec4 iState;
-layout(location = 6) in float iCold;
-uniform vec3 uTeam[2];
+layout(location = 6) in vec4 iReaction;
+uniform vec3 uTeam[3];
 uniform float uTime;
 uniform bool uShadow;
+uniform vec2 uFortScale;
 out vec4 vColor;
 ${PLACE_GLSL}
 ${SLIDE_GLSL}
@@ -58,6 +65,12 @@ ${QUIET_GLSL}
 void main() {
   vec3 p = aPos, n = aNormal;
   moveJoint(p, n, aJoint, iState.y, iState.z, uTime);
+  // 성벽·잔해와 양 끝 망루만 길의 너비 방향으로 늘린다.
+  if (any(notEqual(uFortScale, vec2(1.0)))) {
+    p.xz *= uFortScale;
+    n.xz /= uFortScale;
+    n = normalize(n);
+  }
 
   // 쓰러지는 유닛은 뒤로 누웠다가 마지막에 땅으로 가라앉는다
   float fall = max(iState.w, 0.0);
@@ -74,18 +87,29 @@ void main() {
   p = vec3(c * p.x + s * p.z, p.y, c * p.z - s * p.x) + iPlace.xyz;
   n = vec3(c * n.x + s * n.z, n.y, c * n.z - s * n.x);
 
-  bool hill = iPlace.z < CLIFF;
+  // 발을 축으로 피격 방향으로 기울인다. 그림자도 같은 회전을 따른다.
+  vec2 lean = iReaction.yz;
+  float sin2 = dot(lean, lean);
+  if (sin2 > 0.000001) {
+    float co = sqrt(max(0.0, 1.0 - sin2));
+    vec3 axis = vec3(lean.y, 0.0, -lean.x);
+    vec3 foot = p - iPlace.xyz;
+    foot = co * foot + cross(axis, foot) + axis * dot(axis, foot) / (1.0 + co);
+    n = co * n + cross(axis, n) + axis * dot(axis, n) / (1.0 + co);
+    p = foot + iPlace.xyz;
+  }
+  bool hill = onHill(iPlace.z);
   if (uShadow) {
     // 전장도 언덕 위도 평평하므로 햇빛 방향으로 눌러 붙이면 정확한 그림자가 된다
     float ground = hill ? BASE_HEIGHT : 0.0;
     p.xz -= vec2(${SUN[0] / SUN[1]}, ${SUN[2] / SUN[1]}) * max(p.y - ground, 0.0);
     p.y = ground;
-    vColor = vec4(0.10, 0.08, 0.17, 0.36);
+    vColor = vec4(0.105, 0.095, 0.22, 0.41);
   } else {
-    vec3 lit = shade(aColor, n, uTeam[iState.x < 0.0 ? 1 : 0]) * (1.0 - 0.3 * fall);
+    vec3 lit = shade(aColor, n, uTeam[int(iReaction.w + 0.5)]) * (1.0 - 0.3 * fall);
     // 추우면 푸르스름해진다. 진영 색을 입힌 곳은 조금만 물들여야 어느 편인지 알 수 있다.
     float keep = aColor.a > 1.5 ? 0.6 : aColor.a;
-    lit = mix(lit, vec3(0.45, 0.80, 1.0), iCold * (0.62 - 0.42 * keep));
+    lit = mix(lit, vec3(0.45, 0.80, 1.0), iReaction.x * (0.62 - 0.42 * keep));
     float flash = max(-iState.w, 0.0); // 1까지는 하얗게, 1을 넘으면 넘은 만큼 붉게 번쩍인다
     lit = flash > 1.0 ? mix(lit, vec3(1.0, 0.15, 0.08), flash - 1.0) : mix(lit, vec3(1.0), flash);
     vColor = vec4(quiet(lit, p.xz), 1.0);
@@ -120,7 +144,7 @@ void main() {
     ? iColor.rgb * iColor.a * (0.5 - aPos.y)
     : shade(vec4(iColor.rgb, iColor.a > 0.5 ? 2.0 : 0.0), turn * aNormal, vec3(0.0));
   vColor = vec4(lit, 1.0);
-  gl_Position = onScreen(turn * (aPos * iSize.xyz) + iPlace.xyz, iPlace.z < CLIFF);
+  gl_Position = onScreen(turn * (aPos * iSize.xyz) + iPlace.xyz, onHill(iPlace.z));
 }`;
 
 const MARK_VERTEX = `#version 300 es
@@ -141,7 +165,7 @@ void main() {
   vAt = corner * vHalf;
   vTint = iColor;
   vKind = int(iKind + 0.5);
-  bool hill = iRect.y < CLIFF;
+  bool hill = onHill(iRect.y);
   vHill = hill ? 1 : 0;
   vZ = iRect.y + vAt.y;
   gl_Position = onScreen(vec3(iRect.x + vAt.x, hill ? BASE_HEIGHT : 0.0, vZ), hill);
@@ -159,8 +183,25 @@ uniform float uTime;
 out vec4 outColor;
 ${PLACE_GLSL}
 void main() {
-  if ((vZ < CLIFF) != (vHill == 1)) discard; // 절벽 너머로 삐져나온 부분
+  if (onHill(vZ) != (vHill == 1)) discard; // 절벽 너머로 삐져나온 부분
   float a;
+  if (vKind == 5) {
+    // 모서리를 깎고 윗면과 아래 단차를 나눠 그린 배치용 석판.
+    vec2 q = abs(vAt) - vHalf;
+    float edge = max(max(q.x, q.y), (q.x + q.y + 0.38) * 0.707);
+    float aa = clamp(fwidth(edge), 0.015, 0.13);
+    float lip = smoothstep(-0.29, -0.16, edge);
+    float rim = smoothstep(-0.12 - aa, -0.12, edge);
+    float light = (q.x > q.y ? -vAt.x : -vAt.y) * 0.07;
+    vec3 stone = vTint.rgb + lip * light;
+    stone = mix(stone, vec3(0.245, 0.275, 0.245), rim * 0.85);
+    float inset = abs(edge + 0.38);
+    stone *= 1.0 - 0.12 * (1.0 - smoothstep(0.01, 0.065 + aa, inset));
+    float diamond = abs(vAt.x) + abs(vAt.y);
+    stone += 0.09 * (1.0 - smoothstep(0.0, aa, abs(diamond - 0.31) - 0.04));
+    outColor = vec4(stone, vTint.a * (1.0 - smoothstep(-aa, 0.0, edge)));
+    return;
+  }
   if (vKind == 0) {
     // 모서리가 둥근 네모. 속은 옅고 테두리는 진하다.
     vec2 q = abs(vAt) - vHalf + 0.7;
@@ -210,6 +251,7 @@ in vec3 vPos;
 flat in vec3 vNormal;
 flat in float vPaint;
 uniform vec3 uSoil[2];
+uniform bool uTriangle;
 out vec4 outColor;
 ${PLACE_GLSL}
 ${SHADE_GLSL}
@@ -221,17 +263,72 @@ float noise(vec2 p) {
   return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y);
 }
 
-void main() {
-  // 바닥을 정삼각형 조각으로 나누고, 조각마다 가운데 한 점에서 정한 색으로 칠한다
-  const float SIZE = 2.0;
-  vec2 q = vec2(vPos.x - 0.577 * vPos.z, 1.155 * vPos.z) / SIZE;
-  vec2 cell = floor(q), f = fract(q);
-  float upper = step(1.0, f.x + f.y);
-  vec2 c = (cell + mix(0.333, 0.667, upper)) * SIZE;
-  vec2 at = vec2(c.x + 0.5 * c.y, 0.866 * c.y);
+// 세 탑에서 중앙 광장까지의 포석길. 배경 장식은 지면에만 그려 부대와 겹치지 않는다.
+vec3 threeRoads(vec2 p, vec3 grass, float broad, float fine, float grain) {
+  float aa = clamp(max(fwidth(p.x), fwidth(p.y)), 0.012, 0.16);
+  vec3 ground = mix(grass, vec3(0.13, 0.42, 0.37), 0.23 + 0.08 * fine);
+  float radius = length(p);
+  const vec2 bases[3] = vec2[3](${TRI_BASES.map(({x,y}) => `vec2(${x.toFixed(6)}, ${y.toFixed(6)})`).join(", ")});
+  const vec3 dyes[3] = vec3[3](vec3(0.32, 0.63, 1.0), vec3(1.0, 0.39, 0.28), vec3(0.72, 0.4, 0.93));
+  for (int i = 0; i < 3; ++i) {
+    vec2 base = bases[i], axis = normalize(base);
+    float along = dot(p, axis), across = dot(p, vec2(-axis.y, axis.x));
+    float distanceToBase = length(p - base);
+    float off = abs(across) + 0.7 * (fine - 0.5) + 0.24 * (grain - 0.5);
+    float road = smoothstep(0.0, 3.0, along) * (1.0 - smoothstep(2.15, 3.5, off))
+               * (1.0 - smoothstep(length(base), length(base) + 2.0, along));
+    vec2 tile = vec2(along / 1.45, across / 1.14);
+    tile.x += 0.5 * mod(floor(tile.y), 2.0);
+    vec2 block = abs(fract(tile) - 0.5);
+    float edge = max(max(block.x, block.y), 0.72 * (block.x + block.y + 0.22) - 0.31);
+    float paving = (1.0 - smoothstep(0.41 - aa, 0.45 + aa, edge)) * (1.0 - smoothstep(1.4, 2.6, off));
+    float rock = hash(floor(tile) + float(i) * 31.68);
+    vec3 earth = mix(vec3(0.63, 0.52, 0.37), vec3(0.84, 0.74, 0.55), rock * 0.45 + 0.3);
+    ground = mix(ground, earth * (0.90 + 0.17 * paving + 0.08 * fine), road * 0.78);
+    float footing = 1.0 - smoothstep(0.68, 0.86, abs(length(base) - along - 8.8));
+    footing *= 1.0 - smoothstep(10.0, 10.5, abs(across));
+    ground = mix(ground, vec3(0.45,0.46,0.42) + 0.13 * rock, footing);
+    float pad = 1.0 - smoothstep(4.5, 4.8, distanceToBase);
+    ground = mix(ground, mix(vec3(0.58,0.58,0.52), dyes[i], 0.22) * (0.84 + 0.25 * rock), pad);
+    float band = abs(distanceToBase - 5.0);
+    ground = mix(ground, dyes[i], 0.83 * (1.0 - smoothstep(0.08, 0.18 + aa, band)));
+  }
+  // 동심원의 돌마다 방향을 어긋나게 하고 세 길에 삼각형 금속 상감을 넣는다.
+  if (radius < 7.3) {
+    float angle = atan(p.y, p.x + 0.0001);
+    float ring = floor(radius / 1.26);
+    float a = (angle / 6.2831853 + 0.5) * (ring + 1.0) * 5.0 + ring * 0.47;
+    float seam = min(abs(fract(a + 0.5) - 0.5), abs(fract(radius / 1.26 + 0.5) - 0.5));
+    float slab = hash(vec2(floor(a + 0.5), ring));
+    vec3 stone = mix(vec3(0.50,0.49,0.46), vec3(0.77,0.73,0.62), slab * 0.49 + 0.35);
+    stone *= 0.79 + 0.21 * smoothstep(0.008, 0.052 + aa, seam);
+    if (radius < 1.7) stone = vec3(0.38,0.41,0.40);
+    float groove = min(min(abs(radius - 6.02), abs(radius - 6.74)), abs(radius - 1.74));
+    float crest = cos(angle * 3.0 - 1.5707963) * 0.83 + 3.52;
+    groove = min(groove, abs(radius - crest));
+    stone = mix(stone, vec3(0.30,0.29,0.26), 1.0 - smoothstep(0.14,0.22+aa,groove));
+    stone = mix(stone, vec3(0.95,0.75,0.34), 1.0 - smoothstep(0.06,0.11+aa,groove));
+    ground = mix(ground, stone, 1.0 - smoothstep(6.96, 7.18, radius));
+  }
+  float edge = max(abs(p.x) - ${TRI_X.toFixed(1)}, abs(p.y) - HALF_DEPTH) + (fine - 0.5) * 1.55;
+  vec3 woods = mix(vec3(0.10,0.24,0.20), vec3(0.23,0.44,0.31), broad);
+  return mix(ground, woods, smoothstep(-0.35, 1.9, edge)) * (0.95 + 0.1 * grain);
+}
 
-  float broad = noise(at * 0.08 + 9.0), fine = noise(at * 0.27 + 40.0), grain = hash(cell * 2.0 + upper);
-  vec3 color = mix(vec3(0.43, 0.58, 0.28), vec3(0.62, 0.72, 0.37), broad * 0.55 + fine * 0.45);
+void main() {
+  // 크기가 다른 풀밭을 겹쳐 불규칙한 덩어리와 두세 단계의 잎 색을 만든다.
+  vec2 at = vPos.xz;
+  float broad = noise(at * 0.084 + 9.0);
+  float fine = noise(at * vec2(0.26, 0.34) + 40.0 + broad);
+  float grain = noise(at * vec2(0.91, 1.23) + 4.0);
+  float field = 0.51 * broad + 0.37 * fine + 0.12 * grain;
+  float leaf = 0.34 * field + 0.35 * smoothstep(0.33, 0.40, field)
+             + 0.21 * smoothstep(0.52, 0.57, field) + 0.10 * smoothstep(0.65, 0.69, field);
+  vec3 color = mix(vec3(0.29, 0.54, 0.32), vec3(0.65, 0.77, 0.39), leaf);
+  if (uTriangle) {
+    outColor = vec4(threeRoads(at, color, broad, fine, grain)*vec3(0.78,0.82,0.93), 1.0);
+    return;
+  }
   vec3 soil = (vPos.x < 0.0 ? uSoil[0] : uSoil[1]) * (0.88 + 0.24 * broad);
   float away = outside(at) + (fine - 0.5) * 2.5, road = 0.0;
 
@@ -240,30 +337,64 @@ void main() {
     color = shade(vec4(mix(vec3(0.82, 0.77, 0.70), soil, 0.25) * vPaint, 0.0), vNormal, vec3(0.0));
     color *= mix(0.58, 1.0, smoothstep(0.0, 0.7 * BASE_HEIGHT, vPos.y));
   } else {
-    if (vPos.y > 1.0) {
-      // 언덕 위에는 두 기지의 땅이 있고, 가운데 풀밭 띠가 둘을 나눈다
-      color = mix(color, soil, step(BASE_SPLIT - 0.7 + (fine - 0.5), abs(at.x)));
+    if (vPaint < -2.5) {
+      color *= 0.72;
+    } else if (vPos.y > 1.0) {
+      // 모든 배치판은 플레이어 시점에서 왼쪽에 있는 언덕을 사용한다.
+      color = mix(color, soil, step(BASE_SPLIT - 0.7 + (fine - 0.5), -at.x));
     } else {
-      // 성벽 뒤는 그 종족의 땅이고, 두 성벽 사이는 싸움으로 닳은 땅이다. 길마다 흙길이 맵의 끝에서 성문을 지나 거기까지 이어진다.
+      // 성문을 잇는 다섯 흙길. 가장자리는 잔디가 듬성듬성 덮고 있다.
       float far = abs(at.x);
-      float off = abs(at.y - LANE_WIDTH * round(at.y / LANE_WIDTH));
-      road = 0.62 * (1.0 - smoothstep(1.5, 3.2, off + (fine - 0.5) * 2.2)) * smoothstep(0.6 * WALL, WALL, far) * step(abs(at.y), HALF_DEPTH);
-      float worn = 0.5 * (1.0 - smoothstep(0.5 * WALL, 1.1 * WALL, far + (fine - 0.5) * 9.0));
-      color = mix(color, soil, 0.55 * smoothstep(-1.0, 2.5, far - WALL + (fine - 0.5) * 4.0));
-      color = mix(color, mix(vec3(0.80, 0.69, 0.49), soil, 0.35 * step(WALL, far)), max(road, worn));
+      float laneWidth = LANE_WIDTH * uFieldScale;
+      float lane = round(at.y / laneWidth);
+      float across = at.y - laneWidth * lane + (broad - 0.5) * 0.75;
+      float off = abs(across) / uFieldScale + (fine - 0.5) * 1.08 + (grain - 0.5) * 0.54;
+      float behind = smoothstep(WALL - 5.0, WALL + 4.0, far);
+      road = (1.0 - smoothstep(1.48, 2.58, off)) * step(abs(at.y), HALF_DEPTH * uFieldScale);
+      color = mix(color, soil, 0.48 * behind);
+      vec3 earth = mix(vec3(0.81, 0.665, 0.43), soil, 0.22 * behind);
+      earth *= 0.95 + 0.08 * fine + 0.035 * grain;
+      color = mix(color, earth, road * (0.59 + 0.17 * behind));
+      // 넓은 길에는 돌의 크기를 유지하고 줄 수만 늘린다. 징검돌은 서로 반 칸 어긋나며, 드문드문 빠진 돌자리에는 흙이 드러난다.
+      float pixel = max(fwidth(at.x), fwidth(at.y));
+      if (abs(across) < 1.96 * uFieldScale && road > 0.0) {
+        vec2 tile = vec2(at.x / 1.68 + lane * 3.31 + step(0.0, across) * 0.5, across / 0.98);
+        float pattern = hash(floor(tile) + lane * 7.13);
+        vec2 local = fract(tile) - 0.5;
+        local += (vec2(fract(pattern * 17.0), fract(pattern * 29.0)) - 0.5) * 0.13;
+        local.x += (pattern - 0.5) * local.y * 0.24;
+        vec2 d = abs(local) - vec2(0.35 + pattern * 0.065, 0.33 + 0.07 * fract(pattern * 7.0));
+        float rim = max(max(d.x, d.y), (d.x + d.y + 0.135) * 0.707) + (grain - 0.5) * 0.07;
+        float aa = clamp(pixel * 0.5, 0.015, 0.11);
+        float stone = (1.0 - smoothstep(-aa, aa, rim)) * step(0.32, pattern);
+        float bevel = smoothstep(-0.115, -0.035, rim) * (0.035 - local.y * 0.17);
+        vec3 slab = mix(vec3(0.63, 0.57, 0.44), vec3(0.84, 0.76, 0.59), fract(pattern * 11.0));
+        color = mix(color, slab + bevel, stone * road * (0.55 + 0.15 * behind));
+      }
+      // 작은 풀잎 무늬는 멀리서 사라져 축소할 때 반짝이지 않는다.
+      vec2 turf = vPos.xz / 1.65;
+      vec2 sprig = fract(turf) - 0.5;
+      float seed = hash(floor(turf) + 15.0);
+      sprig += 0.43 * (vec2(fract(seed * 31.0), fract(seed * 13.0)) - 0.5);
+      sprig.x += (seed - 0.85) * 2.6 * sprig.y;
+      float blade = abs(abs(sprig.x) - (0.063 - sprig.y * 0.39)) + 0.34 * abs(sprig.y);
+      float tuft = (1.0 - smoothstep(0.044, 0.078, blade)) * step(0.82, seed) * (1.0 - road);
+      color = mix(color, seed > 0.92 ? vec3(0.87,0.88,0.53) : vec3(0.22,0.43,0.25),
+                  tuft * 0.44 * (1.0 - smoothstep(0.04, 0.17, fwidth(turf.x))));
       // 성벽이 선 돌바닥. 밝은 돌에 짙은 테두리를 둘러서, 유닛이 몰려도 무너진 뒤에도 성벽이 선 줄이 보인다.
       float aside = abs(abs(vPos.x) - WALL - FORT_BACK);
-      if (aside < 2.3 && abs(vPos.z) < HALF_DEPTH + 1.2) {
+      if (aside < 2.3 && abs(vPos.z) < HALF_DEPTH * uFieldScale + 1.2) {
         float block = hash(floor(vec2(abs(vPos.x) - WALL, vPos.z) / vec2(1.15, 1.05)) + 7.0);
         color = mix(vec3(0.86, 0.84, 0.78), soil, 0.2) * (aside > 1.95 ? 0.42 : 0.9 + 0.14 * block);
         road = 1.0;
       }
-      color *= 0.7 + 0.3 * smoothstep(CLIFF + 0.9, CLIFF + 3.0, vPos.z); // 절벽 밑은 그늘진다
+      if (uFieldScale == 1.0) color *= 0.7 + 0.3 * smoothstep(CLIFF + 0.9, CLIFF + 3.0, vPos.z); // 절벽 밑은 그늘진다
     }
-    color = mix(color, vec3(0.33, 0.46, 0.25), smoothstep(0.0, 1.6, away) * (1.0 - road)); // 바깥의 숲 바닥
-    if (vPaint < -1.5) color *= 1.16;
+    color = mix(color, vec3(0.19, 0.39, 0.28), smoothstep(0.0, 1.6, away) * (1.0 - road)); // 바깥의 숲 바닥
+    if (vPaint < -1.5 && vPaint > -2.5) color *= 1.16;
     else if (vPaint < 0.0) color *= 0.8;
   }
+  if (vPos.y < 0.1 && !onHill(vPos.z)) color *= vec3(0.78,0.82,0.93);
   color = quiet(color, at) * (1.0 - 0.4 * smoothstep(3.0, 40.0, away)); // 멀어질수록 어두워진다
   outColor = vec4(color * (0.95 + 0.10 * grain), 1.0);
 }`;
@@ -287,6 +418,60 @@ function linkProgram(gl, vertexSource, fragmentSource) {
   }
   return { program, at };
 }
+
+// 카메라를 향한 빛, 연기, 파편은 한 번의 인스턴스 호출로 합친다.
+// 좌표와 크기는 전장 단위다. 확대하거나 시점을 뒤집어도 실제 타격 위치를 따라간다.
+const FLARE_VERTEX = `#version 300 es
+precision highp float;
+${SLIDE_GLSL}
+layout(location=0) in vec4 aSite;
+layout(location=1) in vec4 aShape;
+layout(location=2) in vec4 aTint;
+out vec2 vP;
+out vec4 vTint;
+flat out int vType;
+void main(){
+  vec2 uv = vec2(float(gl_VertexID & 1),float(gl_VertexID >> 1))*2.0-1.0;
+  vec2 d = uv*vec2(aSite.w,aShape.x);
+  vec2 r = mat2(aShape.y,aShape.z,-aShape.z,aShape.y)*d;
+  vec4 p = onScreen(aSite.xyz,false);
+  p.xy += r*vec2(uMatrix[0].x,length(vec2(uMatrix[1].y,uMatrix[2].y)));
+  gl_Position=p;
+  vP=uv;
+  vTint=aTint;
+  vType=int(aShape.w+0.5);
+}`;
+const FLARE_FRAGMENT = `#version 300 es
+precision highp float;
+in vec2 vP;
+in vec4 vTint;
+flat in int vType;
+out vec4 outColor;
+void main(){
+  float q = dot(vP,vP);
+  float halo = max(0.0,1.0-q);
+  float power = vTint.a;
+  vec3 dye = vTint.rgb;
+  float a = 0.0;
+  vec3 light;
+  if (vType == 0) {
+    vec2 ax=abs(vP);
+    vec2 streak=max(vec2(0.0),1.0-ax*19.0);
+    float gleam=dot(streak*streak,vec2(0.92,0.48));
+    light=(dye*(0.39*halo*halo+gleam)+vec3(0.94,0.99,1.0)*exp(-q*99.0))*halo;
+  } else if (vType == 1) {
+    float edge=abs(sqrt(q)-0.78);
+    float band=max(0.0,1.0-5.0*edge);
+    light=dye*(0.2*band+0.65*band*band*band*band);
+  } else if (vType == 2) {
+    light=mix(dye,vec3(1.0),0.52*halo)*halo*halo*halo;
+  } else {
+    float cloud=halo*halo*(1.0+0.21*sin(11.0*vP.x+3.0*vP.y)*cos(9.0*vP.y));
+    a=cloud;
+    light=dye*cloud;
+  }
+  outColor=vec4(light,a)*power;
+}`;
 
 // 실수를 계속 덧붙이는 배열. 모자라면 두 배로 늘린다.
 class FloatList {
@@ -319,6 +504,7 @@ export class Renderer {
     this.time = 0;
     this.matrix = null;
     this.slide = 0;
+    this.fieldScale = 1;
     this.mirrored = false;
     this.soils = new Float32Array([0.5, 0.45, 0.57, 0.63, 0.56, 0.46]);
     this.onRestore = null; // 그래픽 카드를 되찾아 모두 새로 올린 뒤에 부른다
@@ -337,6 +523,10 @@ export class Renderer {
     this.solid = linkProgram(gl, MODEL_VERTEX, PLAIN_FRAGMENT);
     this.chip = linkProgram(gl, CUBE_VERTEX, PLAIN_FRAGMENT);
     this.stain = linkProgram(gl, MARK_VERTEX, MARK_FRAGMENT);
+    this.flareProgram = linkProgram(gl, FLARE_VERTEX, FLARE_FRAGMENT);
+    this.flares = new FloatList(12 * 1024);
+    this.flareBuffer = gl.createBuffer();
+    this.flareArray = this.addInstances(gl.createVertexArray(), this.flareBuffer, [[0,4],[1,4],[2,4]]);
     this.floor = linkProgram(gl, GROUND_VERTEX, GROUND_FRAGMENT);
     gl.useProgram(this.solid.program);
     gl.uniform3fv(this.solid.at.uTeam, TEAM_COLORS.flat());
@@ -432,9 +622,10 @@ export class Renderer {
     }
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
-    this.addInstances(array, this.modelBuffer, [[4, 4], [5, 4], [6, 1]]);
+    this.addInstances(array, this.modelBuffer, [[4, 4], [5, 4], [6, 4]]);
     const mesh = {
       array, count: indices.length, list: new FloatList(MODEL_FLOATS * 32), first: 0, size: { width, height, depth },
+      laneAxis: /^(wall|ruin)-/.test(name) ? 'x' : name.startsWith('post-') ? 'z' : null,
       fort: /^(wall|post|tower)-/.test(name), // 길 표시에 덮이지 않는 모델
     };
     this.meshes.set(name, mesh);
@@ -467,6 +658,9 @@ export class Renderer {
   begin(camera, time, mirrored = false) {
     this.matrix = camera.matrix;
     this.slide = camera.slide;
+    this.view = camera.view;
+    this.triangle = camera.triangle && this.view === 'battle';
+    this.fieldScale = this.view === 'battle' && !this.triangle ? (camera.field?.scale ?? 1) : 1;
     this.time = time;
     this.mirrored = mirrored;
     for (const mesh of this.meshes.values()) mesh.list.length = 0;
@@ -474,11 +668,32 @@ export class Renderer {
     this.lights.length = 0;
     this.marks.length = 0;
     this.glows.length = 0;
+    this.flares.length = 0;
     this.guides.length = 0;
   }
 
+  flare(x,y,z,rx,ry,angle,color,power,kind=0) {
+    if (this.view !== 'battle' || !this.visible(x, z) || power < 0.004 || rx<=0 || ry<=0 || this.flares.length >= 12*4608) return;
+    const offset=this.flares.claim(12), a=this.flares.data;
+    a[offset]=this.mirrored ? -x : x;
+    a[offset+1]=y; a[offset+2]=z; a[offset+3]=rx;
+    a[offset+4]=ry;
+    a[offset+5]=Math.cos(angle); a[offset+6]=(this.mirrored ? -1 : 1)*Math.sin(angle);
+    a[offset+7]=kind;
+    a[offset+8]=color[0]; a[offset+9]=color[1]; a[offset+10]=color[2]; a[offset+11]=power;
+  }
+
+  // 화면 밖의 효과도 수명은 흐르지만 그리기 목록에는 넣지 않는다.
+  visible(x, z) {
+    if (!this.view) return true; // 초상화와 모델 시험
+    if (this.view === 'battle') return this.fieldScale > 1 || z >= CLIFF;
+    const at = this.mirrored ? -x : x;
+    return this.view === 'home' && z < CLIFF && at <= 1;
+  }
+
   // cold는 0~1. 추위에 느려진 유닛이 푸르스름해지는 정도
-  model(name, x, y, z, angle, scale, side, walk = 0, hit = 1, fall = 0, cold = 0) {
+  model(name, x, y, z, angle, scale, side, walk = 0, hit = 1, fall = 0, cold = 0, tiltX = 0, tiltZ = 0) {
+    if (!this.visible(x, z)) return;
     const { mirrored } = this;
     const { list } = this.mesh(name);
     const o = list.claim(MODEL_FLOATS);
@@ -487,11 +702,14 @@ export class Renderer {
     data[o + 1] = y;
     data[o + 2] = z;
     data[o + 3] = mirrored ? -angle : angle;
-    data[o + 4] = (side === 1) === mirrored ? scale : -scale;
+    data[o + 4] = scale;
     data[o + 5] = walk;
     data[o + 6] = hit;
     data[o + 7] = fall;
     data[o + 8] = cold;
+    data[o + 9] = mirrored ? -tiltX : tiltX;
+    data[o + 10] = tiltZ;
+    data[o + 11] = side === 2 ? 2 : Number((side === 1) !== mirrored);
   }
 
   // yaw는 모델의 angle과 같고, pitch가 +면 앞쪽이 아래로 기운다
@@ -505,6 +723,7 @@ export class Renderer {
   }
 
   addCube(list, x, y, z, yaw, pitch, w, h, d, r, g, b, last) {
+    if (!this.visible(x, z)) return;
     const { mirrored } = this;
     const o = list.claim(CUBE_FLOATS);
     const { data } = list;
@@ -525,6 +744,7 @@ export class Renderer {
   // 바닥 표시. (x, z)가 언덕 위면 언덕 높이에 깔린다. 아래 둘은 바닥이 아니라 유닛 위에 덧칠한다.
   // 'lane'과 'zone'은 w가 음수면 -x쪽으로 뻗고, 'glow'는 그 둘레를 a만큼 밝힌다.
   mark(kind, x, z, w, d, r, g, b, a) {
+    if (!this.visible(x, z)) return;
     const { mirrored } = this;
     const lane = kind === 'lane' || kind === 'zone';
     const list = lane ? this.guides : kind === 'glow' ? this.glows : this.marks;
@@ -547,12 +767,42 @@ export class Renderer {
     gl.useProgram(program);
     gl.uniformMatrix4fv(at.uMatrix, false, matrix);
     gl.uniform1f(at.uSlide, slide);
+    if (at.uFieldScale != null) gl.uniform1f(at.uFieldScale, this.fieldScale);
   }
 
-  end() {
-    const { gl } = this;
+  end(rect = null) {
+    const { gl, canvas } = this;
     this.gather();
-    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    if (!rect) {
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      this.drawView();
+      return;
+    }
+
+    // 아군 창은 CSS 좌표를 사용한다. WebGL의 원점은 왼쪽 아래이며 축마다 실제 픽셀 비율이 다를 수 있다.
+    if (!canvas.clientWidth || !canvas.clientHeight) return;
+    const sx = canvas.width / canvas.clientWidth;
+    const sy = canvas.height / canvas.clientHeight;
+    const x = Math.round(rect.x * sx);
+    const top = Math.round(rect.y * sy);
+    const w = Math.round((rect.x + rect.width) * sx) - x;
+    const h = Math.round((rect.y + rect.height) * sy) - top;
+    if (w <= 0 || h <= 0) return;
+    const y = canvas.height - top - h;
+    gl.enable(gl.SCISSOR_TEST);
+    try {
+      // 깊이와 그림자 스텐실도 이 창 안에서만 지운다.
+      gl.scissor(x, y, w, h);
+      gl.viewport(x, y, w, h);
+      this.drawView();
+    } finally {
+      gl.disable(gl.SCISSOR_TEST);
+      gl.viewport(0, 0, canvas.width, canvas.height);
+    }
+  }
+
+  drawView() {
+    const { gl } = this;
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
 
     // 바닥과 바닥 표시는 위에서 보면 뒷면이라, 뒷면 거르기를 끄고 그린다
@@ -561,8 +811,11 @@ export class Renderer {
     gl.disable(gl.BLEND);
     this.use(this.floor);
     gl.uniform3fv(this.floor.at.uSoil, this.soils);
+    gl.uniform1i(this.floor.at.uTriangle, this.triangle ? 1 : 0);
     gl.bindVertexArray(this.groundArray);
-    gl.drawArrays(gl.TRIANGLES, 0, FLAT_POINTS);
+    const base = this.view === 'home';
+    if (base) gl.drawArrays(gl.TRIANGLES, 6, FLAT_POINTS - 6);
+    else gl.drawArrays(gl.TRIANGLES, 0, 6);
 
     // 바닥 표시와 그림자는 바닥에 바로 칠하는 것이라 깊이를 따지지 않는다
     gl.disable(gl.DEPTH_TEST);
@@ -587,7 +840,7 @@ export class Renderer {
     gl.disable(gl.CULL_FACE);
     gl.useProgram(this.floor.program);
     gl.bindVertexArray(this.groundArray);
-    gl.drawArrays(gl.TRIANGLES, FLAT_POINTS, this.groundCount - FLAT_POINTS);
+    if (base) gl.drawArrays(gl.TRIANGLES, FLAT_POINTS, this.groundCount - FLAT_POINTS);
     gl.enable(gl.CULL_FACE);
 
     this.drawCubes(this.cubes, this.cubeBuffer, this.cubeArray, 0);
@@ -603,6 +856,15 @@ export class Renderer {
     gl.disable(gl.DEPTH_TEST);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
     this.drawMarks(this.glows);
+    if (this.flares.length) {
+      // 가산광과 반투명 연기를 미리 곱한 알파로 섞는다.
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      this.use(this.flareProgram);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.flareBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, this.flares.data, gl.DYNAMIC_DRAW, 0, this.flares.length);
+      gl.bindVertexArray(this.flareArray);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.flares.length/12);
+    }
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     this.drawMarks(this.guides);
     if (this.guides.length) { // 길은 성벽과 탑의 발밑을 지나므로, 보이던 만큼만 그 위에 다시 그린다
@@ -654,16 +916,22 @@ export class Renderer {
     for (const mesh of this.meshes.values()) {
       if (!mesh.list.length) continue;
       gl.bindVertexArray(mesh.array);
-      for (const [slot, count, offset] of [[4, 4, 0], [5, 4, 4], [6, 1, 8]]) {
+      for (const [slot, count, offset] of [[4, 4, 0], [5, 4, 4], [6, 4, 8]]) {
         gl.vertexAttribPointer(slot, count, gl.FLOAT, false, MODEL_FLOATS * 4, (mesh.first + offset) * 4);
       }
     }
   }
 
   drawMeshes(onlyFort = false) {
-    const { gl } = this;
+    const { gl, fieldScale } = this;
+    let lastAxis;
     for (const mesh of this.meshes.values()) {
       if (!mesh.list.length || (onlyFort && !mesh.fort)) continue;
+      const axis = fieldScale > 1 ? mesh.laneAxis : null;
+      if (axis !== lastAxis) {
+        gl.uniform2f(this.solid.at.uFortScale, axis === 'x' ? fieldScale : 1, axis === 'z' ? fieldScale : 1);
+        lastAxis = axis;
+      }
       gl.bindVertexArray(mesh.array);
       gl.drawElementsInstanced(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0, mesh.list.length / MODEL_FLOATS);
     }
@@ -672,6 +940,8 @@ export class Renderer {
   // 모델을 나란히 세워 그린 그림(PNG)을 data URL로 돌려준다. begin과 end 사이에는 부르지 않는다.
   portrait(names, side, width, height, background) {
     const { gl } = this;
+    this.view = undefined;
+    this.fieldScale = 1;
     this.mirrored = false;
     for (const mesh of this.meshes.values()) mesh.list.length = 0;
 

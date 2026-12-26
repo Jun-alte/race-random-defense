@@ -1,3 +1,4 @@
+import { reefCoral, reefShell, forgeWing, forgeEgg } from './reef-forge.js';
 // 성벽과 탑의 모델. 종족마다 모양이 다르고, 부서진 정도(worn)마다 따로 만든다.
 //   wall-종족-worn  길 하나에 서는 성벽 한 토막. x가 길의 너비 방향이고 앞(+z)이 적 쪽이다
 //   post-종족       성벽의 양 끝을 마무리하는 망루의 절반. z = 0에서 +z로 뻗는다
@@ -8,7 +9,7 @@
 
 import { LANE_WIDTH } from '../rules/data.js';
 import { machineGear } from './models-machine.js';
-import { SPIRIT_PUFF } from './models-spirit.js';
+import { GROVE_PUFF } from './models-grove.js';
 import { boneSkull } from './models-undead.js';
 import { SPIN, STILL, Shape, seededRandom } from './shape.js';
 
@@ -18,6 +19,22 @@ const SLAB = 1.05; // 망루 사이를 잇는 다리 한 칸의 길이. 여섯 �
 // 종족의 색. bright 성벽의 총안, stone·deep 돌의 밝은 색과 짙은 색, dark 벽 속과 테두리, dye 진영 색을 입힐 바탕,
 // trim·shade 장식, glow·hot 빛, door 문짝
 const FORT_COLORS = {
+  deep: {
+    bright: 0xd2fff7, stone: 0x41a5a4, deep: 0x276274, dark: 0x233352, dye: 0xecfffa, trim: 0x6fffe4, shade: 0x683ca4,
+    gold: 0xffb29f, glow: 0xe9afff, hot: 0xffedff, door: 0x4a3c73,
+  },
+  dragon: {
+    bright: 0xe08361, stone: 0x76404a, deep: 0x422637, dark: 0x231b2b, dye: 0xffe3ca, trim: 0xffbc40, shade: 0xd84331,
+    gold: 0xffcb54, glow: 0xff5821, hot: 0xffcf59, door: 0x752634,
+  },
+  monster: {
+    bright: 0xffe0aa, stone: 0x995343, deep: 0x623638, dark: 0x33212b, dye: 0xffdebb, trim: 0xffac47, shade: 0xc56a32,
+    gold: 0xffbc42, glow: 0xff7622, hot: 0xffdb62, door: 0x75322d,
+  },
+  alien: {
+    bright: 0xe2ffff, stone: 0x61729d, deep: 0x39416b, dark: 0x171c41, dye: 0xe0f5ff, trim: 0x60eadc, shade: 0x6696cc,
+    gold: 0x85ffff, glow: 0x52ffff, hot: 0xd8ffff, door: 0x252953,
+  },
   undead: {
     bright: 0xfff6de, stone: 0xaaa2ba, deep: 0x837a96, dark: 0x3a3046, dye: 0xe6e1ee, trim: 0xf2e9d3, shade: 0xd9cba8,
     gold: 0xf4c24c, glow: 0x86f562, hot: 0xc9ff9a, door: 0x6d5a72,
@@ -30,7 +47,7 @@ const FORT_COLORS = {
     bright: 0xfff4d8, stone: 0xe6d8b6, deep: 0xbda67b, dark: 0x5f4e36, dye: 0xf6f0e6, trim: 0xd8c699, shade: 0xc99257,
     gold: 0xf9c73f, glow: 0xfff0a0, hot: 0xffe07a, door: 0x966239,
   },
-  spirit: {
+  plant: {
     bright: 0xf6f4e6, stone: 0xbfb8a2, deep: 0x958e7a, dark: 0x4a4436, dye: 0xe6ecdc, trim: 0x7fb14a, shade: 0xa8d95e,
     gold: 0xf8cb45, glow: 0xffefb4, hot: 0xfff9e0, door: 0xa57a4f,
   },
@@ -192,7 +209,7 @@ const FORT_WALLS = {
     },
   },
 
-  spirit: {
+  plant: {
     deckY: 2.7,
     arch: 0.8,
     post({ bright, stone, deep, dark, dye }) {
@@ -210,7 +227,7 @@ const FORT_WALLS = {
       s.box(x, y + 0.4, -0.3 - FORT_BACK, SLAB, 0.26, 0.6, door);
       s.box(x, y + 0.4, 0.34 - FORT_BACK, SLAB, 0.2, 0.5, 0x7e5a3d);
       if (Math.abs(x) > 2 || (Math.abs(x) < 1 && x > 0)) s.box(x, y + 0.6, -FORT_BACK, 0.98, 0.12, 1.4, dye, { team: 1 });
-      else if (!bare) SPIRIT_PUFF(s, x, y + 0.4, (x > 0 ? 0.3 : -0.3) - FORT_BACK, 1.3, shade);
+      else if (!bare) GROVE_PUFF(s, x, y + 0.4, (x > 0 ? 0.3 : -0.3) - FORT_BACK, 1.3, shade);
       else s.box(x, y + 0.6, -FORT_BACK, 0.7, 0.2, 0.8, deep);
     },
     crest(s, colors, y) {
@@ -221,6 +238,37 @@ const FORT_WALLS = {
 };
 
 // 성벽의 망루 절반. broken은 0 온전함, 1 지붕이 날아감, 2 허리가 부러짐
+FORT_WALLS.monster = FORT_WALLS.undead;
+FORT_WALLS.alien = FORT_WALLS.machine;
+FORT_WALLS.deep = {
+  ...FORT_WALLS.plant,
+  top(s, place, { trim, shade, glow, hot }) {
+    halfTower(s, place, trim, [[4, 1.13], [4.32, 1.29, shade], [4.44, 1.32, trim, 2]]);
+    halfTower(s, place, glow, [[4.44, 0.43], [5.06, 0.88, glow], [5.79, 0.43, hot, 2], [5.9, 0, hot, 2]]);
+  },
+  walk(s, { dye, trim }, x, y, bare) {
+    s.box(x, y+0.4, -FORT_BACK, SLAB, 0.22, 1.38, dye, { team: 1 });
+    s.box(x, y+0.62, -FORT_BACK, SLAB, 0.09, 1.06, trim);
+    if (!bare && Math.abs(x) > 1.3) reefCoral(s, x, y+0.7, -FORT_BACK, 0.71);
+  },
+  crest(s, colors, y) {
+    reefShell(s, 0, y+0.62, -FORT_BACK, 1.13);
+  },
+};
+FORT_WALLS.dragon = {
+  ...FORT_WALLS.undead,
+  walk(s, { shade, glow, dark }, x, y, bare) {
+    s.box(x, y+0.4, -FORT_BACK, SLAB, 0.21, 1.36, shade);
+    s.box(x, y+0.61, -FORT_BACK, SLAB, 0.1, 1.33, glow, { glow: !bare });
+    s.box(x, y+0.71, -FORT_BACK, SLAB, 0.2, 1.36, dark);
+    if (!bare) s.prism(5, x, y+0.89, -FORT_BACK, 0.56, 0.74, 0.63, dark, { top: 0.04 });
+  },
+  crest(s, colors, y) {
+    for (const d of [-1, 1]) forgeWing(s, d*0.34, y+0.9, 0.21-FORT_BACK, d, 1.22);
+    forgeEgg(s, 0, y+0.83, 0.46-FORT_BACK, 1.02);
+  },
+};
+
 function wallPost(s, race, place, broken) {
   const colors = FORT_COLORS[race];
   const { post, top } = FORT_WALLS[race];
@@ -418,8 +466,8 @@ const FORT_TOWERS = {
   },
 
   // 선돌이 둘러선 가운데에 큰 수정이 떠 있다. 네 속성의 결정이 그 둘레를 돈다
-  spirit(s, worn) {
-    const { stone, deep, dark, dye, trim, shade, glow, hot } = FORT_COLORS.spirit;
+  plant(s, worn) {
+    const { stone, deep, dark, dye, trim, shade, glow, hot } = FORT_COLORS.plant;
     s.prism(7, 0, 0.8, 0, 4.7, 0.3, 4.7, trim, { top: 0.94 });
     for (let k = 0; k < 5; k++) {
       const a = 36 + k * 72;
@@ -438,7 +486,7 @@ const FORT_TOWERS = {
     }
     for (const [a, size] of [[0, 1.4], [72, 1.1], [144, 1.4], [216, 1.2], [288, 1.1]]) {
       const [x, z] = ringAt(a, 2.2);
-      SPIRIT_PUFF(s, x, 0.6, z, size, a % 144 ? trim : shade);
+      GROVE_PUFF(s, x, 0.6, z, size, a % 144 ? trim : shade);
     }
     const jewel = () => {
       facets(s, 6, 0, 1.9, 0, 0.2, 3, 2.9, [0xffd98a, glow, 0xffe6a0]);
@@ -484,6 +532,47 @@ function fortStump(s, { stone, deep, dark, dye, trim }) {
     });
   }
 }
+
+// 뿔로 감싼 화로와 공중에 뜬 동력핵
+function coreTower(s, worn, race) {
+  const { stone, deep, trim, dye, glow } = FORT_COLORS[race];
+  const floating = race === 'alien';
+  const h = 5.6 - worn * 1.1;
+  s.prism(8, 0, 0.8, 0, 4.2, h - 1, 4.2, stone, { top: 0.72 });
+  for (const y of [1, h - 1, h]) s.prism(8, 0, y, 0, 4, 0.38, 4, dye, { team: 1 });
+  for (let i = 0; i < 6; i++) {
+    const x = Math.cos(i * Math.PI / 3), z = Math.sin(i * Math.PI / 3);
+    s.prism(5, x * 1.8, 0.8, z * 1.8, 0.85, h, 0.85, deep, { top: 0.7 });
+    if (i >= worn) s.prism(5, x * 1.8, h, z * 1.8, 0.64, floating ? 0.4 : 2, 0.64, trim, { top: floating ? 1 : 0 });
+  }
+  s.prism(8, 0, h + 0.3, 0, 3.2, 0.36, 3.2, deep);
+  s.prism(6, 0, h + 0.65, 0, 0.3, 1.2, 0.3, glow, { top: 7, glow: true });
+  s.prism(6, 0, h + 1.85, 0, 2.1, 1.5, 2.1, glow, { top: 0, glow: true });
+  if (floating) s.prism(12, 0, h + 1.7, 0, 3.6, 0.18, 3.6, trim);
+}
+FORT_TOWERS.monster = (s, worn) => coreTower(s, worn, 'monster');
+FORT_TOWERS.alien = (s, worn) => coreTower(s, worn, 'alien');
+
+// 산호 첨탑과 용란의 둥지. 무너질수록 기둥과 장식이 한쪽부터 사라진다.
+for (const race of ['deep', 'dragon']) FORT_TOWERS[race] = (s, worn) => {
+  const { stone, deep, dye, trim, shade, glow } = FORT_COLORS[race];
+  const reef = race === 'deep', h = 5.6 - worn*1.1;
+  s.prism(8, 0, 0.88, 0, 4.22, h-0.88, 4.22, stone, { top: 0.7 });
+  for (const y of [1.12, h-0.72]) s.prism(8, 0, y, 0, 4.16, 0.37, 4.16, dye, { team: 1 });
+  for (let i = 0; i < 8; i++) {
+    const [x, z] = ringAt(i*45, 1.83);
+    s.prism(5, x, 0.81, z, 0.94, h-0.98, 0.94, deep, { top: 0.64 });
+    if (i >= worn) s.prism(5, x, h-0.46, z, 0.72, 0.96, 0.72, trim, { top: reef ? 0.56 : 0.03 });
+  }
+  s.prism(8, 0, h-0.34, 0, 3.52, 0.35, 3.52, shade, { top: 1.14 });
+  s.prism(8, 0, h, 0, 3.56, 0.15, 3.56, glow, { glow: true });
+  for (const d of [-1, 1]) if (!worn || (worn === 1 && d < 0)) {
+    if (reef) reefCoral(s, d*1.67, h-0.24, 0.54, 1.15);
+    else forgeWing(s, d*0.86, h+0.14, -0.42, d, 2.04);
+  }
+  if (reef) reefShell(s, 0, h+0.13, 0, 1.91-worn*0.26);
+  else forgeEgg(s, 0, h+0.13, 0, 1.82-worn*0.28);
+};
 
 function fortTower(s, race, worn) {
   const colors = FORT_COLORS[race];

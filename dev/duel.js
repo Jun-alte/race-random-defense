@@ -143,11 +143,13 @@ class FakeScreen {
       for (let k = 0; k < 4; k++) this.order('build', random.int(UNITS.length + 2), cell());
       for (let k = 0; k < 2; k++) {
         this.order('upgrade', random.int(UPGRADES.length + 1));
-        this.order('merge', cell(), cell());
+        this.order('move', cell(), cell());
         this.order('bomb');
       }
       this.order('move', cell(), cell());
-      this.order('hire', cell());
+      this.order('hire', 0);
+      this.order('deepen', 0);
+      this.order('sell', cell());
     }
   }
 }
@@ -177,7 +179,7 @@ async function meetUp(net, races, hp = Infinity) {
   return seats;
 }
 
-const racesFor = (seed) => [['undead', 'machine'], ['kingdom', 'spirit'], ['spirit', 'undead'], ['machine', 'kingdom']][seed % 4];
+const racesFor = (seed) => [['undead', 'machine'], ['kingdom', 'plant'], ['monster', 'alien'], ['machine', 'kingdom']][seed % 4];
 
 // 두 화면이 모두 계산한 틱까지 견주어, 처음으로 다른 틱을 돌려준다. 모두 같으면 -1
 function firstDifference([a, b]) {
@@ -289,7 +291,7 @@ async function testBreak() {
     const { net, duels, screens } = await start(1);
     duels[0].close();
     const time = await untilState(net, duels[1], ['left']);
-    print(`상대가 판을 떠남: ${verdict(duels[1].state === 'left' && time < 1500)}. ${Math.round(time)}ms 뒤 ${duels[1].state}, 떠난 쪽의 조작 ${duels[0].command('mine', 0)}`);
+    print(`상대가 판을 떠남: ${verdict(duels[1].state === 'left' && time < 1500)}. ${Math.round(time)}ms 뒤 ${duels[1].state}, 떠난 쪽의 조작 ${duels[0].command('deepen', 0)}`);
     await net.run(5000);
     print(`    방에 남은 사람 ${[...net.rooms.values()].map((room) => room.size).join(', ')} (로비, 둘만의 방), 로비 상태 ${screens.length && duels[0].closed}`);
   }
@@ -351,10 +353,15 @@ async function testBreak() {
     '유닛 하나의 체력': ({ match: { battle } }) => { battle.hp[battle.id.findIndex(Boolean)] -= 0.01; },
     '탑의 체력': ({ match }) => { match.sides[1].hp = 1e9; },
     '성벽 한 토막': ({ match }) => { match.sides[1].walls[3]--; },
-    '건물 하나': ({ match }) => { match.sides[0].cells[23] = { kind: 0, queue: 0, miners: 0, gems: 0 }; },
+    '건물 하나': ({ match }) => { match.sides[0].cells[23] = { kind: 0, queue: 0, miners: 0 }; },
   };
   for (const [name, damage] of Object.entries(damages)) {
     const { net, duels } = await start(7);
+    // 출전은 첫 파도 뒤에도 배치 열에 따라 시차가 있다. 실제 유닛이 생긴 다음 바꾼다.
+    if (name.startsWith('유닛')) {
+      for (let i=0; i<200 && !duels[1].match.battle.id.some(Boolean); i++) await net.run(100);
+      if (!duels[1].match.battle.id.some(Boolean)) throw Error('상태 비교에 필요한 유닛이 없습니다.');
+    }
     damage(duels[1]);
     const times = await Promise.all(duels.map((d) => untilState(net, d, ['broken'], 10000)));
     print(`한쪽의 ${name} 고침: ${verdict(duels.every((d) => d.state === 'broken'))}. ${times.map(Math.round).join('·')}ms 뒤 ${duels.map((d) => d.state).join('·')}`);

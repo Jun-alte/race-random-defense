@@ -3,7 +3,7 @@
 // 금은 테두리와 장식에, 은빛은 투구와 날붙이에만 쓴다.
 
 import { PLINTH } from './models.js';
-import { ARM, LEG_L, LEG_R, RECOIL, ROTOR, STILL, WHEEL, WING_L, WING_R, grip, person } from './shape.js';
+import { ARM, LEG_L, LEG_R, RECOIL, ROTOR, SPEAR, SPEAR_ARM, STILL, WHEEL, WING_L, WING_R, drawnBow, grip, person } from './shape.js';
 
 const KINGDOM_DYE = 0xf6f0e6; // 진영 색을 입힐 바탕. 밝을수록 진영 색이 선명하다.
 const KINGDOM_DYE_DEEP = 0xaca294; // 진영 색의 그늘진 부분
@@ -122,13 +122,44 @@ function KINGDOM_chest(s) {
   for (const x of [-0.72, 0.72]) s.box(x, 0, 0, 0.2, 1, 1.34, KINGDOM_GOLD, { top: 1.04 });
 }
 
+// 창대는 항상 전방(+z)을 향한다. 팔꿈치부터 장갑까지는 손의 이동을 따라간다.
+function kingdomLance(s, x, y, shoulder, reach, mounted) {
+  const hand = shoulder + 0.42;
+  const forward = mounted ? 1.47 : 1.14;
+  const back = mounted ? 1.08 : 1.4;
+  s.bind(SPEAR_ARM, reach, shoulder, hand);
+  s.box(x, y - 0.09, (shoulder + hand) / 2, 0.22, 0.24, hand - shoulder, KINGDOM_LINEN, { base: true });
+  s.bind(SPEAR, reach);
+  s.box(x, y - 0.15, hand, 0.31, 0.31, 0.35, KINGDOM_LEATHER_DEEP, { base: true });
+  s.box(x, y - 0.07, hand + (forward - back) / 2, 0.14, 0.14, forward + back,
+    mounted ? KINGDOM_WOOD : KINGDOM_WOOD_DEEP, { base: true });
+  const tip = hand + forward;
+  if (mounted) s.prism(6, x, y, hand + 0.15, 0.46, 0.33, 0.46, KINGDOM_GOLD, { top: 0.35, turn: [90, 0, 0] });
+  s.box(x, y - 0.4, tip - 0.3, 0.085, 0.37, 0.44, KINGDOM_DYE, { team: 1 });
+  s.box(x, y - 0.12, tip - 0.04, 0.24, 0.24, 0.15, KINGDOM_GOLD);
+  s.prism(4, x, y, tip, 0.31, 0.54, 0.31, KINGDOM_SILVER, { top: 0, turn: [90, 0, 0] });
+  s.bind(STILL);
+}
+
+// 둥근 관자놀이와 각진 턱이 있는 왕국군 공통 얼굴.
+function royalFace(s, y, z, w, h, beard = 0) {
+  s.cut(0, y, z, w, h, w * 0.89, KINGDOM_SKIN, { top: 1.03 });
+  for (const d of [-1, 1]) {
+    s.prism(6, d * w * 0.224, y + h * 0.48, z + w * 0.44, w * 0.172, 0.041, h * 0.237, KINGDOM_EYE, { turn: [90, 0, 0] });
+    s.box(d * w * 0.211, y + h * 0.617, z + w * 0.468, w * 0.24, h * 0.087, 0.056, KINGDOM_LEATHER_DEEP, { turn: [0, 0, d * 14] });
+  }
+  if (beard) s.gem(0, y - h * 0.32, z + w * 0.301, w * 0.924, h * 0.71, w * 0.529, beard, { top: 0.89 });
+  s.prism(5, 0, y + h * 0.27, z + w * 0.448, w * 0.201, h * 0.189, w * 0.24, 0xe9a471, { top: 0.57 });
+}
+
 export const KINGDOM_MODELS = {
   // 민병대: 맨머리에 두건을 젖혀 쓰고 쇠스랑과 둥근 나무 방패를 들었다
   militia(s) {
     person(s, { skin: KINGDOM_SKIN, cloth: KINGDOM_DYE, legs: KINGDOM_LEATHER, head: 0, leftArm: false });
-    KINGDOM_head(s, 1.34, 0.06, 0.6, 0.72);
-    s.box(0, 1.76, 0, 0.68, 0.24, 0.7, KINGDOM_HAIR, { top: 0.76 });
-    s.box(0, 1.5, -0.26, 0.64, 0.28, 0.18, KINGDOM_HAIR);
+    royalFace(s, 1.338, 0.091, 0.849, 0.692, KINGDOM_HAIR);
+    s.gem(0, 1.85, 0, 1.028, 0.466, 1.031, KINGDOM_HAIR);
+    for (const d of [-1, 1]) s.prism(5, d * 0.267, 2.038, 0.291, 0.396, 0.354, 0.387, KINGDOM_HAIR, { top: 0, turn: [160, 0, d * 32] });
+    s.box(0, 1.5, -0.26, 0.839, 0.57, 0.28, KINGDOM_HAIR);
     s.prism(6, 0, 1.02, -0.04, 1.16, 0.4, 1, KINGDOM_DYE, { top: 0.7, team: 1 }); // 어깨에 두른 천
     s.box(0, 1.24, -0.4, 0.66, 0.36, 0.4, KINGDOM_DYE, { top: 0.8, team: 1 }); // 젖힌 두건
     s.box(0, 0.4, 0, 0.92, 0.32, 0.66, KINGDOM_DYE, { top: 0.86, team: 1 }); // 윗옷 자락
@@ -136,69 +167,121 @@ export const KINGDOM_MODELS = {
     s.box(-0.46, 0.84, 0.26, 0.22, 0.22, 0.52, KINGDOM_SKIN);
     s.prism(8, -0.52, 0.94, 0.48, 1.2, 0.14, 1.2, KINGDOM_WOOD, { turn: [90, -38, 0] }); // 방패
     s.prism(8, -0.59, 0.94, 0.565, 0.92, 0.08, 0.92, KINGDOM_DYE, { team: 1, turn: [90, -38, 0], base: false });
-    s.prism(4, -0.625, 0.94, 0.615, 0.3, 0.12, 0.3, KINGDOM_GOLD, { top: 0.6, turn: [90, -38, 0], base: false });
-    grip(s, { arms: KINGDOM_SKIN });
+    s.prism(6, -0.625, 0.94, 0.615, 0.438, 0.16, 0.438, KINGDOM_GOLD, { top: 0.6, turn: [90, -38, 0], base: false });
     s.box(0.53, 0.92, 0.04, 0.42, 0.46, 0.5, KINGDOM_DYE, { top: 0.86, team: 1, base: true }); // 소매
-    s.box(0.54, 0.24, 0.1, 0.12, 1.8, 0.12, KINGDOM_WOOD_DEEP, { turn: [10, 0, 0] }); // 쇠스랑
-    s.box(0.54, 1.97, 0.41, 0.13, 0.13, 0.64, KINGDOM_SILVER, { turn: [10, 0, 0] });
-    for (const z of [-0.26, 0, 0.26]) {
-      s.box(0.54, 2.07 - z * 0.17, 0.43 + z * 0.98, 0.12, 0.44, 0.12, KINGDOM_SILVER, { top: 0.5, turn: [10, 0, 0], base: false });
+    s.bind(SPEAR_ARM, 0.62, 0.04, 0.44).box(0.54, 0.96, 0.24, 0.2, 0.22, 0.4, KINGDOM_SKIN, { base: true });
+    s.bind(SPEAR, 0.62).box(0.54, 0.91, 0.44, 0.28, 0.3, 0.28, KINGDOM_LEATHER, { base: true });
+    s.box(0.54, 1, 0.12, 0.12, 0.12, 1.8, KINGDOM_WOOD_DEEP, { base: true }); // 쇠스랑
+    s.box(0.54, 0.99, 1.02, 0.64, 0.14, 0.13, KINGDOM_SILVER, { base: true });
+    for (const x of [-0.26, 0, 0.26]) {
+      s.box(0.54 + x, 1.06, 1.07, 0.12, 0.44, 0.12, KINGDOM_SILVER, { top: 0.2, turn: [90, 0, 0] });
     }
+    s.bind(STILL);
   },
 
   // 장궁병: 깃 달린 뾰족 모자, 키보다 큰 활
   bowman(s) {
     person(s, { skin: KINGDOM_SKIN, cloth: KINGDOM_LEATHER, legs: KINGDOM_LINEN, wide: 0.92, head: 0, team: 0, leftArm: false });
-    KINGDOM_head(s, 1.32, 0.08, 0.58, 0.72);
-    s.box(0, 1.38, -0.24, 0.6, 0.38, 0.18, KINGDOM_BLOND);
-    s.prism(3, 0, 1.72, 0.04, 0.62, 0.14, 0.88, KINGDOM_DYE, { team: 1, turn: [0, 180, 0], base: false }); // 앞이 뾰족한 챙
-    s.box(0, 1.84, -0.1, 0.64, 0.4, 0.7, KINGDOM_DYE, { top: 0.5, team: 1 });
+    royalFace(s, 1.295, 0.108, 0.807, 0.609);
+    s.box(0, 1.38, -0.24, 0.818, 0.553, 0.32, KINGDOM_BLOND);
+    s.prism(3, 0, 1.782, 0.04, 0.743, 0.174, 0.938, 0x236e59, { team: 0.16, turn: [0, 180, 0], base: false }); // 앞이 뾰족한 챙
+    s.gem(0, 1.834, -0.039, 1.153, 0.631, 1.086, 0x28875f, { top: 0.16, turn: [-32, 0, 0] });
+    s.gem(-0.31, 1.334, 0.033, 0.374, 0.682, 0.543, KINGDOM_BLOND);
+    s.gem(0.318, 1.862, -0.19, 0.251, 1.166, 0.489, 0xe53332, { top: 0, turn: [-48, 0, -15] });
     s.box(0.3, 1.8, -0.04, 0.12, 1.05, 0.28, KINGDOM_LINEN, { top: 0.5, turn: [-50, 0, -12], base: false }); // 깃
     s.box(0, 1.02, -0.04, 1.06, 0.32, 0.78, KINGDOM_DYE, { top: 0.78, team: 1 }); // 어깨 망토
     s.box(0, 0.44, -0.48, 0.96, 0.76, 0.12, KINGDOM_DYE, { top: 0.84, team: 1, turn: [14, 0, 0], base: false });
     s.prism(5, 0.18, 0.66, -0.54, 0.34, 0.72, 0.3, KINGDOM_WOOD, { turn: [-4, 0, -16], base: false }); // 화살통
     s.box(0.38, 1.34, -0.58, 0.24, 0.24, 0.2, KINGDOM_LINEN, { turn: [-4, 0, -16], base: false });
-    s.bind(RECOIL);
-    s.box(-0.4, 0.98, 0.46, 0.22, 0.22, 0.9, KINGDOM_LINEN);
-    s.box(0.4, 0.98, 0.2, 0.22, 0.22, 0.5, KINGDOM_LINEN);
-    s.box(-0.4, 1.06, 0.94, 0.15, 0.88, 0.2, KINGDOM_WOOD_DEEP, { turn: [-14, 0, 0], base: false }); // 활
-    s.box(-0.4, 1.89, 0.74, 0.14, 0.64, 0.18, KINGDOM_WOOD_DEEP, { top: 0.6, turn: [-36, 0, 0], base: false });
-    s.box(-0.4, 1.12, 0.94, 0.15, 0.72, 0.2, KINGDOM_WOOD_DEEP, { turn: [194, 0, 0], base: false });
-    s.box(-0.4, 0.45, 0.78, 0.14, 0.48, 0.18, KINGDOM_WOOD_DEEP, { top: 0.6, turn: [216, 0, 0], base: false });
-    s.box(-0.4, 0.08, 0.48, 0.08, 2.32, 0.08, KINGDOM_LINEN, { turn: [-2.5, 0, 0], base: false }); // 시위
-    s.box(-0.26, 1.06, 0.6, 0.1, 0.1, 1.3, KINGDOM_GOLD); // 화살
+    drawnBow(s, {
+      span: 1.089, arm: KINGDOM_LINEN, hand: KINGDOM_SKIN, wood: KINGDOM_WOOD_DEEP,
+      trim: KINGDOM_GOLD, shaft: KINGDOM_WOOD, feather: 0xe62c1f,
+    });
   },
 
-  // 창병: 앞뒤로 긴 투구, 머리 위로 높이 솟은 창
+  // 창병: 앞뒤로 긴 투구와 작은 깃발이 달린 창
   pikeman(s) {
-    person(s, { skin: KINGDOM_SKIN, cloth: KINGDOM_DYE, legs: KINGDOM_LINEN, head: 0, leftArm: false });
-    KINGDOM_head(s, 1.32, 0.06, 0.58, 0.72);
-    s.box(0, 0.82, 0.14, 0.7, 0.52, 0.4, KINGDOM_SILVER, { top: 1.08 }); // 가슴판
-    s.box(0, 0.54, 0, 0.94, 0.28, 0.68, KINGDOM_DYE, { top: 0.82, team: 1 }); // 허리 아래 천
-    s.prism(8, 0, 1.72, 0.05, 0.84, 0.1, 1.24, KINGDOM_GOLD);
-    s.prism(6, 0, 1.8, 0.03, 0.7, 0.36, 0.84, KINGDOM_SILVER, { top: 0.55 });
-    s.box(0, 1.98, -0.02, 0.18, 0.36, 0.9, KINGDOM_DYE, { top: 0.55, team: 1 }); // 투구 볏
-    s.box(-0.52, 0.66, 0.05, 0.2, 0.36, 0.24, KINGDOM_LEATHER);
-    s.box(-0.54, 0.94, 0.02, 0.44, 0.44, 0.52, KINGDOM_DYE, { top: 0.84, team: 1 }); // 부푼 소매
-    grip(s, { arms: KINGDOM_LEATHER });
-    s.box(0.54, 0.94, 0.02, 0.44, 0.44, 0.52, KINGDOM_DYE, { top: 0.84, team: 1, base: true });
-    s.box(0.56, 0.06, 0.12, 0.13, 2.86, 0.13, KINGDOM_WOOD_DEEP, { turn: [5, 0, 0] }); // 창
-    s.prism(4, 0.56, 2.88, 0.37, 0.28, 0.54, 0.28, KINGDOM_SILVER, { top: 0, turn: [5, 0, 0] });
-    s.box(0.56, 2.22, -0.06, 0.1, 0.52, 0.8, KINGDOM_DYE, { team: 1, turn: [5, 0, 0] }); // 작은 깃발
+    const steel = 0xc8cada, shade = 0x787b91, white = 0xe7e6f1, blue = 0x1644db;
+    const navy = 0x122775, black = 0x15152a, gold = 0xffba28;
+    for (const d of [-1, 1]) {
+      s.bind(d < 0 ? LEG_L : LEG_R, 0, 0.71, 0);
+      s.cut(d * 0.32, 0, 0.067, 0.39, 0.29, 0.52, shade, { top: 0.57, turn: [0, d * 13, 0] });
+      s.box(d * 0.32, 0.177, 0, 0.25, 0.53, 0.29, black, { turn: [0, 0, d * 15] });
+      s.prism(6, d * 0.293, 0.399, 0, 0.4, 0.27, 0.46, steel, { top: 0.82, turn: [0, 0, d * 17] });
+    }
+    s.bind(STILL);
+    s.gem(0, 0.74, 0, 0.91, 0.76, 0.69, blue, { top: 0.8 });
+    s.prism(6, 0, 0.489, 0, 1.08, 0.38, 0.8, navy, { top: 0.69 });
+    s.prism(4, 0, 0.814, 0.345, 0.49, 0.548, 0.14, blue, { top: 0.04, turn: [163, 0, 0] });
+    s.cut(0, 0.804, 0, 0.865, 0.155, 0.73, 0x713e2c);
+    s.box(0, 0.773, 0.383, 0.29, 0.204, 0.085, gold);
+    s.box(0, 0.811, 0.434, 0.17, 0.127, 0.046, 0x814129);
+    for (const d of [-1, 1]) {
+      s.cut(d * 0.516, 1.083, -0.02, 0.486, 0.35, 0.69, shade, { top: 0.74 });
+      s.gem(d * 0.496, 1.226, 0, 0.611, 0.33, 0.75, steel, { top: 0.59 });
+    }
+    // 두 볼가리개 사이로 검게 이어진 T자 눈구멍.
+    s.cut(0, 1.351, 0.03, 0.851, 0.713, 0.806, black, { top: 1.07 });
+    s.prism(8, 0, 1.37, -0.06, 0.93, 0.536, 0.78, shade, { top: 1.04 });
+    for (const d of [-1, 1]) {
+      s.cut(d * 0.225, 1.39, 0.335, 0.368, 0.355, 0.356, steel, { top: 1.05, turn: [0, d * 14, 0] });
+      s.cut(d * 0.392, 1.422, 0.013, 0.195, 0.584, 0.556, steel);
+      s.box(d * 0.183, 1.717, 0.451, 0.392, 0.184, 0.091, 0x0e0e1a, { turn: [0, d * 13, d * 11] });
+    }
+    s.prism(8, 0, 1.899, 0.044, 1.05, 0.151, 1.023, steel, { top: 0.96 });
+    s.prism(8, 0, 2.04, 0.044, 1.008, 0.398, 0.982, white, { top: 0.112 });
+    // 푸른 볏은 뒤쪽으로 크게 휘어 끝이 위로 살짝 말린다.
+    s.gem(0, 2.311, -0.043, 0.377, 0.539, 0.526, navy, { top: 0.87, turn: [-45, 0, 0] });
+    s.gem(0, 2.623, -0.241, 0.462, 0.848, 0.465, blue, { top: 0.748, turn: [-88, 0, 0] });
+    s.prism(6, 0, 2.642, -0.548, 0.489, 0.184, 0.505, KINGDOM_DYE, { team: 1, turn: [-88, 0, 0] });
+    s.gem(0, 2.659, -0.897, 0.384, 0.744, 0.439, 0x1c3bc0, { top: 0.55, turn: [-154, 0, 0] });
+    s.prism(5, 0, 2.081, -1.167, 0.263, 0.444, 0.242, navy, { top: 0.09, turn: [-63, 0, 0] });
+    // 연꼴 방패의 테와 정면을 각각 같은 윤곽으로 만든다.
+    s.box(-0.579, 0.92, 0.229, 0.289, 0.308, 0.61, black);
+    s.tilt(-0.701, 0.919, 0.472, [0, -26, 0], () => {
+      const outline = [[0, -0.751], [0.504, -0.11], [0.542, 0.394], [0, 0.741], [-0.542, 0.394], [-0.504, -0.11]];
+      const layer = (f, z) => outline.map(([x, y]) => [x * f - 0.701, 0.919 + y * f, z]);
+      const back = layer(1, 0.359), front = layer(1, 0.559), field = layer(0.79, 0.612);
+      s.face([...back].reverse(), shade);
+      for (let i = 0; i < 6; i++) {
+        const j = (i + 1) % 6;
+        s.face([back[i], back[j], front[j], front[i]], shade);
+        s.face([front[i], front[j], field[j], field[i]], i % 2 ? white : steel);
+      }
+      s.face(field, blue, 0.16);
+      s.prism(4, -0.701, 0.974, 0.612, 0.35, 0.153, 0.35, gold, { top: 0, turn: [90, 0, 45] });
+    });
+    // 창자루와 손은 같은 중심으로 기울어진 뒤 전방으로 찌른다.
+    s.bind(SPEAR_ARM, 0.91, 0, 0.42);
+    s.box(0.607, 0.944, 0.185, 0.249, 0.293, 0.486, black, { base: true });
+    s.bind(SPEAR, 0.91, 1.1, 0.42);
+    s.tilt(0.631, 1.1, 0.42, [19, 0, 0], () => {
+      s.prism(6, 0.631, 0.154, 0.42, 0.139, 2.072, 0.141, KINGDOM_WOOD_DEEP, { base: true });
+      s.cut(0.631, 0.947, 0.42, 0.333, 0.331, 0.353, shade);
+      s.prism(6, 0.631, 2.166, 0.42, 0.282, 0.156, 0.282, gold);
+      s.prism(4, 0.631, 2.298, 0.42, 0.154, 0.244, 0.154, shade, { top: 2.48 });
+      s.prism(4, 0.631, 2.542, 0.42, 0.381, 0.491, 0.381, white, { top: 0 });
+      s.box(0.695, 1.903, 0.41, 0.123, 0.331, 0.553, KINGDOM_DYE, { team: 1, turn: [0, 0, -8] });
+      s.prism(4, 0.739, 2.036, 0.239, 0.099, 0.579, 0.345, KINGDOM_DYE, { top: 0, team: 1, turn: [-121, 0, 0] });
+    });
+    s.bind(STILL);
   },
 
   // 사냥매: 뒤로 젖힌 긴 날개와 부채꼴 꼬리
   falcon(s) {
     s.box(0, 0.2, -0.08, 0.5, 0.46, 1, KINGDOM_LEATHER, { top: 0.8 });
     s.box(0, 0.12, 0.16, 0.44, 0.34, 0.6, KINGDOM_LINEN);
-    s.box(0, 0.5, 0.5, 0.46, 0.44, 0.48, KINGDOM_LINEN, { top: 0.86 });
-    s.prism(4, 0, 0.68, 0.66, 0.24, 0.4, 0.26, KINGDOM_GOLD, { top: 0, turn: [112, 0, 0], base: false }); // 부리
+    s.cut(0, 0.408, 0.513, 0.646, 0.617, 0.624, KINGDOM_LINEN, { top: 0.74 });
+    s.gem(0, 0.211, 0.291, 0.631, 0.516, 0.755, KINGDOM_LINEN);
+    for (const d of [-1, 1]) s.box(d * 0.171, 0.733, 0.787, 0.183, 0.108, 0.086, KINGDOM_EYE, { turn: [0, d * 16, d * 24] });
+    s.prism(4, 0, 0.693, 0.721, 0.306, 0.497, 0.342, KINGDOM_GOLD, { top: 0, turn: [112, 0, 0], base: false }); // 부리
     s.prism(3, 0, 0.36, -0.84, 0.48, 0.1, 0.56, KINGDOM_DYE, { team: 1, turn: [0, 180, 0] }); // 꼬리
     s.box(0, 0.35, -1.16, 0.82, 0.12, 0.16, KINGDOM_LINEN);
     for (const d of [-1, 1]) {
-      KINGDOM_mark(s.bind(STILL), d * 0.228, 0.66, 0.6, 0.17, 0.17, KINGDOM_EYE, d);
+      KINGDOM_mark(s.bind(STILL), d * 0.294, 0.66, 0.6, 0.17, 0.17, KINGDOM_EYE, d);
       s.box(d * 0.15, 0, 0.02, 0.14, 0.2, 0.28, KINGDOM_GOLD); // 발톱
       s.bind(d < 0 ? WING_L : WING_R, d * 0.2, 0.56, 0.1);
+      for (let i = 0; i < 3; i++) s.prism(5, d * (1.037 + 0.228 * i), 0.583, 0.061, 0.332, 0.947 - 0.07 * i, 0.15, i % 2 ? KINGDOM_MANE : 0xa95e2f, { top: 0.06, turn: [-90, -d * 39, 0] });
       s.box(d * 0.66, 0.54, 0.04, 0.94, 0.1, 0.72, KINGDOM_DYE, { team: 1, base: true });
       s.box(d * 0.66, 0.53, 0.42, 0.98, 0.14, 0.15, KINGDOM_LEATHER, { base: true });
       s.box(d * 1.42, 0.54, -0.1, 0.8, 0.1, 0.56, KINGDOM_DYE, { team: 1, turn: [0, d * 28, 0] });
@@ -212,11 +295,16 @@ export const KINGDOM_MODELS = {
   // 검사: 넓은 어깨 갑옷, 몸만큼 큰 칼, 긴 투구 술
   swordsman(s) {
     person(s, { skin: KINGDOM_SKIN, cloth: KINGDOM_DYE, legs: KINGDOM_LEATHER, arms: KINGDOM_LINEN, wide: 1.08, head: 0 });
-    KINGDOM_head(s, 1.36, 0.08, 0.58, 0.66);
-    KINGDOM_mark(s, 0, 1.52, 0.39, 0.12, 0.24, KINGDOM_GOLD); // 코 가리개
-    s.prism(8, 0, 1.72, 0.03, 0.78, 0.34, 0.8, KINGDOM_SILVER, { top: 0.62 });
-    s.box(0, 1.4, -0.22, 0.7, 0.36, 0.3, KINGDOM_SILVER);
-    KINGDOM_plume(s, 1.98, -0.02);
+    s.cut(0, 1.356, 0.063, 0.895, 0.797, 0.897, 0x212848);
+    s.prism(8, 0, 1.906, 0.06, 1.077, 0.389, 1.026, KINGDOM_SILVER, { top: 0.716 });
+    s.cut(0, 1.342, 0.244, 0.834, 0.339, 0.641, KINGDOM_SILVER);
+    s.cut(0, 1.524, 0.518, 0.146, 0.595, 0.131, KINGDOM_GOLD);
+    for (const d of [-1, 1]) {
+      s.cut(d * 0.403, 1.41, 0.081, 0.153, 0.618, 0.608, KINGDOM_SILVER);
+      s.box(d * 0.172, 1.74, 0.527, 0.228, 0.072, 0.047, KINGDOM_LIGHT, { glow: true, turn: [0, 0, d * 13] });
+    }
+    s.gem(0, 2.144, 0.204, 0.385, 0.719, 0.654, 0xe64149, { turn: [-39, 0, 0] });
+    s.prism(6, 0, 2.492, -0.166, 0.351, 0.843, 0.493, 0xb9223a, { top: 0.06, turn: [-115, 0, 0] });
     s.box(0, 0.44, 0, 0.92, 0.32, 0.66, KINGDOM_DYE, { top: 0.86, team: 1 });
     s.box(0, 0.72, 0, 0.84, 0.14, 0.56, KINGDOM_GOLD); // 허리띠
     s.prism(6, -0.64, 1, 0, 0.72, 0.12, 0.86, KINGDOM_GOLD);
@@ -225,7 +313,8 @@ export const KINGDOM_MODELS = {
     s.prism(6, 0.64, 1, 0, 0.72, 0.12, 0.86, KINGDOM_GOLD, { base: true });
     s.prism(6, 0.64, 1.1, 0, 0.68, 0.4, 0.8, KINGDOM_DYE, { top: 0.6, team: 1 });
     s.box(0.58, 0.58, 0.02, 0.14, 0.4, 0.16, KINGDOM_LEATHER_DEEP, { turn: [42, 0, 0] });
-    s.box(0.58, 0.86, 0.27, 0.14, 1.75, 0.38, KINGDOM_SILVER, { top: 0.75, turn: [42, 0, 0], base: false }); // 큰 칼
+    s.cut(0.58, 0.86, 0.27, 0.198, 1.521, 0.441, KINGDOM_SILVER, { top: 0.79, turn: [42, 0, 0] });
+    s.prism(4, 0.58, 1.949, 1.25, 0.146, 0.423, 0.36, KINGDOM_LINEN, { top: 0, turn: [42, 0, 0] }); // 큰 칼
     s.box(0.58, 0.86, 0.27, 0.2, 0.16, 0.78, KINGDOM_GOLD, { turn: [42, 0, 0] });
   },
 
@@ -236,13 +325,13 @@ export const KINGDOM_MODELS = {
     s.prism(7, 0, 0.8, -0.02, 1.34, 0.56, 1.2, KINGDOM_DYE, { top: 0.52, team: 1 }); // 어깨 망토
     s.box(0, 0.18, -0.68, 1.06, 0.92, 0.16, KINGDOM_DYE, { top: 0.84, team: 1, turn: [12, 0, 0], base: false });
     s.box(0, 0.22, 0.53, 0.34, 0.68, 0.12, KINGDOM_DYE, { team: 1, turn: [-12, 0, 0], base: false }); // 앞에 늘어뜨린 띠
-    KINGDOM_head(s, 1.28, 0.1, 0.54, 0.8);
+    royalFace(s, 1.271, 0.106, 0.735, 0.616, KINGDOM_MANE);
     s.box(0, 1.34, -0.18, 0.58, 0.36, 0.18, KINGDOM_MANE);
-    s.box(0, 1.7, 0.05, 0.64, 0.16, 0.62, KINGDOM_GOLD);
-    s.box(0, 1.84, 0.05, 0.6, 0.3, 0.52, KINGDOM_DYE, { top: 1.06, team: 1 }); // 관
-    s.prism(4, 0, 2.14, 0.05, 0.64, 0.46, 0.55, KINGDOM_DYE, { top: 0, team: 1 });
-    KINGDOM_mark(s, 0, 1.86, 0.345, 0.12, 0.27, KINGDOM_GOLD);
-    KINGDOM_mark(s, 0, 1.94, 0.35, 0.32, 0.1, KINGDOM_GOLD);
+    s.box(0, 1.781, 0.05, 0.866, 0.176, 0.836, KINGDOM_GOLD);
+    s.box(0, 1.931, 0.05, 0.772, 0.348, 0.723, KINGDOM_DYE, { top: 1.06, team: 1 }); // 관
+    s.prism(4, 0, 2.264, 0.05, 0.826, 0.547, 0.77, KINGDOM_DYE, { top: 0, team: 1 });
+    KINGDOM_mark(s, 0, 1.959, 0.46, 0.149, 0.373, KINGDOM_GOLD);
+    KINGDOM_mark(s, 0, 2.063, 0.461, 0.41, 0.115, KINGDOM_GOLD);
     s.box(-0.54, 0.8, 0.32, 0.32, 0.34, 0.62, KINGDOM_LINEN);
     s.box(-0.54, 1.1, 0.6, 0.42, 0.12, 0.48, KINGDOM_LEATHER_DEEP); // 책
     s.box(-0.54, 1.18, 0.6, 0.36, 0.1, 0.4, KINGDOM_LINEN);
@@ -250,15 +339,17 @@ export const KINGDOM_MODELS = {
     s.prism(5, 0.58, 0, 0.66, 0.15, 1.84, 0.15, KINGDOM_WOOD_DEEP);
     s.prism(4, 0.58, 1.7, 0.66, 0.26, 0.2, 0.26, KINGDOM_GOLD, { top: 1.7 });
     s.prism(6, 0.58, 1.88, 0.66, 0.36, 0.2, 0.36, KINGDOM_LIGHT, { top: 1.5, glow: true });
+    for (const d of [-1, 1]) s.prism(5, 0.58 + d * 0.133, 1.776, 0.691, 0.183, 0.668, 0.175, KINGDOM_GOLD, { top: 0.17, turn: [0, 0, -d * 27] });
     s.prism(6, 0.58, 2.08, 0.66, 0.54, 0.32, 0.54, KINGDOM_LIGHT, { top: 0.3, glow: true });
   },
 
   // 석궁병: 넓은 챙 투구, 등에 진 방패, 커다란 석궁
   crossbow(s) {
     person(s, { skin: KINGDOM_SKIN, cloth: KINGDOM_LEATHER, legs: KINGDOM_LEATHER_DEEP, team: 0, head: 0, leftArm: false });
-    KINGDOM_head(s, 1.3, 0.08, 0.56, 0.7);
-    s.prism(8, 0, 1.68, 0.05, 1.3, 0.12, 1.3, KINGDOM_DYE, { top: 0.92, team: 1 });
-    s.prism(8, 0, 1.78, 0.05, 0.76, 0.32, 0.76, KINGDOM_SILVER, { top: 0.55 });
+    royalFace(s, 1.249, 0.091, 0.782, 0.646, 0x5b3223);
+    s.prism(8, 0, 1.786, 0.05, 1.452, 0.16, 1.399, KINGDOM_DYE, { top: 0.92, team: 1 });
+    s.cut(0, 1.87, 0.054, 0.988, 0.448, 0.968, 0x8192a8, { top: 0.571 });
+    s.prism(4, 0, 2.159, 0.04, 0.22, 0.298, 0.791, KINGDOM_GOLD, { top: 0.444 });
     s.box(0, 0.28, -0.5, 1.1, 1.26, 0.18, KINGDOM_DYE, { team: 1 }); // 등에 진 방패
     s.box(0, 0.28, -0.6, 0.2, 1.28, 0.12, KINGDOM_GOLD);
     s.box(0, 0.84, -0.6, 1.12, 0.2, 0.12, KINGDOM_GOLD);
@@ -266,17 +357,18 @@ export const KINGDOM_MODELS = {
     s.bind(RECOIL);
     s.box(-0.34, 0.92, 0.42, 0.22, 0.22, 0.9, KINGDOM_SKIN, { turn: [0, 22, 0], base: false });
     s.box(0.42, 0.92, 0.2, 0.22, 0.22, 0.56, KINGDOM_SKIN);
-    s.box(0.06, 0.98, 0.66, 0.28, 0.28, 1.5, KINGDOM_WOOD); // 석궁
+    s.cut(0.06, 0.953, 0.66, 0.376, 0.316, 1.59, KINGDOM_WOOD); // 석궁
     s.box(0.06, 0.94, 1.38, 0.36, 0.36, 0.14, KINGDOM_GOLD);
     s.box(0.06, 1.24, 0.82, 0.13, 0.13, 1.2, KINGDOM_LINEN);
     s.prism(4, 0.06, 1.3, 1.4, 0.24, 0.34, 0.24, KINGDOM_SILVER, { top: 0, turn: [90, 0, 0] });
     for (const d of [-1, 1]) {
+      s.gem(0.06 + d * 0.854, 0.95, 0.929, 0.291, 0.324, 0.362, KINGDOM_GOLD);
       s.box(0.06 + d * 0.46, 1.02, 1.12, 0.98, 0.2, 0.24, KINGDOM_WOOD_DEEP, { turn: [0, d * 24, 0], base: false });
       s.box(0.06 + d * 0.44, 1.12, 0.72, 0.96, 0.08, 0.08, KINGDOM_LINEN, { turn: [0, d * -27, 0], base: false }); // 시위
     }
   },
 
-  // 기병: 갈기가 흰 밝은 말, 앞으로 치켜든 긴 창
+  // 기병: 갈기가 흰 밝은 말, 앞으로 겨눈 긴 창
   cavalry(s) {
     for (const [joint, x, z] of [[LEG_L, -0.23, 0.6], [LEG_R, 0.23, 0.6], [LEG_R, -0.23, -0.7], [LEG_L, 0.23, -0.7]]) {
       s.bind(joint, 0, 0.9, z).box(x, 0.2, z, 0.24, 0.72, 0.28, KINGDOM_HORSE);
@@ -297,20 +389,21 @@ export const KINGDOM_MODELS = {
     }
 
     s.box(0, 1.36, -0.22, 0.64, 0.66, 0.46, KINGDOM_DYE, { top: 1.14, team: 1 });
-    KINGDOM_head(s, 2, -0.14, 0.5, 0.64);
-    s.prism(6, 0, 2.3, -0.17, 0.7, 0.3, 0.72, KINGDOM_SILVER, { top: 0.6 });
-    KINGDOM_plume(s, 2.52, -0.2, 0.9);
+    royalFace(s, 1.961, -0.157, 0.726, 0.549);
+    s.prism(6, 0, 2.407, -0.17, 0.883, 0.341, 0.897, KINGDOM_SILVER, { top: 0.6 });
+    KINGDOM_plume(s, 2.629, -0.2, 1.017);
+    s.gem(0, 1.481, 1.477, 0.56, 0.577, 0.68, KINGDOM_HORSE, { top: 0.6 });
+    for (const d of [-1, 1]) {
+      s.gem(d * 0.417, 1.766, -0.238, 0.521, 0.496, 0.617, KINGDOM_SILVER);
+      s.prism(5, d * 0.226, 1.673, 1.371, 0.12, 0.338, 0.167, KINGDOM_GOLD, { turn: [-14, 0, 0] });
+      s.gem(d * 0.182, 1.232, 0.428, 0.336, 0.963, 0.49, KINGDOM_MANE, { top: 0.04, turn: [30, 0, 0] });
+    }
     s.box(-0.58, 1.26, -0.06, 0.16, 0.72, 0.66, KINGDOM_DYE, { team: 1 }); // 방패
     s.prism(4, -0.58, 1.27, -0.06, 0.16, 0.36, 0.66, KINGDOM_DYE, { top: 0, team: 1, turn: [180, 0, 0], base: false });
     KINGDOM_mark(s, -0.68, 1.26, -0.06, 0.16, 0.66, KINGDOM_GOLD, -1);
     KINGDOM_mark(s, -0.685, 1.58, -0.06, 0.52, 0.16, KINGDOM_GOLD, -1);
-    s.bind(ARM, 0.48, 1.9, -0.2);
-    s.box(0.54, 1.3, -0.06, 0.24, 0.6, 0.28, KINGDOM_LINEN, { base: true });
     s.box(0.52, 1.66, -0.2, 0.46, 0.42, 0.6, KINGDOM_DYE, { top: 0.7, team: 1, base: true });
-    s.box(0.62, 0.84, -0.52, 0.15, 2.9, 0.15, KINGDOM_WOOD, { turn: [48, 0, 0] }); // 긴 창
-    s.prism(6, 0.62, 1.5, 0.21, 0.48, 0.36, 0.48, KINGDOM_GOLD, { top: 0.3, turn: [48, 0, 0] });
-    s.prism(4, 0.62, 2.75, 1.6, 0.28, 0.52, 0.28, KINGDOM_SILVER, { top: 0, turn: [48, 0, 0] });
-    s.box(0.62, 2.4, 0.78, 0.1, 0.62, 0.52, KINGDOM_DYE, { team: 1, turn: [48, 0, 0] });
+    kingdomLance(s, 0.61, 1.64, -0.2, 0.8, true);
   },
 
   // 마법사: 챙 넓은 뾰족 모자, 흰 수염, 손 위에서 도는 불덩이
@@ -318,16 +411,18 @@ export const KINGDOM_MODELS = {
     s.prism(7, 0, 0, 0, 1.3, 0.16, 1.2, KINGDOM_GOLD);
     s.prism(7, 0, 0.14, 0, 1.24, 1.04, 1.14, KINGDOM_DYE_DEEP, { top: 0.58, team: 1 });
     s.prism(7, 0, 0.88, -0.02, 1.2, 0.36, 1.08, KINGDOM_LINEN, { top: 0.68 }); // 털 깃
-    KINGDOM_head(s, 1.18, 0.14, 0.54, 0.76);
-    s.box(0, 0.56, 0.54, 0.22, 0.78, 0.16, KINGDOM_MANE, { top: 2.4 }); // 수염
-    s.prism(8, 0, 1.58, 0.05, 1.46, 0.12, 1.4, KINGDOM_DYE, { top: 0.92, team: 1 }); // 모자
+    royalFace(s, 1.142, 0.153, 0.78, 0.596, KINGDOM_MANE);
+    s.gem(0, 1.358, 0.431, 0.693, 0.858, 0.457, KINGDOM_MANE, { top: 0.061, turn: [156, 0, 0] });
+    for (const d of [-1, 1]) s.prism(5, d * 0.144, 1.278, 0.521, 0.272, 0.629, 0.207, KINGDOM_LINEN, { top: 0.06, turn: [156, 0, d * 27] }); // 수염
+    s.prism(8, 0, 1.645, 0.05, 1.718, 0.133, 1.59, 0x3a2792, { top: 0.92, team: 0.15 }); // 모자
     s.prism(6, 0, 1.68, 0, 0.88, 0.2, 0.86, KINGDOM_GOLD);
-    s.prism(6, 0, 1.86, 0, 0.82, 0.54, 0.8, KINGDOM_DYE, { top: 0.56, team: 1, turn: [-8, 0, 0], base: false });
-    s.prism(6, 0, 2.36, -0.07, 0.48, 0.66, 0.46, KINGDOM_DYE, { top: 0, team: 1, turn: [-56, 0, 0] });
+    s.prism(6, 0, 1.86, 0, 0.949, 0.54, 0.931, 0x4631a8, { top: 0.56, turn: [-8, 0, 0], base: false });
+    s.prism(6, 0, 2.36, -0.07, 0.51, 0.778, 0.55, 0x503db7, { top: 0, turn: [-56, 0, 0] });
     s.box(-0.54, 0.76, 0.26, 0.34, 0.36, 0.66, KINGDOM_DYE, { team: 1 });
     s.box(-0.54, 0.84, 0.6, 0.2, 0.2, 0.18, KINGDOM_SKIN);
     s.bind(RECOIL).box(0.54, 0.76, 0.3, 0.34, 0.36, 0.7, KINGDOM_DYE, { team: 1 });
     s.box(0.54, 0.86, 0.68, 0.22, 0.22, 0.22, KINGDOM_SKIN);
+    s.gem(0, 1.664, 0.532, 0.309, 0.426, 0.178, KINGDOM_FIRE_CORE, { top: 0.107, glow: true });
     s.bind(ROTOR, 0.56, 0, 0.86); // 불덩이
     s.prism(6, 0.56, 1.24, 0.86, 0.3, 0.28, 0.3, KINGDOM_FIRE, { top: 2.1, glow: true, base: true });
     s.prism(6, 0.56, 1.52, 0.86, 0.63, 0.62, 0.63, KINGDOM_FIRE, { top: 0, glow: true });
@@ -365,9 +460,15 @@ export const KINGDOM_MODELS = {
   // 성기사: 커다란 망토, 등 뒤의 황금 태양, 빛나는 망치
   paladin(s) {
     person(s, { skin: KINGDOM_SKIN, cloth: KINGDOM_LINEN, legs: KINGDOM_LINEN, arms: KINGDOM_LINEN, wide: 1.2, team: 0, head: 0 });
-    KINGDOM_head(s, 1.38, 0.12, 0.6, 0.66);
-    s.prism(8, 0, 1.76, 0.06, 0.82, 0.18, 0.84, KINGDOM_GOLD);
-    s.prism(8, 0, 1.92, 0.05, 0.76, 0.32, 0.78, KINGDOM_LINEN, { top: 0.5 });
+    s.cut(0, 1.376, 0.083, 0.884, 0.712, 0.868, 0x242447);
+    for (const d of [-1, 1]) {
+      s.cut(d * 0.246, 1.34, 0.349, 0.382, 0.317, 0.424, KINGDOM_LINEN, { turn: [0, d * 15, 0] });
+      s.box(d * 0.186, 1.696, 0.51, 0.28, 0.068, 0.042, KINGDOM_LIGHT, { glow: true });
+      s.gem(d * 0.467, 1.791, -0.14, 0.281, 0.872, 0.536, KINGDOM_GOLD, { top: 0.061, turn: [-33, 0, -d * 33] });
+    }
+    s.cut(0, 1.542, 0.559, 0.133, 0.513, 0.145, KINGDOM_GOLD);
+    s.prism(8, 0, 1.803, 0.06, 1.012, 0.187, 1.031, KINGDOM_GOLD);
+    s.prism(8, 0, 1.978, 0.05, 0.956, 0.352, 0.942, KINGDOM_LINEN, { top: 0.5 });
     s.box(0, 1.42, -0.18, 0.72, 0.38, 0.34, KINGDOM_LINEN);
     s.box(0, 0.38, 0, 1.12, 0.46, 0.84, KINGDOM_DYE, { top: 0.84, team: 1 }); // 허리 아래 천
     s.box(0, 0.3, 0.42, 0.5, 0.96, 0.12, KINGDOM_LINEN); // 앞자락
@@ -389,7 +490,7 @@ export const KINGDOM_MODELS = {
     }
     s.box(0.64, 0.46, 0.12, 0.15, 1.6, 0.15, KINGDOM_LEATHER_DEEP, { turn: [32, 0, 0] });
     // 망치. 떼로 모이면 위에서 망치부터 보이므로 진영 색을 입히고, 빛은 가운데 띠에만 둔다.
-    s.box(0.64, 1.78, 0.94, 0.56, 0.56, 1.24, KINGDOM_DYE, { team: 1, turn: [32, 0, 0] });
+    s.cut(0.64, 1.78, 0.94, 0.62, 0.56, 1.24, KINGDOM_DYE, { team: 1, turn: [32, 0, 0] });
     s.box(0.64, 1.78, 0.94, 0.62, 0.6, 0.24, KINGDOM_LIGHT, { glow: true, turn: [32, 0, 0] });
     s.box(0.64, 1.53, 1.33, 0.62, 0.62, 0.09, KINGDOM_GOLD, { turn: [32, 0, 0] });
     s.box(0.64, 2, 0.55, 0.62, 0.62, 0.09, KINGDOM_GOLD, { turn: [32, 0, 0] });
@@ -425,26 +526,8 @@ export const KINGDOM_MODELS = {
     s.prism(6, 0, 2.04, -0.3, 0.66, 0.28, 0.68, KINGDOM_GOLD, { top: 0.6 });
     KINGDOM_plume(s, 2.24, -0.32, 0.85);
     s.box(0, 0.98, -0.86, 0.86, 0.82, 0.14, KINGDOM_DYE, { top: 0.72, team: 1, turn: [22, 0, 0], base: false }); // 망토
-    s.bind(ARM, 0.44, 1.66, -0.32).box(0.48, 1.14, -0.18, 0.22, 0.56, 0.26, KINGDOM_LINEN, { base: true });
-    s.box(0.52, 0.92, -0.54, 0.14, 2.3, 0.14, KINGDOM_WOOD, { turn: [50, 0, 0] }); // 창
-    s.prism(4, 0.52, 2.37, 1.18, 0.28, 0.5, 0.28, KINGDOM_SILVER, { top: 0, turn: [50, 0, 0] });
-  },
-
-  // 광부: 가죽 모자와 등불, 곡괭이
-  minerKing(s) {
-    person(s, { skin: KINGDOM_SKIN, cloth: KINGDOM_DYE, legs: KINGDOM_LEATHER_DEEP, head: 0 });
-    KINGDOM_head(s, 1.34, 0.08, 0.58, 0.68);
-    s.box(0, 1.14, 0.3, 0.4, 0.38, 0.2, KINGDOM_HAIR, { top: 1.4 }); // 수염
-    s.prism(6, 0, 1.72, 0.08, 0.92, 0.12, 0.96, KINGDOM_LEATHER_DEEP);
-    s.prism(6, 0, 1.82, 0.04, 0.76, 0.32, 0.76, KINGDOM_LEATHER, { top: 0.6 });
-    s.box(0, 1.84, 0.42, 0.26, 0.24, 0.16, KINGDOM_LIGHT, { glow: true });
-    s.box(0, 1.02, -0.02, 1.12, 0.36, 0.7, KINGDOM_DYE, { top: 0.78, team: 1 });
-    s.prism(5, 0, 0.54, -0.52, 0.96, 0.82, 0.76, KINGDOM_DYE, { top: 0.72, team: 1 }); // 자루
-    s.box(0, 1.26, -0.5, 0.38, 0.2, 0.32, KINGDOM_GOLD, { top: 0.6 });
-    grip(s, { arms: KINGDOM_SKIN }).box(0.54, 0.76, 0.14, 0.14, 1.3, 0.14, KINGDOM_WOOD, { turn: [36, 0, 0] });
-    s.box(0.54, 1.66, 0.8, 0.16, 0.22, 0.56, KINGDOM_SILVER, { turn: [36, 0, 0] });
-    s.prism(4, 0.54, 1.58, 1.1, 0.16, 0.46, 0.22, KINGDOM_SILVER, { top: 0, turn: [138, 0, 0] });
-    s.prism(4, 0.54, 1.92, 0.62, 0.16, 0.46, 0.22, KINGDOM_SILVER, { top: 0, turn: [-66, 0, 0] });
+    s.bind(STILL).box(0.42, 1.39, -0.32, 0.34, 0.35, 0.42, KINGDOM_LINEN);
+    kingdomLance(s, 0.51, 1.49, -0.32, 0.74, true);
   },
 
   // 유닛이 벌어 온 금화. 세워 놓고 돌린다.

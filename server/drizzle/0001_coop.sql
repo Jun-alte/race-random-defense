@@ -1,0 +1,1 @@
+ALTER TABLE arenas ADD COLUMN coop TEXT;

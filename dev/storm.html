@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#121d25">
+<title>격전 관람실 · 종족 랜덤 디펜스</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ink:#101b25;--gold:#f9cf76;--line:#ffffff24;--panel:linear-gradient(165deg,#203441f7,#101a24f7)}
+body{margin:0;color:#fff9e8;background:#152a2c;font:700 14px/1.2 "Pretendard","Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow:hidden;user-select:none}
+canvas,.shade{position:fixed;inset:0;width:100%;height:100%;display:block}
+canvas{touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+.shade{pointer-events:none;background:linear-gradient(#08141c8c,transparent 20%,transparent 79%,#08141c99),radial-gradient(ellipse at 50% 47%,transparent 58%,#071b242b)}
+button,select{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent;border-radius:9px;min-height:40px;transition:background .15s,color .15s}
+select{appearance:none;padding:0 26px 0 8px;width:100%;font-size:18px;letter-spacing:-.04em}
+option{color:#fff;background:#1b2a34}
+button{padding:0 13px;display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap}
+button:hover,select:hover{background:#ffffff16}
+button:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+button:active{transform:translateY(1px)}
+svg{height:20px;width:20px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.9}
+.panel{background:var(--panel);border:1px solid #a2bdbf66;box-shadow:0 4px 0 #0a151ee0,0 9px 24px #09101d55,inset 0 1px #ffffff12;border-radius:17px}
+header,footer{position:fixed;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:9px}
+header{top:max(16px,env(safe-area-inset-top));max-width:calc(100vw - 24px);padding:7px 12px 10px}
+.team{--team:#6dc4ff;display:flex;align-items:center;gap:8px;min-width:0;position:relative;padding-bottom:5px}
+.team.right{--team:#ff8978;flex-direction:row-reverse}
+.team label{position:relative;min-width:0;width:120px}
+.team label:after{content:"";position:absolute;right:9px;top:43%;border:solid var(--team);border-width:0 2px 2px 0;width:6px;height:6px;transform:rotate(45deg);pointer-events:none}
+.crest{width:27px;height:31px;clip-path:polygon(50% 0,100% 18%,91% 74%,50% 100%,9% 74%,0 18%);display:grid;place-items:center;background:var(--team);color:#14222b}
+.crest svg{width:17px}
+.count{font-size:23px;font-weight:900;color:var(--team);min-width:2ch;text-align:center;font-variant-numeric:tabular-nums}
+.track{position:absolute;left:0;right:0;bottom:0;height:4px;border-radius:3px;overflow:hidden;background:#ffffff21}
+.track i{display:block;height:100%;background:var(--team);transform-origin:right;transition:transform .14s}
+.right .track i{transform-origin:left}
+.score{flex:none;text-align:center;min-width:82px;border-inline:1px solid var(--line);font-variant-numeric:tabular-nums}
+h1{font-size:11px;letter-spacing:.1em;color:var(--gold);margin:0 0 3px}
+#timer{font-size:17px;letter-spacing:.04em}
+footer{bottom:max(20px,env(safe-area-inset-bottom));padding:7px;gap:5px}
+#pause{background:#e5f2eb;color:#19272d;min-width:42px}
+#pause svg{stroke-width:3}
+#pause[aria-pressed=true] svg:first-child,#pause[aria-pressed=false] svg:last-child{display:none}
+.speeds{display:flex;border-radius:10px;background:#080f1985;padding:3px;gap:2px}
+.speeds button{min-height:34px;padding:0 12px;min-width:51px;font-variant-numeric:tabular-nums}
+.speeds button[aria-pressed=true]{background:var(--gold);color:#2c2213;box-shadow:inset 0 -2px #a76c2e7a}
+.divider{height:24px;width:1px;background:var(--line);margin:0 3px}
+#legend{color:#c0d2db}
+#mages{color:#e3ccff;background:#3c2c51;border:1px solid #c390ff45}
+#mages[aria-pressed=true]{background:#e4ccff;color:#352047}
+#matchup{position:fixed;left:50%;bottom:max(93px,calc(env(safe-area-inset-bottom) + 76px));transform:translateX(-50%);background:#101924dc;padding:7px 16px;border:1px solid var(--line);border-radius:17px;font-size:14px;white-space:nowrap;font-weight:700}
+#mageBlue{color:#98d9ff}#mageRed{color:#ffaaa6}
+@media(max-width:720px){#legend svg,#replay span{display:none}footer button{padding:0 7px}}
+@media(max-width:400px){#legend::after,#legend span{display:none}#legend[aria-pressed=true]{background:#553d1c}footer .speeds button,footer button{padding:0 4px}}
+@media(max-height:480px),(max-width:620px){#matchup{bottom:71px;font-size:12px;padding:5px 12px}}
+#legend::after{content:"";width:28px;height:16px;background:radial-gradient(circle at 8px,#c7d6db 5px,transparent 6px),#4a5863;border-radius:10px}
+#legend[aria-pressed=true]{color:var(--gold)}
+#legend[aria-pressed=true]::after{background:radial-gradient(circle at 20px,#302412 5px,transparent 6px),var(--gold)}
+aside{position:fixed;right:max(18px,env(safe-area-inset-right));top:50%;transform:translateY(-50%);display:grid;padding:4px}
+aside button{padding:0;width:40px}
+#center{border-block:1px solid var(--line);border-radius:0;color:var(--gold)}
+#status{position:fixed;left:50%;top:calc(max(16px,env(safe-area-inset-top)) + 82px);transform:translateX(-50%);background:#0b1625db;border-radius:19px;padding:8px 16px;text-align:center;color:var(--gold);white-space:nowrap}
+#status:empty{display:none}
+@media(max-width:620px){
+header{width:calc(100vw - 16px);gap:5px;padding:5px 8px 8px;top:max(9px,env(safe-area-inset-top))}
+.team{flex:1;gap:2px}.team label{flex:1}select{font-size:15px;padding:0 18px 0 2px}.team label:after{right:5px}
+.crest{display:none}.count{font-size:18px}.score{min-width:65px}h1{font-size:10px;letter-spacing:0}
+footer{padding:5px;gap:3px;bottom:max(12px,env(safe-area-inset-bottom))}
+footer button,.speeds button{font-size:13px;padding:0 7px;min-width:39px}#replay span,#legend svg,.divider{display:none}
+aside{right:7px;padding:2px}aside button{width:34px;min-height:36px}
+#status{top:78px;font-size:12px}
+}
+@media(max-height:480px){
+header{top:5px;padding-block:2px 5px}footer{bottom:7px;padding:3px}
+#status{top:64px;padding:4px 12px}
+}
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="두 진영의 실시간 전투. 드래그로 이동하고 휠 또는 두 손가락으로 확대합니다."></canvas>
+<div class="shade"></div>
+<header class="panel">
+  <div class="team">
+    <span class="crest" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4v16m-7-8 7-8 7 8m-13 5 6-6 6 6"/></svg></span>
+    <label><select id="blue" aria-label="파란 진영 종족"></select></label>
+    <span id="left" class="count" title="남은 병력"></span>
+    <div class="track"><i id="leftBar"></i></div>
+  </div>
+  <div class="score"><h1>격전 관람실</h1><span id="timer">00:00</span></div>
+  <div class="team right">
+    <span class="crest" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4 5 12l7 8 7-8zM12 10v4"/></svg></span>
+    <label><select id="red" aria-label="붉은 진영 종족"></select></label>
+    <span id="right" class="count" title="남은 병력"></span>
+    <div class="track"><i id="rightBar"></i></div>
+  </div>
+</header>
+<aside class="panel" aria-label="시점 조절">
+  <button id="closer" aria-label="확대" title="확대"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+  <button id="center" aria-label="기본 시점" title="기본 시점"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/></svg></button>
+  <button id="farther" aria-label="축소" title="축소"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+</aside>
+<div id="matchup" hidden><span id="mageBlue"></span> &nbsp; 대 &nbsp; <span id="mageRed"></span></div>
+<footer class="panel">
+  <button id="pause" aria-label="일시 정지" aria-pressed="false" title="일시 정지 · Space"><svg viewBox="0 0 24 24"><path d="M8 5v14m8-14v14"/></svg><svg viewBox="0 0 24 24"><path d="M7 4l12 8-12 8z" fill="currentColor"/></svg></button>
+  <div class="speeds" role="group" aria-label="재생 속도">
+    <button id="slow" aria-pressed="false">0.35배</button><button id="normal" aria-pressed="true">1배</button>
+  </div>
+  <span class="divider"></span>
+  <button id="mages" aria-pressed="false" title="양쪽 마법사 세 명과 전열을 가까이서 봅니다">마법사</button>
+  <button id="legend" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 16 2 6l6 5 4-8 4 8 6-5-2 10zM5 20h14"/></svg>전설<span>포함</span></button>
+  <span class="divider"></span>
+  <button id="replay" aria-label="다시 보기" title="다시 보기"><svg viewBox="0 0 24 24"><path d="M3 5v6h6M3 11a9 9 0 1 1 2 7"/></svg><span>다시 보기</span></button>
+</footer>
+<div id="status" role="status">전장 준비 중</div>
+<script type="module" src="storm.js"></script>
+</body>
+</html>

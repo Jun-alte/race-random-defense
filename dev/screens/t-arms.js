@@ -247,10 +247,10 @@ async function scenario() {
     };
     const rich = '골드가 쌓여 있습니다. 더 비싼 건물을';
     army([one, two, three]);
-    const spare = [await says(139), await says(140), await says(140, one), await says(140, mids[0]), await says(220, mids[0]), await says(220, high)];
+    const spare = [await says(139), await says(140), await says(140, one), await says(140, mids[0]), await says(190, mids[0]), await says(190, high)];
     check('골드가 쌓이면 든 카드보다 비싼 건물을 권한다', spare.map((text) => text.startsWith(rich)).join() === 'false,true,true,false,true,false', spare.join(' / '));
     await says(140, one); checkLayout('쌓인 골드');
-    const [far, near] = [await says(220 - SPAWN_INCOME - 1, high), await says(220 - SPAWN_INCOME, high)];
+    const [far, near] = [await says(190 - SPAWN_INCOME - 1, high), await says(190 - SPAWN_INCOME, high)];
     check('다음에 버는 골드로도 모자란 카드는 기다리지 말라고 한다', far === `골드가 ${SPAWN_INCOME + 1} 모자랍니다. 그동안 싼 건물부터 지으세요.` && near === `골드가 ${SPAWN_INCOME} 모자랍니다. 카드를 고른 채로 기다려도 됩니다.`, `${far} / ${near}`);
 
     foe().upgrades = [2, 1]; await frames(); await quiet();

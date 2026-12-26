@@ -1,16 +1,17 @@
-// 소리. 음원 파일 없이 WebAudio로 그때그때 만든다.
-// 싸움 소리는 유닛마다 내지 않는다. 같은 종류를 잠깐 모았다가 개수에 맞는 세기로 한 번 낸다.
+// 소리. 내장한 공격 음원과 실시간 합성음을 같은 Web Audio 경로로 재생한다.
+// 같은 유닛의 동시 공격은 하나로 모으고 서로 다른 무기 소리를 구분한다.
 
-import { TICK_RATE, TOWER_HP, TOWER_X, UNITS, WALL } from '../rules/data.js';
-import { BASE_HALF, FIELD_HALF } from './layout.js';
+import { UNIT_ATTACKS } from './attacks.js';
+import { FOLEY } from './foley.js';
+import { contactTicks } from './melee.js';
+import { CHILL_SPEED, TICK_RATE, TOWER_X, UNITS, WALL } from '../rules/data.js';
+import { TRI_BASES } from '../rules/triangle-map.js';
+import { BASE_HALF } from './layout.js';
 
 const SOUND_KEY = 'defense-muted';
 const SOUND_VOICES = 24; // 동시에 나는 소리는 이보다 많지 않다
-const SOUND_SHARE = { ui: SOUND_VOICES, war: 12, bed: 7 }; // 단추 소리가 낄 자리를 늘 남긴다
-const SOUND_LEVELS = { // 화면 상태마다 [싸움, 배경]의 크기
-  menu: [0.12, 0.2], seek: [0.12, 0.2], watch: [0.32, 0.35], play: [0.4, 0.4], pause: [0.08, 0.14], over: [0.16, 0.2],
-};
-const SOUND_TUNES = { start: 1.2, win: 2.6, lose: 2.7 }; // 가락이 나오는 동안(초) 배경은 쉰다
+const SOUND_SHARE = { ui: SOUND_VOICES, war: 12, mine: 4 }; // 단추 소리가 낄 자리를 늘 남긴다
+const SOUND_LEVELS = { menu: 0.12, seek: 0.12, watch: 0.32, play: 0.4, pause: 0.08, over: 0.16 };
 
 // ── 소리의 재료 ────────────────────────────────
 // 소리 하나는 겹쳐 내는 층의 목록이다. band가 있으면 잡음을 필터에 통과시킨 소리이고, 없으면 음이다.
@@ -41,6 +42,34 @@ const soundCrash = (at, gain, long) => [
   { band: 'lowpass', from: 1900, to: 150, at, glide: 0.7 * long, decay: long, gain: 1.15 * gain },
 ];
 
+// 광부가 광맥을 한 번 칠 때 나는 충격, 마찰, 재질별 비정수 배음.
+const MINE_IMPACTS = [
+  [ // 돌에 부딪치는 곡괭이와 튀는 돌조각
+    { band: 'bandpass', from: 3450, to: 640, glide: 0.046, attack: 0.001, decay: 0.092, gain: 0.61 },
+    { from: 206, to: 88, glide: 0.055, wave: 'triangle', decay: 0.14, gain: 0.43 },
+    { from: 1580, to: 1490, glide: 0.03, attack: 0.001, decay: 0.136, gain: 0.17 },
+    { band: 'highpass', from: 3480, at: 0.036, attack: 0.002, decay: 0.055, gain: 0.16 },
+  ],
+  [ // 구리 곡괭이의 따뜻하고 긴 울림
+    { band: 'bandpass', from: 2480, to: 560, glide: 0.047, attack: 0.001, decay: 0.084, gain: 0.5 },
+    { from: 826, to: 802, glide: 0.018, wave: 'triangle', attack: 0.001, decay: 0.22, gain: 0.24 },
+    { from: 2117, attack: 0.001, decay: 0.146, gain: 0.12 },
+    { from: 173, to: 96, glide: 0.07, decay: 0.126, gain: 0.28 },
+  ],
+  [ // 강철 절삭날이 맞물린 뒤 짧게 긁히는 소리
+    { band: 'highpass', from: 3800, attack: 0.001, decay: 0.047, gain: 0.36 },
+    { from: 1822, attack: 0.001, decay: 0.119, gain: 0.17 },
+    { from: 264, to: 91, glide: 0.127, wave: 'sawtooth', low: 1240, hold: 0.023, decay: 0.148, gain: 0.28 },
+    { band: 'bandpass', from: 880, to: 4280, at: 0.018, attack: 0.016, glide: 0.08, decay: 0.13, gain: 0.35 },
+  ],
+  [ // 수정 드릴의 회전음 위에 맑은 파편이 울린다
+    { band: 'bandpass', from: 4480, to: 1300, glide: 0.06, attack: 0.001, decay: 0.11, gain: 0.43 },
+    { from: 163, to: 370, wave: 'sawtooth', low: 1520, glide: 0.1, attack: 0.008, hold: 0.026, decay: 0.118, gain: 0.23 },
+    { from: 1397, to: 1378, glide: 0.03, attack: 0.001, decay: 0.268, gain: 0.17 },
+    { from: 3679, attack: 0.002, decay: 0.159, gain: 0.072 },
+  ],
+];
+
 const SOUND_FLIP = [ // rare와 legend의 첫머리
   { band: 'bandpass', from: 1500, to: 4200, glide: 0.08, attack: 0.02, decay: 0.08, gain: 0.55 },
   { band: 'bandpass', from: 2600, to: 1300, at: 0.08, decay: 0.07, gain: 0.4 },
@@ -67,12 +96,6 @@ const SOUND_CUES = {
   move: [
     { band: 'bandpass', from: 500, to: 1200, attack: 0.04, decay: 0.1, gain: 0.5 },
     { from: 180, to: 85, at: 0.11, glide: 0.07, decay: 0.14, gain: 0.45 },
-  ],
-  merge: [
-    ...soundClang(0, 0.24),
-    ...soundClang(0.15, 0.28),
-    { from: soundNote(-12), at: 0.32, wave: 'triangle', decay: 0.8, gain: 0.22, tuned: true },
-    ...soundChime(0, 0.32, 0.16, 0.9), ...soundChime(7, 0.36, 0.15, 1), ...soundChime(12, 0.4, 0.15, 1.1),
   ],
   mine: [
     ...soundClang(0, 0.2, 0.6),
@@ -112,12 +135,13 @@ const SOUND_CUES = {
 };
 // 단추 소리끼리 비슷한 크기로 들리게 곱한다. dev/sound.html에서 잰 값으로 정했다.
 const SOUND_TRIM = {
-  pick: 1.55, rare: 0.8, legend: 0.75, place: 0.85, move: 1.1, merge: 0.78,
+  pick: 1.55, rare: 0.8, legend: 0.75, place: 0.85, move: 1.1,
   mine: 1.2, hire: 1.35, upgrade: 0.85, deny: 1.25, start: 0.95, win: 0.88, lose: 1,
 };
 
 // 싸움 소리. every 다시 내기까지의 간격(초), full 이만큼 모이면 가장 크게 낸다. 자리가 모자라면 위에 적힌 것부터 낸다.
 const SOUND_HITS = Object.entries({
+  rival: { every: 0.6, full: 1, layers: [...soundClang(0, 0.07), ...soundChime(10, 0.14, 0.06, 0.8)] }, // 상대가 골드 상자를 열었다
   fall: { every: 3, full: 1, layers: [ // 판이 끝나고 진 쪽의 탑이 터지다가 쓰러진다. 때는 장면(scene.js의 TIP_AT)에 맞춘다
     ...[0, 0.26, 0.52].flatMap((at) => soundCrash(at, 0.85, 0.35)), ...soundCrash(1.24, 1.8, 1.4),
   ] },
@@ -129,7 +153,6 @@ const SOUND_HITS = Object.entries({
   chest: { every: 0.4, full: 1, layers: [ // 우리가 골드 상자를 열었다
     ...soundClang(0, 0.14, 0.58), ...soundChime(12, 0.08, 0.13, 0.4), ...soundChime(19, 0.16, 0.13, 0.5), ...soundChime(24, 0.24, 0.14, 0.8),
   ] },
-  rival: { every: 0.6, full: 1, layers: [...soundClang(0, 0.07), ...soundChime(10, 0.14, 0.06, 0.8)] }, // 상대가 합성했다
   home: { every: 0.2, full: 10, layers: [ // 내 성벽이나 탑이 맞는다. 가장 낮고 무겁다
     { from: 90, to: 38, wave: 'triangle', glide: 0.15, decay: 0.42, gain: 0.85 },
     { band: 'lowpass', from: 950, to: 170, glide: 0.2, decay: 0.3, gain: 1 },
@@ -185,42 +208,21 @@ const SOUND_HITS = Object.entries({
   arrow: { every: 0.11, full: 25, layers: [{ band: 'highpass', from: 2400, to: 5200, attack: 0.012, decay: 0.08, gain: 0.14 }] },
 });
 
-// 배경 가락. 한 마디는 16박이고 화음 여덟 개가 돌아간다. low는 현, high는 가끔 튕기는 음이다.
-const SOUND_BEAT = 60 / 84 / 4;
-const SOUND_CHORDS = [
-  { low: [-24, -17], high: [-12, -9, -5, 0] },
-  { low: [-28, -21], high: [-16, -12, -9, -4] },
-  { low: [-21, -14], high: [-9, -5, -2, 3] },
-  { low: [-26, -19], high: [-14, -10, -7, -2] },
-  { low: [-24, -17], high: [-12, -9, -5, 3] },
-  { low: [-28, -21], high: [-12, -9, -4, 0] },
-  { low: [-19, -12], high: [-7, -4, 0, 5] },
-  { low: [-29, -22], high: [-10, -5, 2, 5] },
-];
-const SOUND_DRUMS = {
-  low: { from: 98, to: 48, wave: 'triangle', glide: 0.1, decay: 0.42, gain: 0.34 },
-  mid: { from: 170, to: 98, glide: 0.07, decay: 0.22, gain: 0.2 },
-  tap: { band: 'bandpass', from: 1500, to: 1100, decay: 0.05, gain: 0.17 },
-};
-const SOUND_RHYTHM = [ // [박, 북, 싸움이 이만큼(0~1) 커지면 친다]
-  [0, 'low', 0], [10, 'low', 0], [6, 'low', 0.3], [4, 'mid', 0.4], [12, 'mid', 0.4], [14, 'tap', 0.5],
-  [2, 'tap', 0.6], [7, 'tap', 0.7], [15, 'mid', 0.75], [11, 'tap', 0.8], [3, 'tap', 0.9],
-];
-
 export class Sound {
   #context = null;
   #clock = null; // 지금 시각(초)을 돌려주는 함수
   #master = null;
   #buses = {};
-  #curtain = null; // 가락이 나오는 동안 배경을 가린다
   #noise = null;
+  #foley = new Map();
   #voices = []; // 나고 있거나 곧 날 소리
   #heard = {}; // 싸움 소리의 종류마다 모은 개수와 들릴 자리
+  #attacks = new Map();
+  #pending = [];
   #heat = 0; // 1초에 오가는 공격의 수
   #mode = '';
-  #beat = 0;
-  #beatAt = 0;
   #muted = false;
+  #mineReady = 0;
   #me = 0;
   #over = false; // 판이 끝났는지
 
@@ -303,15 +305,27 @@ export class Sound {
     room.buffer = echo;
     room.connect(master);
 
+    // 24 kHz 모노 PCM16을 이 컨텍스트에서 한 번만 풀어 둔다.
+    this.#foley.clear();
+    for (const [model, { data }] of Object.entries(FOLEY)) {
+      const bytes = atob(data);
+      const buffer = context.createBuffer(1, bytes.length / 2, 24000);
+      const samples = buffer.getChannelData(0);
+      for (let i = 0; i < samples.length; i++) {
+        const word = bytes.charCodeAt(2 * i) | (bytes.charCodeAt(2 * i + 1) << 8);
+        samples[i] = (word >= 32768 ? word - 65536 : word) / 32768;
+      }
+      this.#foley.set(model, buffer);
+    }
+
     this.#noise = context.createBuffer(1, sampleRate, sampleRate);
     const hiss = this.#noise.getChannelData(0);
     for (let i = 0; i < hiss.length; i++) hiss[i] = Math.random() * 2 - 1;
 
-    this.#curtain = level(1, master, level(0.3, room));
     this.#buses = {
       ui: level(0.62, master, level(0.22, room)),
       war: level(0, master, level(0.12, room)),
-      bed: level(0, this.#curtain),
+      mine: level(0.46, master, level(0.14, room)),
     };
     this.#master = master;
     this.#clock = clock;
@@ -334,22 +348,23 @@ export class Sound {
     return Math.sqrt(Math.min(1, this.#heat / 130));
   }
 
+  // 같은 순간에 여러 광부가 내려쳐도 한 번만 울린다.
+  mineStrike(level, volume = 1, pan = 0) {
+    const layers = MINE_IMPACTS[level];
+    if (!layers || !this.#awake || !(volume > 0)) return;
+    const now = this.#clock();
+    if (now < this.#mineReady) return;
+    this.#mineReady = now + 0.14;
+    const bend = 0.95 + Math.random() * 0.1;
+    const gain = Math.min(1, volume);
+    for (const layer of layers) this.#sing('mine', layer, { gain, bend, pan });
+  }
+
   play(name) {
     const layers = SOUND_CUES[name];
     if (!layers || !this.#awake) return;
     const bend = 0.96 + Math.random() * 0.08; // 연달아 눌러도 똑같이 들리지 않게 한다
     for (const layer of layers) this.#sing('ui', layer, { bend, gain: SOUND_TRIM[name] });
-    if (SOUND_TUNES[name]) this.#hush(SOUND_TUNES[name]);
-  }
-
-  // 배경을 가렸다가 처음부터 다시 시작한다
-  #hush(seconds) {
-    const now = this.#clock();
-    this.#curtain.gain.cancelScheduledValues(now);
-    this.#curtain.gain.setTargetAtTime(0, now, 0.06);
-    this.#curtain.gain.setTargetAtTime(1, now + seconds, 0.3);
-    this.#beat = 0;
-    this.#beatAt = now + seconds;
   }
 
   #hear(kind, x) {
@@ -358,9 +373,81 @@ export class Sound {
     if (Math.random() * heard.count < 1) heard.x = x; // 모은 것 가운데 아무 하나의 자리에서 들린다
   }
 
+  // 미리 듣기 전용 컨텍스트에서만 호출한다. 저장된 게임 음소거 설정은 건드리지 않는다.
+  previewAttack(model) {
+    this.#master.gain.value = 1;
+    this.#buses.war.gain.value = 0.55;
+    this.#weapon(model, 0, 1, 1, 0);
+  }
+
+  #weapon(model, at, bend, gain, pan) {
+    const buffer = this.#foley.get(model);
+    if (!buffer) {
+      for (const layer of UNIT_ATTACKS[model]) this.#sing('war', layer, { at, bend, gain, pan });
+      return;
+    }
+
+    // 원거리와 미리 듣기는 처음부터 재생한다. 근접은 준비음 길이를 빼 타격점을 맞춘다.
+    const now = this.#clock();
+    const lead = at > 0 ? FOLEY[model].peak : 0;
+    const start = now + Math.max(0, at - lead / bend);
+    const offset = Math.max(0, lead - at * bend);
+    const till = start + (buffer.duration - offset) / bend;
+    if (!this.#reserve('war', now, start, till)) return;
+    const source = this.#context.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.value = bend;
+    const amp = this.#context.createGain();
+    if (offset > 0) {
+      // 빠른 배속에서 준비음을 건너뛰면 절단 지점의 잡음을 없앤다.
+      amp.gain.setValueAtTime(0, start);
+      amp.gain.linearRampToValueAtTime(gain, start + Math.min(at, 0.002));
+    } else amp.gain.value = gain;
+    source.connect(amp);
+    this.#route(amp, 'war', pan);
+    source.start(start, offset);
+  }
+
+  #hearAttack(unit, x, delay = 0) {
+    const model = unit.model;
+    if (!UNIT_ATTACKS[model] && !this.#foley.has(model)) {
+      this.#hear(unit.shot ?? 'clash', x); // 탑과 성벽의 쇠뇌
+      return;
+    }
+    let group = this.#attacks.get(model);
+    if (!group) {
+      group = { model, count: 0, next: 0, x: 0, delay: 0 };
+      this.#attacks.set(model, group);
+    }
+    if (!group.count) this.#pending.push(group);
+    if (Math.random() * ++group.count < 1) {
+      group.x = x;
+      group.delay = delay;
+    }
+  }
+
+  #playAttacks(now, speed, me, slide, slow) {
+    if (!this.#pending.length) return;
+    // 한 틱에 여러 종류가 발사되면 최근 덜 들린 종류부터 처리한다. 밀린 소리를 나중에 내지 않는다.
+    this.#pending.sort((a, b) => a.next - b.next);
+    for (const group of this.#pending) {
+      const { model, count, x, delay } = group;
+      group.count = 0;
+      if (now < group.next) continue;
+      const pan = Math.max(-0.9, Math.min(0.9, 0.9 * ((me ? -x : x) - slide) / BASE_HALF));
+      const gain = Math.min(1, 0.56 + 0.11 * Math.log2(count)) * (1 - Math.abs(pan) * 0.24);
+      const bend = 0.95 + Math.random() * 0.1;
+      const at = delay / (TICK_RATE * Math.max(0.25, speed));
+      this.#weapon(model, at, bend, gain, pan);
+      group.next = now + (model === 'zombie' ? 0.19 : 0.11) * slow;
+    }
+    this.#pending.length = 0;
+  }
+
   absorb(match) {
     if (!this.#awake) return;
     const { battle, tick } = match;
+    const soundAt = owner => match.sides.length === 3 ? TRI_BASES[owner].x : (owner * 2 - 1) * WALL;
     for (const event of battle.events ?? []) {
       if (event.kind === 'die') this.#hear('die', event.x);
       else if (event.kind === 'burst') this.#hear(UNITS[event.type].shot ? 'blast' : 'slam', event.x);
@@ -370,33 +457,35 @@ export class Sound {
         const mine = event.side === this.#me;
         this.#hear(mine ? 'home' : 'gate', event.x);
         if (mine && event.kind === 'tower') this.#hear('alarm', event.x);
-      } else if (event.kind === 'bomb') this.#hear('bomb', (event.side * 2 - 1) * WALL);
+      } else if (event.kind === 'bomb') this.#hear('bomb', soundAt(event.side));
       else if (event.kind === 'chest') this.#hear(event.side === this.#me ? 'chest' : 'rival', event.x);
-      else if (event.kind === 'breach') this.#hear('breach', (event.side * 2 - 1) * WALL);
-      else if (event.kind === 'merge' && event.side !== this.#me) this.#hear('rival', (event.side * 2 - 1) * FIELD_HALF);
+      else if (event.kind === 'breach') this.#hear('breach', soundAt(event.side));
     }
     const { shots, id, type, x, struckAt } = battle;
     // 새로 쏜 것은 늘 목록의 끝에 있다
-    for (let k = shots.length - 1; k >= 0 && shots[k].born === tick; k--) this.#hear(UNITS[shots[k].type].shot, shots[k].x0);
+    for (let k = shots.length - 1; k >= 0 && shots[k].born === tick; k--) this.#hearAttack(UNITS[shots[k].type], shots[k].x0);
     let strikes = 0;
     for (let i = 0; i < battle.top; i++) {
       if (struckAt[i] !== tick || !id[i]) continue;
       strikes++;
-      if (!UNITS[type[i]].shot) this.#hear('clash', x[i]);
+      const unit = UNITS[type[i]];
+      if (!unit.shot) {
+        const cold = Math.min(1, Math.max(0, ((battle.coldUntil?.[i] ?? tick) - tick) / 6));
+        this.#hearAttack(unit, x[i], contactTicks(unit) / (1 - (1 - CHILL_SPEED) * cold));
+      }
     }
     this.#heat += (strikes * TICK_RATE - this.#heat) * 0.06;
   }
 
   // me는 내 진영이다. 1이면 화면처럼 좌우를 바꿔서 내 기지가 왼쪽에서 들린다. slide는 화면의 가운데에 온 전장의 x다
   update({ match, mode, speed = 1, me = 0, slide = 0 }) {
-    this.#me = me;
+    this.#me = match.triangle ? match.player : me;
     if (!this.#awake) return;
     const now = this.#clock();
     if (mode !== this.#mode) {
       this.#mode = mode;
-      const [war, bed] = SOUND_LEVELS[mode] ?? SOUND_LEVELS.play;
+      const war = SOUND_LEVELS[mode] ?? SOUND_LEVELS.play;
       this.#buses.war.gain.setTargetAtTime(war, now, 0.25);
-      this.#buses.bed.gain.setTargetAtTime(bed, now, 0.4);
     }
 
     const over = match.winner >= 0;
@@ -404,6 +493,7 @@ export class Sound {
     this.#over = over;
 
     const slow = 1 + (speed - 1) * 0.4; // 배속에서는 같은 시간에 더 많은 일이 일어나므로 소리 사이를 벌린다
+    this.#playAttacks(now, speed, me, slide, slow);
     for (const [kind, { every, full, layers }] of SOUND_HITS) {
       const heard = this.#heard[kind];
       if (!heard.count || now < heard.next) continue;
@@ -414,36 +504,6 @@ export class Sound {
       for (const layer of layers) this.#sing('war', layer, { at, bend, gain, pan });
       heard.count = 0;
       heard.next = now + every * slow * (0.8 + Math.random() * 0.5);
-    }
-
-    let { heat } = this;
-    if (mode === 'menu') heat = Math.min(heat, 0.35);
-    else if (match.sides[me].hp < TOWER_HP * 0.3) heat = Math.max(heat, 0.75); // 내 기지가 위태롭다
-    this.#drift(now, heat, mode === 'pause');
-  }
-
-  // 배경 가락을 조금 앞서 적어 둔다
-  #drift(now, heat, still) {
-    if (this.#beatAt < now) this.#beatAt = now + 0.05; // 멈췄다가 돌아왔다
-    while (this.#beatAt < now + 0.25) {
-      const at = this.#beatAt - now;
-      const beat = this.#beat % 16;
-      const { low, high } = SOUND_CHORDS[Math.floor(this.#beat / 16) % SOUND_CHORDS.length];
-      if (beat === 0 && Math.floor(this.#beat / 16 / SOUND_CHORDS.length) % 2 === 0) { // 현은 한 바퀴 걸러 쉰다
-        for (const n of low) {
-          this.#sing('bed', { from: soundNote(n), wave: 'sawtooth', low: 420, attack: 0.4, hold: 1.95, decay: 0.75, gain: 0.08 }, { at });
-        }
-      }
-      for (const [when, drum, need] of SOUND_RHYTHM) {
-        if (when !== beat || heat < need || still) continue;
-        this.#sing('bed', SOUND_DRUMS[drum], { at, gain: 0.6 + 0.4 * heat, bend: 0.98 + Math.random() * 0.04 });
-      }
-      if (beat % 3 === 0 && Math.random() < 0.42 - 0.3 * heat) { // 조용할수록 자주 튕긴다
-        const n = high[Math.floor(Math.random() * high.length)];
-        this.#sing('bed', { from: soundNote(n), wave: 'triangle', low: 1500, decay: 0.7, gain: 0.13 }, { at, pan: Math.random() * 0.6 - 0.3 });
-      }
-      this.#beat++;
-      this.#beatAt += SOUND_BEAT;
     }
   }
 
@@ -486,17 +546,21 @@ export class Sound {
     if (hold) amp.gain.setValueAtTime(gain * loud, fade);
     amp.gain.exponentialRampToValueAtTime(0.0001, till);
 
-    let end = filter ? source.connect(filter) : source;
-    end = end.connect(amp);
+    const signal = filter ? source.connect(filter) : source;
+    signal.connect(amp);
+    this.#route(amp, group, pan);
+    if (band) source.start(start, Math.random());
+    else source.start(start);
+    source.stop(till);
+  }
+
+  #route(end, group, pan) {
     if (Math.abs(pan) > 0.02) {
-      const panner = context.createStereoPanner();
+      const panner = this.#context.createStereoPanner();
       panner.pan.value = Math.max(-1, Math.min(1, pan));
       end = end.connect(panner);
     }
     end.connect(this.#buses[group]);
-    if (band) source.start(start, Math.random());
-    else source.start(start);
-    source.stop(till);
   }
 
   // from부터 till까지 겹치는 소리를 세어 자리가 있으면 맡아 둔다
