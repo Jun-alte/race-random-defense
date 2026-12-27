@@ -16,6 +16,13 @@ function Add-Module([string]$path) {
   if ($done.ContainsKey($path)) { return }
   $done[$path] = $true
   $code = [IO.File]::ReadAllText($path, $utf8)
+  # Keep the development MP3 separate and embed it for offline and single-file builds.
+  $audioRefs = [regex]::Matches($code, "new URL\('([^']+\.mp3)', import\.meta\.url\)\.href")
+  foreach ($ref in $audioRefs) {
+    $track = Join-Path (Split-Path -Parent $path) $ref.Groups[1].Value
+    $encoded = [Convert]::ToBase64String([IO.File]::ReadAllBytes($track))
+    $code = $code.Replace($ref.Value, "'data:audio/mpeg;base64," + $encoded + "'")
+  }
   foreach ($found in [regex]::Matches($code, $importLine)) {
     Add-Module ([IO.Path]::GetFullPath((Join-Path (Split-Path -Parent $path) $found.Groups[1].Value)))
   }

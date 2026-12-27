@@ -1,7 +1,7 @@
 // 장면에만 쓰는 지형, 그리고 납작하게 누른 받침대. 규칙과는 상관없다.
 
 import { buildFort } from './fort.js';
-import { BASE_HEIGHT, CLIFF } from './layout.js';
+import { BASE_BACK, BASE_HALF, BASE_HEIGHT, CLIFF, YARD_DEPTH, YARD_X, YARD_Z } from './layout.js';
 import { buildModel } from './models.js';
 import { VERTEX_FLOATS, seededRandom } from './shape.js';
 
@@ -26,7 +26,7 @@ export function buildScenery(name) {
   return name.startsWith('low-') ? press(buildModel(name.slice(4)), LOW) : buildFort(name) ?? buildModel(name);
 }
 
-export const FLAT_POINTS = 12; // 땅의 꼭짓점 가운데 앞에서부터 이만큼은 평평한 전장과 언덕 위, 나머지는 절벽이다
+export const FLAT_POINTS = 18; // 땅의 꼭짓점 가운데 앞에서부터 이만큼은 평평한 전장과 언덕 위, 나머지는 절벽이다
 
 // 땅 전체: 아래쪽 전장(높이 0), 위쪽 언덕(높이 BASE_HEIGHT), 그 사이의 절벽.
 // 꼭짓점 하나는 실수 7개다: 위치 3, 법선 3, 칠 1. 칠이 0이면 바닥, +면 바위의 밝기,
@@ -41,11 +41,12 @@ export function buildTerrain() {
     const size = Math.hypot(...n) || 1;
     for (const p of [a, b, c]) data.push(...p, n[0] / size, n[1] / size, n[2] / size, paint);
   };
-  const flat = (y, z0, z1) => {
-    triangle([-260, y, z1], [260, y, z1], [260, y, z0], 0);
-    triangle([-260, y, z1], [260, y, z0], [-260, y, z0], 0);
+  const flat = (y, z0, z1, paint = 0) => {
+    triangle([-260, y, z1], [260, y, z1], [260, y, z0], paint);
+    triangle([-260, y, z1], [260, y, z0], [-260, y, z0], paint);
   };
-  flat(0, CLIFF, 260);
+  flat(0, -260, 260); // 전투 화면
+  flat(0, CLIFF, 260, -3); // 기지 절벽 아래의 풀밭
   flat(BASE_HEIGHT, -260, CLIFF);
 
   // 절벽은 저마다 앞뒤로 어긋난 바위 기둥이다. 기둥마다 왼쪽 모서리와 오른쪽 모서리의 점을 위아래로 늘어놓는다.
@@ -80,6 +81,42 @@ export function buildTerrain() {
         triangle(a, b, d, paint());
         triangle(b, c, d, paint());
       }
+    }
+  }
+  // 배치 칸과 광산 작업로는 비워 두고 가장자리에만 작은 풀숲을 더한다.
+  // 바위와 별도 난수를 써서 절벽을 수정해도 풀숲이 이동하지 않는다.
+  const meadow = seededRandom(917);
+  function tuft(x, z) {
+    const y = BASE_HEIGHT - 0.015;
+    const height = 0.26 + meadow() * 0.33;
+    for (let i = -1; i <= 1; i++) {
+      const root = x + i * 0.11;
+      const tip = [root + i * 0.24 + meadow() * 0.09, y + height * (i ? 0.74 : 1), z - 0.12 + meadow() * 0.32];
+      triangle([root - 0.105, y, z], [root + 0.105, y, z + 0.04], tip, i === 0 ? -2 : -1);
+    }
+    if (meadow() > 0.31) return;
+    // 작은 들꽃. 밝은 돌과 같은 따뜻한 크림색으로 잎 끝에 핀다.
+    const center = [x, y + height + 0.02, z + 0.03];
+    const turn = meadow() * Math.PI;
+    const edge = (angle) => [x + 0.21 * Math.cos(angle), center[1] + 0.055, center[2] + 0.21 * Math.sin(angle)];
+    for (let j = 0; j < 5; j++) {
+      const a = turn + j * Math.PI * 0.4;
+      triangle(center, edge(a + 0.88), edge(a), 1.36);
+    }
+  }
+  for (const sign of [-1, 1]) {
+    // 절벽 끝과 양옆, 광산 뒤의 빈 잔디 띠
+    for (let x = 2; x < BASE_HALF; x += 2.5 + meadow() * 4) {
+      tuft(sign * x, CLIFF - 0.38 + meadow() * 0.34);
+      if (meadow() < 0.5) tuft(sign * (x + 0.62), CLIFF - 0.22);
+    }
+    for (let z = BASE_BACK + 0.8; z < CLIFF - 1; z += 2.4 + meadow() * 3) {
+      tuft(sign * (BASE_HALF + meadow() * 0.6), z);
+      tuft(sign * (0.75 + meadow() * 0.48), z - 0.56);
+    }
+    for (let x = 3; x < BASE_HALF; x += 2 + meadow() * 3) {
+      tuft(sign * x, BASE_BACK - YARD_DEPTH - 0.6 - meadow());
+      if (Math.abs(x - YARD_X) > 20) tuft(sign * x, YARD_Z + (meadow() - 0.5) * 6);
     }
   }
   return new Float32Array(data);

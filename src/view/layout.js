@@ -9,10 +9,18 @@ export const BASE_HEIGHT = 5; // 언덕의 높이
 export const CELL_WIDTH = 4.6;
 export const CELL_DEPTH = 4.5;
 export const BASE_SPLIT = 2; // 가운데에서 0번 열까지
-export const BASE_HALF = BASE_SPLIT + COLS * CELL_WIDTH + 0.7; // 가운데에서 기지의 좌우 끝까지. 기지는 늘 한 화면에 다 보인다
-export const FIELD_HALF = EDGE + 2.5; // 가운데에서 전장의 좌우 끝까지. 화면보다 넓어서, 기지는 그대로 두고 전장만 좌우로 밀어 본다
+export const BASE_HALF = BASE_SPLIT + COLS * CELL_WIDTH + 0.7; // 가운데에서 기지의 좌우 끝까지. 한 번에 한 진영의 기지를 본다
+export const FIELD_HALF = EDGE + 2.5; // 가운데에서 전장의 좌우 끝까지. 화면보다 넓어서, 좌우로 밀어 본다
 export const BASE_FRONT = CLIFF - 0.8; // 맨 앞줄의 앞쪽 끝
 export const BASE_BACK = BASE_FRONT - ROWS * CELL_DEPTH; // 맨 뒷줄의 뒤쪽 끝
+
+// 광산 마당은 65칸 바깥, 각 기지 뒤쪽 중앙에 있다.
+export const YARD_DEPTH = 13;
+export const YARD_Z = BASE_BACK - YARD_DEPTH / 2;
+export const YARD_X = (BASE_HALF + BASE_SPLIT) / 2;
+
+// 마당 왼쪽 빈터에 별도로 세운다. 진영이 바뀌면 화면 좌표만 반전된다.
+export const HALL_X = YARD_X + 24.2;
 
 export function cellX(side, cell) {
   const away = BASE_SPLIT + ((cell % COLS) + 0.5) * CELL_WIDTH;

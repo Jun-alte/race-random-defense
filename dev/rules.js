@@ -1,7 +1,14 @@
 // 규칙 시험. 어떤 시험을 할지는 주소 뒤에 붙인다.
-//   #test=same,a=kingdom,b=spirit   같은 시작값이면 결과가 같은지. a와 b가 없으면 네 종족이 모두 나오게 두 판을 본다
+//   #test=tier                 등급별 건설 제한과 본부 개방, 예약, 봇, 저장 복원
+//   #test=sell                 건물 판매와 출전 대기 취소
+//   #test=march                아군 성 중앙 통과와 행군 순서
+//   #test=assassins            종족별 순간이동, 재사용, 비행·성벽 제한과 저장 복원
+//   #test=tactics              유닛 특성, 돌진, 후퇴 사격, 흡혈과 치료
+//   #test=formation            열별 순차 출전과 출전 도중 저장 복원
+//   #test=flinch               근접·원거리 피격 방향과 실제 위치 유지
+//   #test=walls                공중 공격 제한과 성벽 전투
+//   #test=same,a=kingdom,b=plant   같은 시작값이면 결과가 같은지. a와 b가 없으면 여덟 종족이 모두 나오게 네 판을 본다
 //   #test=round,n=4            같은 레벨 건물끼리 돌아가며 싸우기
-//   #test=merge,n=4            합성한 건물이 재료 3채보다 센지
 //   #test=tune,rounds=16       같은 레벨끼리 비슷해지도록 체력과 공격력을 고친 값 찾기
 //   #test=fit,level=0,rounds=5 왕국군과 정령족의 유닛을 언데드와 기계족의 평균에 맞춘 값 찾기. rounds=0이면 재기만 한다
 //   #test=match,seed=1,n=4,both=1,a=undead,b=machine,la=1,lb=2,pa=swarm   컴퓨터끼리 한 판
@@ -10,10 +17,11 @@
 //   #test=speed,seed=1         한 판을 하면서 match.step()이 걸리는 시간
 //   #test=map,seed=1,at=2-5-9  몇 분째에 유닛이 어떻게 퍼져 있는지 위에서 본 그림
 
+import { Plan } from '../src/game.js';
 import { Battle } from '../src/rules/battle.js';
 import { BOT_LEVELS, Bot } from '../src/rules/bot.js';
 import {
-  COLS, EDGE, HALF_DEPTH, LANE_WIDTH, LEVEL_NAMES, LEVEL_POWER, MINE, RACES, SPAWN_EVERY, TICK_RATE, TOWER_HP,
+  BUILD_COST, TIER_COST, requiredTier, COLS, EDGE, HALF_DEPTH, LANE_WIDTH, LEVEL_NAMES, LEVEL_POWER, MINE, RACES, SPAWN_EVERY, TICK_RATE, TOWER_HP,
   TOWER_RADIUS, TOWER_X, UNITS, UNITS_PER_BUILDING, WALL, laneY,
 } from '../src/rules/data.js';
 import { Match } from '../src/rules/match.js';
@@ -66,13 +74,16 @@ function checksum(match) {
     mix(me.hp);
     me.walls.forEach(mix);
     mix(me.built);
-    me.cells.forEach((c) => (c ? [c.kind, c.queue, c.miners, c.gems].forEach(mix) : mix(-9)));
+    mix(me.mineLevel);
+    mix(me.tier);
+    me.workers.forEach(mix);
+    me.cells.forEach((c) => (c ? [c.kind, c.queue].forEach(mix) : mix(-9)));
   }
   return h >>> 0;
 }
 
 function testSame() {
-  const pairs = options.a ? [[options.a, options.b ?? 'machine']] : [['undead', 'machine'], ['kingdom', 'spirit']];
+  const pairs = options.a ? [[options.a, options.b ?? 'machine']] : [['undead', 'machine'], ['kingdom', 'plant'], ['monster', 'alien'], ['deep', 'dragon']];
   for (const races of pairs) {
     const run = (events) => {
       const sums = [];
@@ -91,14 +102,8 @@ function testSame() {
 }
 
 // 한 가지만 고집하는 사람. 어느 하나가 정답이 되지 않는지 본다
-//   kind0~kind3 1레벨 건물 하나만 짓고 합성하기, level2~level4 그 레벨의 건물만 제값에 사기,
-//   swarm 1레벨만 짓고 합성하지 않기, top1~top2 그 레벨까지만 합성하기, greedy 무엇보다 광산과 광부 먼저,
-//   air 나는 유닛만 짓고 합성하지 않기, row 모든 건물을 가운데 줄에
+// kind0~kind3, level2~level4, swarm, greedy, air, row
 class StubbornBot extends Bot {
-  ripe(kind) {
-    if (this.plan === 'swarm' || this.plan === 'air') return false;
-    return !(this.plan.startsWith('top') && UNITS[kind].level >= Number(this.plan.at(-1))) && super.ripe(kind);
-  }
 
   // greedy는 군대가 얼마나 되든 광산과 광부부터 산다. 업그레이드는 다른 봇처럼 진짜 군대를 보고 산다
   invest() {
@@ -121,7 +126,7 @@ class StubbornBot extends Bot {
     if (this.plan === 'air') {
       // 1레벨 셋마다 하나는 높은 레벨의 나는 유닛으로 산다
       const flyers = kinds.flat().filter((kind) => UNITS[kind].flying);
-      return flyers[this.me.built % 4 === 3 ? 1 + this.roll(flyers.length - 1, 5) : 0];
+      return flyers.length ? this.choose(flyers) : super.wanted();
     }
     return super.wanted();
   }
@@ -349,7 +354,7 @@ function siege(boards, seed, waves = 4) {
     const bot = new Bot(match, side);
     match.sides[side].hp = Infinity;
     // 다른 종족의 건물도 섞어 놓으므로 build를 거치지 않는다
-    for (const kind of kinds) match.sides[side].cells[bot.bestCell(kind)] = { kind, queue: 0, miners: 0, gems: 0 };
+    for (const kind of kinds) match.sides[side].cells[bot.bestCell(kind)] = { kind, queue: 0, miners: 0 };
   });
   const { battle } = match;
   const shares = [];
@@ -407,24 +412,6 @@ function testRound() {
   }
 }
 
-function testMerge() {
-  const n = option('n', 2);
-  for (const race of Object.values(RACES)) {
-    for (let level = 0; level < 3; level++) {
-      const all = [];
-      const rows = race.kinds[level].map((low) => {
-        const cells = race.kinds[level + 1].map((high) => {
-          const r = contest([[high, UNITS_PER_BUILDING[level + 1]]], [[low, UNITS_PER_BUILDING[level] * 3]], n);
-          all.push(r);
-          return `${UNITS[high].name} ${percent(r.win)}(${percent(r.left)})`;
-        });
-        return `    ${UNITS[low].name} 3채 상대: ${cells.join(', ')}`;
-      });
-      print(`${race.name} ${LEVEL_NAMES[level]} 3채 → ${LEVEL_NAMES[level + 1]} 1채: 승률 ${percent(mean(all.map((r) => r.win)))}, 남은 체력 ${percent(mean(all.map((r) => r.left)))}`);
-      rows.forEach(print);
-    }
-  }
-}
 
 // 센 유닛은 깎고 약한 유닛은 올리기를 되풀이한다. 레벨 전체의 세기는 그대로 둔다.
 function testTune() {
@@ -484,7 +471,7 @@ function testFit() {
   const level = option('level', 0);
   const pick = (races) => races.flatMap((race) => RACES[race].kinds[level]);
   const refs = pick(['undead', 'machine']);
-  const news = pick(['kingdom', 'spirit']);
+  const news = pick(['kingdom', 'plant']);
   const rounds = option('rounds', 5);
   const from = news.map((kind) => [UNITS[kind].hp, UNITS[kind].atk]);
   const logs = news.map(() => 0);
@@ -511,6 +498,471 @@ for (const unit of UNITS) {
   unit.hp *= option(unit.race, 1);
   unit.atk *= option(unit.race, 1);
 }
+
+// 기존의 출전·판매 시험도 실제 명령을 통해 모든 등급을 연다.
+function unlockAll(match, side) {
+  for (const cost of TIER_COST) {
+    const gold = match.sides[side].gold;
+    if (!match.command(side, 'tier') || match.sides[side].gold !== gold - cost) throw new Error('등급 개방 실패');
+  }
+}
+
+function testTier() {
+  const check = (ok, message) => { if (!ok) throw new Error(message); };
+  check(TIER_COST.join() === '100,200,300' && BUILD_COST.join() === '20,70,190,400', '등급 비용과 건설 가격');
+  const match = new Match(14, ['machine', 'kingdom']);
+  for (const side of [0, 1]) {
+    const me = match.sides[side];
+    const kinds = RACES[me.race].kinds;
+    const next = kinds[1][0];
+    me.gold = TIER_COST[0] + BUILD_COST[1];
+    const plan = new Plan(match, side, [{ action: 'tier' }]);
+    check(plan.tier === 1 && plan.gold === BUILD_COST[1] && plan.can('build', next, 0), '개방 대기 중 건설 예약');
+    check(!plan.can('tier') && plan.short('tier') === TIER_COST[1] - BUILD_COST[1], '개방 예약 비용 중복 사용');
+    const spent = new Plan(match, side, [{ action: 'tier' }, { action: 'build', a: next, b: 0 }]);
+    check(spent.gold === 0 && spent.soon.cells[0]?.kind === next && !spent.can('build', next, 1), '예약 순서 또는 골드 오류');
+    check(me.tier === 0 && !me.cells[0] && me.gold === 170, '예약이 실제 판에 적용됨');
+    me.gold = 1000;
+    const bot = new StubbornBot(match, side, { plan: 'level4', mines: 0, arms: 0 });
+    for (let step = 1; step <= 3; step++) {
+      check(bot.act() && me.tier === step && me.built === 0, '봇의 등급 개방 순서');
+    }
+    check(bot.act() && me.gold === 0 && me.cells.some(b => b?.kind === kinds[3][0]), '봇의 최고 등급 구매');
+  }
+
+  for (const [race, { kinds, name }] of Object.entries(RACES)) {
+    const game = new Match(13, [race, race]);
+    const me = game.sides[0];
+    for (let tier = 0; tier <= 3; tier++) {
+      check(me.tier === tier && game.sides[1].tier === 0, name + ' 진영별 등급 오류');
+      me.gold = 100000;
+      const plan = new Plan(game, 0, []);
+      const foreign = RACES[race === 'machine' ? 'alien' : 'machine'].kinds[0][0];
+      check(!plan.can('build', foreign, 0) && !game.command(0, 'build', foreign, 0), name + ' 타 종족 건설 허용');
+      kinds.flat().forEach((kind, cell) => {
+        check(requiredTier(kind) === UNITS[kind].level, name + ' 등급 불일치');
+        const allowed = UNITS[kind].level <= tier;
+        const before = me.gold;
+        check(plan.can('build', kind, cell) === allowed, name + ' 건설 가능 여부');
+        check(game.command(0, 'build', kind, cell) === allowed, name + ' 등급 제한');
+        if (allowed) check(game.command(0, 'sell', cell), name + ' 판매 실패');
+        else check(me.gold === before && me.cells[cell] === null && me.built === 0, name + ' 잠금 건설 후 상태 변경');
+      });
+      me.gold = BUILD_COST[tier] - 1;
+      const kind = kinds[tier][0];
+      check(!new Plan(game, 0, []).can('build', kind, 0) && !game.command(0, 'build', kind, 0), name + ' 건설 비용 미달');
+      const restored = Match.restore(game.save());
+      check(restored?.sides[0].tier === tier && restored.sides[1].tier === 0, name + ' 건물 없는 판의 등급 복원');
+      const cost = TIER_COST[tier];
+      if (cost === undefined) {
+        const gold = me.gold;
+        check(!new Plan(game, 0, []).can('tier') && !game.command(0, 'tier') && me.gold === gold, '최고 등급 초과');
+        break;
+      }
+      me.gold = cost - 1;
+      check(!new Plan(game, 0, []).can('tier') && !game.command(0, 'tier') && me.gold === cost - 1 && me.tier === tier, '부족한 골드로 개방');
+      me.gold = cost;
+      check(new Plan(game, 0, []).can('tier') && game.command(0, 'tier') && me.gold === 0, '정확한 개방 비용');
+    }
+  }
+  const old = match.save();
+  for (const side of old.sides) delete side.tier;
+  check(Match.restore(old)?.sides.every(me => me.tier === 3), '이전 저장의 최고 보유 등급 복원');
+  for (const invalid of [-1, 0.5, 4]) {
+    const broken = match.save();
+    broken.sides[0].tier = invalid;
+    check(Match.restore(broken) === null, '잘못된 등급을 허용함');
+  }
+  print('여덟 종족 등급 제한, 단계별 비용, 예약, 봇 구매 및 저장 복원 통과');
+}
+
+// #test=roster — 모든 건물을 직접 짓고 회복이 아군에게만 적용되는지 확인한다.
+function testRoster() {
+  const keys = Object.keys(RACES);
+  if (keys.length !== 8) throw new Error('종족 수');
+  for (const race of keys) {
+    const match = new Match(42, [race, race]);
+    const { kinds, name } = RACES[race];
+    const list = kinds.flat();
+    const requireRule = (ok) => { if (!ok) throw new Error(name + ' 구성 오류'); };
+    requireRule(new Set(list).size === 12 && list.length === 12);
+    for (const role of ['탱커', '딜러', '힐러']) requireRule(list.some((k) => UNITS[k].role === role));
+    match.sides[0].gold = 10000;
+    unlockAll(match, 0);
+    list.forEach((kind, cell) => {
+      requireRule(match.command(0, 'build', kind, cell));
+      requireRule(Boolean(UNITS[kind].heal) === (UNITS[kind].role === '힐러'));
+      if (!UNITS[kind].heal) return;
+      const b = new Battle();
+      const healer = b.spawn(kind, 0, 0, 0);
+      const friend = b.spawn(list[0], 0, 1, 0);
+      const enemy = b.spawn(list[0], 1, 2, 0);
+      b.hp[friend] = b.hp[enemy] = 10;
+      b.fillGrid();
+      b.swing(healer, 1);
+      b.settle(1);
+      requireRule(b.hp[friend] > 10 && b.hp[enemy] === 10);
+    });
+    for (const cell of [list.length, list.length + 1]) requireRule(match.command(0, 'build', list[0], cell));
+    requireRule(!match.command(0, 'merge', 0));
+    requireRule(match.command(0, 'move', 0, list.length));
+    requireRule(match.sides[0].cells.filter(Boolean).length === list.length + 2);
+    print(name + ' 건설·역할·치료·이동 통과');
+  }
+}
+
+// #test=economy — 수입이 출전 시점과 무관하며, 광부는 고용된 뒤 7초를 채워야 한다.
+function testEconomy() {
+  const match = new Match(7, ['undead', 'plant']);
+  const me = match.sides[0];
+  const check = (ok) => { if (!ok) throw new Error('수입 또는 출전 수 오류, 틱 ' + match.tick); };
+  check(me.workers.length === 2 && me.cells.every((cell) => !cell));
+  const start = me.gold;
+  for (let tick = 1; tick <= 70 * TICK_RATE; tick++) {
+    match.step();
+    check(me.gold === start + 20 * Math.floor(tick / (10 * TICK_RATE)) + 6 * Math.floor(tick / (7 * TICK_RATE)));
+  }
+  me.gold = 2000;
+  match.step();
+  for (let i = 0; i < 8; i++) check(match.command(0, 'hire'));
+  check(!match.command(0, 'hire') && me.gold === 1840);
+  for (const cost of [60, 120, 240]) {
+    const gold = me.gold;
+    check(match.command(0, 'deepen') && me.gold === gold - cost);
+  }
+  check(!match.command(0, 'deepen'));
+  const before = me.gold;
+  for (let k = 0; k < 7 * TICK_RATE - 1; k++) match.step();
+  check(me.gold === before + 12);
+  const saved = Match.restore(match.save());
+  match.step();
+  saved.step();
+  check(me.gold === before + 60 && saved.sides[0].gold === me.gold);
+  unlockAll(match, 0);
+  RACES.undead.kinds.forEach((list, i) => check(match.command(0, 'build', list[0], i * COLS)));
+  check(me.gold === before + 60 - TIER_COST.reduce((a, b) => a + b, 0) - (20 + 70 + 190 + 400));
+  const spawn = match.spawnAt;
+  while (match.tick < spawn + 6) match.step();
+  const count = [0, 0, 0, 0];
+  for (let i = 0; i < match.battle.top; i++) if (match.battle.id[i]) count[UNITS[match.battle.type[i]].level]++;
+  check(count.join() === '7,5,3,1');
+  const old = match.save();
+  for (const b of old.sides[0].cells) if (b) b.queue = 8;
+  const restored = Match.restore(old);
+  check(restored.sides[0].cells.filter(Boolean).map(b => b.queue).join() === '7,5,3,1');
+  print('수입 주기, 고용 상한, 강화, 저장 복원, 출전 수 통과');
+}
+
+function testWalls() {
+  const check = (ok, message) => { if (!ok) throw new Error(message); };
+  const kind = (model) => UNITS.findIndex((unit) => unit.model === model);
+  for (const model of ['militia', 'falcon', 'archer']) {
+    const battle = new Battle();
+    const attacker = battle.spawn(kind(model), 0, -0.5, 0);
+    const target = battle.spawn(kind('falcon'), 1, 0.5, 0);
+    for (let tick = 1; tick <= TICK_RATE; tick++) {
+      battle.step(tick);
+      if (model !== 'archer') check(battle.target[attacker] < 0, model + ' 근접 유닛이 공중을 조준함');
+    }
+    check((battle.hp[target] < battle.maxHp[target]) === (model === 'archer'), model + ' 대공 피해 오류');
+  }
+
+  for (const side of [0, 1]) {
+    const sign = side === 0 ? 1 : -1;
+    for (const model of ['falcon', 'militia']) {
+      const match = new Match(7, ['kingdom', 'kingdom']);
+      const battle = match.battle;
+      const walls = match.sides[1 - side].walls;
+      const start = walls[2];
+      const i = battle.spawn(kind(model), side, sign * (WALL - 2), laneY(2));
+      battle.maxHp[i] = battle.hp[i] = 100000;
+      const advance = (seconds) => {
+        for (let t = 0; t < seconds * TICK_RATE; t++) match.step();
+      };
+      advance(4);
+      check(sign * battle.x[i] < WALL, model + ' 성벽 통과');
+      check(walls[2] < start && walls[2] > 0, model + ' 성벽 공격 실패');
+      check(battle.hp[i] < battle.maxHp[i], model + ' 성벽 반격 실패');
+      walls.fill(0);
+      advance(1.5);
+      check(sign * battle.x[i] > WALL, model + ' 파괴된 성벽에 막힘');
+      const hp = battle.hp[i];
+      advance(1);
+      check(battle.hp[i] === hp, '무너진 성벽이 공격함');
+    }
+  }
+  print('근접·원거리 대공, 양쪽 성벽 공격과 파괴 후 통과 검증 완료');
+}
+
+function testSell() {
+  const check = (ok, message) => { if (!ok) throw new Error(message); };
+  const match = new Match(7, ['undead', 'undead']);
+  const cell = 2 * COLS;
+  for (const side of [0, 1]) {
+    const me = match.sides[side];
+    me.gold = 2000;
+    unlockAll(match, side);
+    RACES.undead.kinds.forEach(([kind], level) => {
+      check(match.command(side, 'build', kind, cell), '판매 시험 건설 실패');
+      const expected = me.gold + [12, 42, 114, 240][level];
+      check(match.command(side, 'sell', cell) && me.cells[cell] === null && me.gold === expected, '건설비 60% 즉시 환급 실패');
+      check(!match.command(side, 'sell', cell) && me.gold === expected, '빈칸 중복 환급');
+    });
+  }
+  check(match.command(0, 'build', RACES.undead.kinds[0][0], cell), '출전 시험 건설 실패');
+  const first = match.spawnAt;
+  while (match.tick < first + 2) match.step();
+  const me = match.sides[0];
+  const gold = me.gold + 12;
+  const ids = Array.from(match.battle.id.slice(0, match.battle.top));
+  check(ids.length === 3 && me.cells[cell].queue === 4, '출전 도중 판매 조건 오류');
+  check(match.command(0, 'sell', cell), '출전 도중 판매 실패');
+  const restored = Match.restore(match.save());
+  check(restored, '판매 후 저장 복원 실패');
+  for (const game of [match, restored]) {
+    check(game.sides[0].cells[cell] === null && game.sides[0].gold === gold, '판매 결과 유지 실패');
+    for (let i = 0; i < TICK_RATE; i++) {
+      const b = game.battle;
+      check(b.counts[0] === 3 && ids.every((id, j) => b.id[j] === id), '판매 후 기존 병력이 사라지거나 대기 병력이 출전함');
+      game.step();
+    }
+  }
+  print('양쪽 진영 전 등급 판매, 즉시 60% 환급, 중복 방지, 대기 취소, 기존 병력 및 저장 유지 검증 완료');
+}
+
+function testMarch() {
+  const match = new Match(7, ['undead', 'undead']);
+  const b = match.battle;
+  const front = UNITS.findIndex(u => u.model === 'zombie');
+  const rear = UNITS.findIndex(u => u.model === 'archer');
+  const first = match.spawnAt;
+  for (const side of [0, 1]) {
+    if (!match.command(side, 'build', front, 2 * COLS) || !match.command(side, 'build', rear, 2 * COLS + 1)) {
+      throw new Error('행군 시험 배치 실패');
+    }
+  }
+  const centered = [false, false];
+  const passed = new Set();
+  while (match.tick < first + SPAWN_EVERY - 1) {
+    match.step();
+    for (const side of [0, 1]) {
+      const sign = side ? -1 : 1;
+      let lastFront = Infinity, firstRear = -Infinity;
+      for (let i = 0; i < b.top; i++) {
+        if (!b.id[i] || b.side[i] !== side) continue;
+        const x = sign * b.x[i];
+        if (b.type[i] === rear) firstRear = Math.max(firstRear, x);
+        if (x >= -WALL) {
+          passed.add(b.id[i]);
+          continue;
+        }
+        if (Math.abs(b.y[i]) >= LANE_WIDTH / 2) throw new Error('중앙 행군 중 다른 길로 이탈');
+        if (x >= -TOWER_X && sign * b.oldX[i] < -TOWER_X && Math.abs(b.y[i]) < 0.01) centered[side] = true;
+        if (b.type[i] === front) lastFront = Math.min(lastFront, x);
+      }
+      if (firstRear > lastFront + 0.0001) throw new Error(`진영 ${side} 후열이 전열을 추월한 틱 ${match.tick}`);
+    }
+    if (passed.size === 28) break;
+  }
+  if (!centered.every(Boolean)) throw new Error('아군 성 중앙을 통과하지 못함');
+  if (passed.size !== 28) throw new Error('성문까지 행군하지 못한 유닛이 있음');
+  print('양 진영 아군 성 중앙 통과, 성벽까지 전열·후열 순서 유지 검증 완료');
+}
+
+function testAssassins() {
+  const check = (ok, what) => { if (!ok) throw new Error(what); };
+  const kind = model => UNITS.findIndex(u => u.model === model);
+  const archer = kind('archer');
+  for (const [race, { kinds }] of Object.entries(RACES)) {
+    const targets = kinds.flat().filter(k => UNITS[k].assassin);
+    const a = targets[0];
+    check(targets.length === 1 && kinds[1].includes(a), race + ' 암살자 배정');
+    check(UNITS[a].role === '딜러' && !UNITS[a].shot && !UNITS[a].flying, race + ' 근접 딜러');
+    check(requiredTier(a) === 1 && BUILD_COST[1] === 70 && UNITS_PER_BUILDING[1] === 5, race + ' 암살자 가격과 수');
+    for (const side of [0, 1]) {
+      const ahead = side ? -1 : 1;
+      const m = new Match(10, [race, race]);
+      m.sides[side].gold = 170;
+      check(!m.command(side, 'build', a, 0) && m.command(side, 'tier') && m.command(side, 'build', a, 0), '티어 제한');
+      const b = m.battle;
+      b.events = [];
+      const i = b.spawn(a, side, 0, 0);
+      const tank = b.spawn(kind('zombie'), 1 - side, ahead, 0);
+      const air = b.spawn(kind('drone'), 1 - side, ahead * 3, 0);
+      b.spawn(archer, side, ahead * 4, 0);
+      const victim = b.spawn(archer, 1 - side, ahead * 8, 0);
+      m.step();
+      const event = b.events.find(e => e.kind === 'blink');
+      check(event?.fromX === 0 && event.fromY === 0 && event.side === side && event.type === a, '출발 효과');
+      check(event.x === b.oldX[i] && event.y === b.oldY[i] && Math.abs(event.x) > 6, '순간이동 위치');
+      check(b.target[i] === victim && b.hp[victim] < b.maxHp[victim] && b.hitNo[i] === 1, '사수 기습');
+      check(b.hp[tank] === b.maxHp[tank] && b.hp[air] === b.maxHp[air], '근접·비행 표적 제외');
+      const restored = Match.restore(m.save());
+      check(restored?.sides[side].cells[0]?.kind === a && restored.battle.moveReady[i] === 1 + 6 * TICK_RATE, '재사용 대기 복원');
+      const re = restored.battle;
+      re.events = [];
+      re.x[i] = 0;
+      re.cool[i] = 0;
+      re.step(re.moveReady[i] - 1);
+      check(!re.events.some(e => e.kind === 'blink'), '재사용 시간 전 발동');
+      re.x[i] = 0;
+      re.cool[i] = 1; // 앞줄 탱커와 싸우던 도중 공격 대기 시간이 끝나는 순간
+      re.step(re.moveReady[i]);
+      check(re.events.some(e => e.kind === 'blink'), '재사용 시간 후 미발동');
+      const barrier = new Match(7, [race, race]);
+      const field = barrier.battle;
+      field.events = [];
+      const j = field.spawn(a, side, ahead * (WALL - 2), 0);
+      field.spawn(archer, 1 - side, ahead * (WALL + 4), 0);
+      barrier.step();
+      check(!field.moveReady[j] && ahead * field.x[j] < WALL, '성벽 통과');
+      barrier.sides[1 - side].walls[2] = 0;
+      barrier.step();
+      check(field.moveReady[j] && ahead * field.x[j] > WALL, '뚫린 성벽 통과 실패');
+      const far = new Battle();
+      const k = far.spawn(a, side, 0, 0);
+      far.spawn(archer, 1 - side, 8.1, 0);
+      far.spawn(kind('drone'), 1 - side, 4, 0);
+      far.spawn(kind('pikeman'), 1 - side, 3, 0);
+      far.step(1);
+      check(!far.moveReady[k], '거리 밖·비행·창병은 기습 불가');
+    }
+  }
+  const legacy = new Match(42, ['undead', 'alien']);
+  const risen = UNITS.findIndex(u => u.name === '일어난 해골병');
+  const tower = UNITS.findIndex(u => u.name === '탑');
+  legacy.battle.spawn(risen, 0, 1, 0);
+  legacy.battle.shoot(tower, 1, 3, 0, 0, 1, 0, 20, 1);
+  const before = legacy.save();
+  before.names = before.names.filter((_, i) => !UNITS[i].assassin);
+  before.battle.units.type[0] = before.names.indexOf('일어난 해골병');
+  before.battle.shots[0].type = before.names.indexOf('탑');
+  const next = Match.restore(before);
+  check(next?.battle.type[0] === risen && next.battle.shots[0].type === tower, '암살자 추가 전의 해골병·탑 공격 복원');
+  print('8종 암살자 2티어, 사수 기습, 재사용, 저장 복원, 공중과 성벽 제한 통과');
+}
+
+function testTactics() {
+  const check = (ok, message) => { if (!ok) throw new Error(message); };
+  const close = (a, b) => Math.abs(a - b) < 0.0001;
+  const kind = (model) => UNITS.findIndex(u => u.model === model);
+  const roster = UNITS.filter(u => u.building);
+  check(roster.length === 96 && roster.every(u => u.trait?.name && u.trait.text), '종족 유닛 특성 누락');
+
+  const zombie = kind('zombie'), militia = kind('militia'), archer = kind('archer');
+  const dash = new Battle();
+  const z = dash.spawn(zombie, 0, 0, 0);
+  const t = dash.spawn(militia, 1, 3.5 + UNITS[zombie].radius + UNITS[militia].radius, 0);
+  dash.step(8); // 0번 슬롯이 표적을 찾는 틱
+  check(dash.target[z] === t && close(dash.x[z], 2 * UNITS[zombie].speed), '좀비 돌진 속도');
+  check(dash.moveUntil[z] === 8 + TICK_RATE / 2 && dash.moveReady[z] === 8 + 4 * TICK_RATE, '돌진 시간');
+
+  const bite = new Battle();
+  const hungry = bite.spawn(zombie, 0, 0, 0);
+  const victim = bite.spawn(militia, 1, 1.1, 0);
+  const before = bite.hp[hungry] = 30;
+  bite.step(8);
+  const dealt = bite.maxHp[victim] - bite.hp[victim];
+  check(dealt > 0 && close(bite.hp[hungry] - before, dealt * 0.5), '좀비 흡혈량');
+  const air = new Battle();
+  const ground = air.spawn(zombie, 0, 0, 0);
+  const bird = air.spawn(kind('falcon'), 1, 1.1, 0);
+  air.step(8);
+  check(air.target[ground] < 0 && !air.moveReady[ground] && air.hp[bird] === air.maxHp[bird], '공중 유닛에 근접 특성 발동');
+
+  const volley = new Battle();
+  const bow = volley.spawn(archer, 0, 0, 0);
+  const near = volley.spawn(militia, 1, 2, 0);
+  const other = volley.spawn(militia, 1, 3, 1);
+  volley.step(8);
+  check(volley.x[bow] < 0 && volley.shots.length === 1 && volley.shots[0].target === near, '후퇴 중 첫 발 사격');
+  volley.fillGrid();
+  for (let n = 2; n <= 6; n++) {
+    const start = volley.shots.length;
+    volley.strike(bow, near, 8 + (n - 1) * UNITS[archer].period);
+    const shots = volley.shots.slice(start);
+    check(shots.length === (n % 3 ? 1 : 2), '분열 화살 주기');
+    if (n % 3 === 0) check(shots.some(s => s.target === other && close(s.atk, UNITS[archer].atk * 0.45)), '분열 화살 대상과 위력');
+  }
+
+  const aid = new Battle();
+  const priest = aid.spawn(kind('priest'), 0, 0, 0);
+  const ally = aid.spawn(militia, 0, -2, 0);
+  aid.spawn(militia, 1, 3, 0);
+  aid.hp[ally] = 10;
+  aid.step(8);
+  check(close(aid.hp[ally] - 10, UNITS[aid.type[priest]].heal * 1.15), '사제 치료량 증가');
+  print('96종 특성, 돌진·흡혈·공중 제한·후퇴 사격·분열 화살·치료 검증 완료');
+}
+
+function testFormation() {
+  const match = new Match(7, ['undead', 'undead']);
+  const spawn = match.spawnAt;
+  const kinds = RACES.undead.kinds[0];
+  // 같은 줄의 세 건물과 별도 줄의 첫 건물. 종류로 각 출전 순서를 추적한다.
+  const slots = [[2, 0], [2, 1], [2, 4], [4, 0]];
+  for (const side of [0, 1]) {
+    slots.forEach(([row, col], k) => {
+      if (!match.command(side, 'build', kinds[k], row * COLS + col)) throw new Error('출전 시험 배치 실패');
+    });
+  }
+  const runs = [match];
+  while (match.tick < spawn - 2) match.step();
+  for (let elapsed = -1; elapsed <= 50; elapsed++) {
+    for (const game of runs) {
+      const battle = game.battle;
+      const first = battle.top;
+      game.step();
+      const count = [kinds.map(() => 0), kinds.map(() => 0)];
+      for (let i = 0; i < battle.top; i++) {
+        if (!battle.id[i]) continue;
+        const k = kinds.indexOf(battle.type[i]);
+        if (k < 0) throw new Error('예상하지 못한 출전 유닛');
+        count[battle.side[i]][k]++;
+        if (i >= first && Math.abs(battle.y[i] - laneY(slots[k][0])) > LANE_WIDTH / 2) {
+          throw new Error('배치한 줄과 출전한 길이 다름');
+        }
+      }
+      for (const side of [0, 1]) {
+        slots.forEach(([row, col], k) => {
+          const expected = Math.max(0, Math.min(7, elapsed - col * 10 + 1));
+          if (count[side][k] !== expected) throw new Error(
+            `출전 +${elapsed}틱, 진영 ${side}, 줄 ${row}, 열 ${col}에서 ${expected}명 대신 ${count[side][k]}명`);
+        });
+      }
+    }
+    if (elapsed === 12) {
+      const restored = Match.restore(match.save());
+      if (!restored) throw new Error('출전 도중 저장 복원 실패');
+      runs.push(restored);
+    }
+  }
+  print('양 진영의 열별 출전 시점, 매 틱 1명, 줄별 동시 출전, 저장 복원 통과');
+}
+
+function testFlinch() {
+  const kind = (model) => UNITS.findIndex((unit) => unit.model === model);
+  for (const side of [0, 1]) {
+    const sign = side === 0 ? 1 : -1;
+    for (const model of ['militia', 'archer']) {
+      const battle = new Battle();
+      const scale = model === 'archer' ? 1 : 0.25;
+      const i = battle.spawn(kind(model), side, -3 * sign * scale, -4 * scale);
+      const t = battle.spawn(kind('militia'), 1 - side, 0, 0);
+      battle.strike(i, t, 1);
+      const tick = battle.shots[0]?.lands ?? 1;
+      if (model === 'archer') battle.x[i] *= -1; // 발사 뒤 움직여도 발사 지점에서 밀려야 한다.
+      battle.landShots(tick);
+      battle.settle(tick);
+      if (battle.hurtAt[t] !== tick || Math.abs(battle.hurtDirectionX[t] - 0.6 * sign) > 1e-5
+        || Math.abs(battle.hurtDirectionY[t] - 0.8) > 1e-5 || battle.x[t] !== 0 || battle.y[t] !== 0) {
+        throw new Error(model + ' 피격 방향 또는 실제 위치 오류');
+      }
+    }
+  }
+  print('양 진영 근접·원거리 피격 방향과 실제 위치 유지 확인');
+}
+
 const started = performance.now();
-({ same: testSame, match: testMatch, merge: testMerge, round: testRound, tune: testTune, fit: testFit, speed: testSpeed, map: testMap })[options.test ?? 'same']();
+({ assassins: testAssassins, tier: testTier, sell: testSell, march: testMarch, tactics: testTactics, formation: testFormation, flinch: testFlinch, walls: testWalls, economy: testEconomy, roster: testRoster, same: testSame, match: testMatch, round: testRound, tune: testTune, fit: testFit, speed: testSpeed, map: testMap })[options.test ?? 'same']();
 print(`걸린 시간 ${round((performance.now() - started) / 1000, 1)}초`);

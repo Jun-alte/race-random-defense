@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>유성룡과 해일술사 · 전장 그래픽 시안</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;font:500 15px/1.5 "Pretendard","Apple SD Gothic Neo","Malgun Gothic",sans-serif;background:#101418;color:#f7f3ec}
+body{margin:0;min-height:100svh;display:grid;place-items:center;background:radial-gradient(ellipse at 14% 20%,#2e2723,transparent 50%),radial-gradient(ellipse at 86% 85%,#122932,transparent 55%)}
+main{width:min(96vw,1540px,calc((100svh - 160px)*1.777));margin:16px 0}
+header,footer,.modes{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{margin-bottom:18px}
+small{color:#f2c889;font-size:12px;letter-spacing:.08em;font-weight:700}
+h1{font-size:clamp(20px,2.5vw,31px);letter-spacing:-.04em;line-height:1.25;margin:5px 0 0}
+.modes{border:1px solid #ffffff1e;padding:4px;background:#101519b5;gap:2px;border-radius:14px}
+button{cursor:pointer;font:inherit;color:#d4d7d9;font-weight:650;padding:8px 16px;background:none;border:0;border-radius:10px}
+button[aria-pressed=true]{background:#f7e3be;color:#342918}
+button:hover:not([aria-pressed=true]){background:#ffffff14}
+figure{--cut:50%;margin:0;position:relative;overflow:hidden;border-radius:15px;box-shadow:0 18px 52px #0005;isolation:isolate;aspect-ratio:1672/941;background:#101418}
+img{width:100%;height:100%;display:block;user-select:none;pointer-events:none}
+#ink{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--cut)) 0 0)}
+#bar{position:absolute;left:var(--cut);top:0;bottom:0;width:2px;background:white;transform:translateX(-50%);box-shadow:0 0 4px #0007;pointer-events:none}
+#bar::after{content:"";position:absolute;top:50%;left:50%;height:43px;width:43px;transform:translate(-50%,-50%);border:2px solid white;border-radius:50%;box-shadow:0 3px 10px #0006;background:#111a20e8 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M16 14l-6 6 6 6m8-12 6 6-6 6' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E") center center/100% 100%}
+input{position:absolute;opacity:0;inset:0;height:100%;width:100%;margin:0;cursor:ew-resize;touch-action:pan-y}
+figure:focus-within{outline:3px solid #ffda94;outline-offset:4px}
+footer{margin-top:14px;font-size:13px;color:#c2c9cb}
+b{color:#f5c278}b:last-child{color:#91dcff}
+@media(max-aspect-ratio:5/4),(max-height:530px){main{width:95vw;margin:14px 0}.modes{flex:1;flex-wrap:nowrap}button{flex:1;padding:7px 8px;white-space:nowrap;font-size:13px}footer{gap:6px 12px}footer span{order:3;width:100%;text-align:center}}
+</style>
+<main>
+<header>
+<div><small>종족 랜덤 디펜스　/　전장 그래픽 시안</small><h1>유성룡과 해일술사</h1></div>
+<div class="modes" role="group" aria-label="비교 방식">
+<button data-cut="100" aria-pressed="false">카툰풍</button><button data-cut="50" aria-pressed="true">겹쳐 보기</button><button data-cut="0" aria-pressed="false">실사풍</button>
+</div></header>
+<figure>
+<img alt="실사풍 그림에서 용족의 불타는 유성과 심해족의 파도가 부딪치는 장면" src="battle-realistic.png">
+<img id="ink" alt="같은 전투를 굵은 윤곽과 선명한 색으로 그린 카툰풍 그림" src="battle-cartoon.png">
+<div id="bar"></div>
+<input type="range" min="0" max="100" value="50" aria-label="카툰풍이 보이는 비율">
+</figure>
+<footer><b>카툰풍</b><span>그림 위에서 좌우로 드래그하거나 방향키로 비교하세요.</span><b>실사풍</b></footer>
+</main>
+<script>
+const fig = document.querySelector("figure"), bar = document.querySelector("#bar"), slider = document.querySelector("input");
+const modes = document.querySelectorAll("button");
+function draw(v) {
+  slider.value = v;
+  slider.setAttribute("aria-valuetext", "카툰풍 " + v + "%, 실사풍 " + (100 - v) + "%");
+  fig.style.setProperty("--cut", v + "%");
+  bar.hidden = v === 0 || v === 100;
+  for (const button of modes) {
+    const n = Number(button.dataset.cut);
+    button.setAttribute("aria-pressed", String(n === 50 ? v > 0 && v < 100 : v === n));
+  }
+}
+slider.oninput = () => draw(Number(slider.value));
+for (const button of modes) button.onclick = () => draw(Number(button.dataset.cut));
+draw(50);
+</script>
+</html>

@@ -1,0 +1,13 @@
+name = "race-defense-test"
+main = "server/cloudflare.mjs"
+compatibility_date = "2026-01-01"
+workers_dev = true
+
+[assets]
+directory = "./.cf-public"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "race-defense-test-rooms"
+database_id = "REPLACE_WITH_NEW_D1_DATABASE_ID"
+migrations_dir = "server/drizzle"

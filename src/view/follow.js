@@ -22,7 +22,8 @@ export class Follow {
 
   // 싸우는 유닛들의 한가운데. 싸움이 없으면 앞장선 우리 유닛, 그것도 없으면 앞장선 적, 아무도 없으면 우리 탑이다.
   // 승패가 났으면 무너지는 탑이다
-  find({ battle, tick, winner }, me) {
+  find({ battle, tick, winner, triangle }, me) {
+    if (triangle) return 0;
     const out = me === 0 ? 1 : -1; // 규칙의 x에 곱하면 화면의 x가 된다
     if (winner >= 0) return winner === me ? TOWER_X : -TOWER_X;
     const { id, side, x, struckAt } = battle;
@@ -43,6 +44,12 @@ export class Follow {
 
   // 화면을 그릴 때마다 부른다. 확대해서 보는 동안에는 움직이지 않는다
   step(camera, match, me, seconds) {
+    if (match.triangle) {
+      // 단일 전장에서는 교전 위치에 따라 화면을 옮기지 않는다. 직접 확대하거나 끌면 그대로 둔다.
+      this.spot = this.#aim = 0;
+      if (this.on && camera.zoom === 1) camera.slideTo(0);
+      return;
+    }
     const { reach } = camera;
     const within = (x) => Math.min(reach, Math.max(-reach, x));
     const ended = match.winner >= 0;

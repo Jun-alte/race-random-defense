@@ -9,7 +9,7 @@ import { Sound } from '../src/view/sound.js';
 
 {
   const RATE = 44100;
-  const NAMES = ['pick', 'rare', 'legend', 'place', 'move', 'merge', 'mine', 'hire', 'upgrade', 'deny', 'start', 'win', 'lose'];
+  const NAMES = ['pick', 'rare', 'legend', 'place', 'move', 'mine', 'hire', 'upgrade', 'deny', 'start', 'win', 'lose'];
   const lines = [];
   const pictures = [];
   const show = (id, text) => { document.getElementById(id).textContent = text; };

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>공격음 도감 · 종족 랜덤 디펜스</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #102923; color: #fdf7e6; font: 15px/1.5 "Malgun Gothic", system-ui, sans-serif; }
+main { width: min(1160px, 96%); margin: auto; padding: 24px 10px 32px; }
+header { display: flex; gap: 16px; justify-content: space-between; align-items: center; flex-wrap: wrap; margin-bottom: 20px; }
+h1, h2, p { margin: 0; }
+h1 { font-size: 28px; letter-spacing: -.05em; }
+p { color: #b4cfc5; }
+#out { font-weight: 700; color: #ffcf60; font-variant-numeric: tabular-nums; }
+#out[data-state=pass] { color: #91e6b6; }
+#out[data-state=fail] { color: #ffada0; }
+#races { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(345px, 100%), 1fr)); gap: 14px; }
+section { background: #1c4036; border-radius: 14px; padding: 14px; }
+h2 { font-size: 17px; border-left: 4px solid var(--tone); padding-left: 9px; margin: 0 0 12px 2px; }
+.units { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+button { appearance: none; display: flex; align-items: center; gap: 6px; min-height: 42px; padding: 6px 8px; border: 0; border-radius: 7px; background: #102e28; color: #fdf7e6; font: inherit; font-weight: 600; font-size: 14px; cursor: pointer; }
+button::before { content: ''; border-left: 7px solid var(--tone); border-block: 5px solid transparent; }
+button:hover, button:focus-visible { background: #31564b; }
+button:focus-visible { outline: 2px solid #ffcf60; }
+button[data-state=fail] { box-shadow: inset 0 0 0 2px #ff8f80; }
+button.current { color: #222b23; background: #ffcf60; }
+button.current::before { border-left-color: currentColor; }
+canvas { width: 28px; height: 18px; margin-left: auto; color: var(--tone); }
+button.current canvas { filter: brightness(.32); }
+#playing { font-size: 14px; margin-top: 12px; }
+@media (max-width: 390px) { canvas { display: none; } button { font-size: 13px; } }
+</style>
+<main>
+  <header>
+    <div><h1>공격음 도감</h1><p>유닛을 누르면 공격음만 한 번 재생합니다.</p></div>
+    <output id="out">파형 검사 준비 중</output>
+  </header>
+  <div id="races"></div>
+  <p id="playing" role="status"></p>
+</main>
+<script type="module" src="attacks.js"></script>
+</html>
