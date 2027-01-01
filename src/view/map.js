@@ -53,7 +53,7 @@ export class FieldMap {
   }
 
   // view는 지금 화면에 보이는 땅의 네 귀퉁이 { x, y }다. 왼쪽 위부터 시계 방향으로 적는다. aiming이면 우리 폭탄이 닿는 곳을 붉게 칠한다
-  draw(match, me, view, now, aiming) {
+  draw(match, me, view, now, aiming, deck = false) {
     const seen = match.triangle
       ? [match.player, match.enemy, aiming, ...view.map(({ x, y }) => [x.toFixed(1), y.toFixed(1)])].join()
       : view.map(({ x }) => x.toFixed(1)).join();
@@ -76,7 +76,7 @@ export class FieldMap {
     if (match.triangle) {
       const px = x => ((x / MAP_TRIO_EDGE + 1) / 2) * width;
       const py = y => ((y / HALF_DEPTH + 1) / 2) * height;
-      this.#drawTrio(match, now, aiming, px, py);
+      this.#drawTrio(match, now, aiming, px, py, deck);
       this.#frame(view, px, py);
       return;
     }
@@ -85,7 +85,7 @@ export class FieldMap {
     const { halfDepth, laneWidth, laneY } = match.battle.field ?? DUEL_FIELD;
     const py = (y) => ((y / halfDepth + 1) / 2) * height;
     const { battle } = match;
-    pen.fillStyle = MAP_COLORS.field;
+    pen.fillStyle = deck ? '#304055' : MAP_COLORS.field;
     pen.fillRect(0, 0, width, height);
     MAP_SIDES.forEach(({ land, wall }, k) => {
       const way = k === 0 ? -1 : 1;
@@ -151,12 +151,12 @@ export class FieldMap {
     pen.restore();
   }
 
-  #drawTrio({ trio, player, enemy }, now, aiming, px, py) {
+  #drawTrio({ trio, player, enemy }, now, aiming, px, py, deck) {
     const pen = this.#pen;
     const { battle, sides, alive } = trio;
     const width = this.#width, height = this.#height;
     pen.save();
-    pen.fillStyle = '#274f42';
+    pen.fillStyle = deck ? '#263448' : '#274f42';
     pen.fillRect(0, 0, width, height);
     pen.lineCap = 'round';
     const line = (x, y, xx, yy, color, thick) => {

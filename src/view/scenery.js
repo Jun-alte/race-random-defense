@@ -1,6 +1,8 @@
 // 장면에만 쓰는 지형, 그리고 납작하게 누른 받침대. 규칙과는 상관없다.
 
 import { buildFort } from './fort.js';
+import { BASTION_MODELS } from './bastion.js';
+import { shipRail } from './starship.js';
 import { BASE_BACK, BASE_HALF, BASE_HEIGHT, CLIFF, YARD_DEPTH, YARD_X, YARD_Z } from './layout.js';
 import { buildModel } from './models.js';
 import { VERTEX_FLOATS, seededRandom } from './shape.js';
@@ -23,6 +25,9 @@ function press(model, k) {
 
 // 'low-모델'은 누른 모델, 성벽과 탑의 이름은 fort.js에 있고, 나머지는 유닛과 건물의 모델이다
 export function buildScenery(name) {
+  if (name === 'ship-rail') return shipRail();
+  const fixture = BASTION_MODELS.get(name);
+  if (fixture) return fixture();
   return name.startsWith('low-') ? press(buildModel(name.slice(4)), LOW) : buildFort(name) ?? buildModel(name);
 }
 
@@ -41,11 +46,11 @@ export function buildTerrain() {
     const size = Math.hypot(...n) || 1;
     for (const p of [a, b, c]) data.push(...p, n[0] / size, n[1] / size, n[2] / size, paint);
   };
-  const flat = (y, z0, z1, paint = 0) => {
-    triangle([-260, y, z1], [260, y, z1], [260, y, z0], paint);
-    triangle([-260, y, z1], [260, y, z0], [-260, y, z0], paint);
+  const flat = (y, z0, z1, paint = 0, width = 260) => {
+    triangle([-width, y, z1], [width, y, z1], [width, y, z0], paint);
+    triangle([-width, y, z1], [width, y, z0], [-width, y, z0], paint);
   };
-  flat(0, -260, 260); // 전투 화면
+  flat(0, -900, 900, 0, 1200); // 가로로 긴 창과 팀전에서도 함선 바깥의 우주까지 덮는다.
   flat(0, CLIFF, 260, -3); // 기지 절벽 아래의 풀밭
   flat(BASE_HEIGHT, -260, CLIFF);
 

@@ -25,6 +25,8 @@ const LOCAL_SIGHT = 11; // 먼저 가까운 적부터 찾고, 야전에서는 �
 export const SPLASH_SHARE = 0.6; // 범위 공격에 휘말린 적이 받는 피해 비율
 const MIN_DAMAGE = 0.25; // 방어력이 아무리 높아도 이 비율만큼은 다친다
 const SPREAD = 0.25; // 나아가는 동안 한산한 쪽으로 비켜 가는 정도. 크면 줄을 고르는 뜻이 흐려진다
+const FLANK_RESPONSE = 0.18; // 매 틱 원하는 우회 방향으로 남은 차이의 18%만큼 선회
+const SETTLE_STEP = 0.1; // 한 틱 이동 거리의 제곱이 이보다 작을 때만 아군 사이의 떨림을 줄인다.
 const GATE_DEPTH = 3; // 전장의 끝에서 이만큼까지가 비어야 다음 유닛이 나온다
 const NARROWS = 3.5; // 성벽에서 이만큼 떨어진 곳부터 성문이나 뚫린 자리로 모여든다
 const NO_WALLS = [0, 1].map(() => new Array(ROWS).fill(0)); // 싸움만 따로 시험할 때
@@ -47,7 +49,7 @@ export const BLINK_OFFSETS = [[1, 0], [0.71, 0.71], [0, 1], [0, -1], [0.71, -0.7
 const unitLifetime = type => type === RISEN ? RISEN_TICKS : UNIT_LIFETIME;
 
 // 저장할 유닛의 값. 지난 위치와 공격한 때처럼 화면에만 쓰는 값은 뺀다.
-const TACTICS = ['stealthAt', 'hitNo', 'moveUntil', 'moveReady', 'airborne', 'landUntil', 'tide'];
+const TACTICS = ['stealthAt', 'hitNo', 'moveUntil', 'moveReady', 'airborne', 'landUntil', 'tide', 'flank'];
 const SAVED = [
   ...TACTICS,
   'id', 'type', 'side', 'x', 'y', 'hp', 'maxHp', 'boost', 'haste', 'chills', 'coldUntil', 'healedUntil', 'cool', 'target',
@@ -96,6 +98,7 @@ export class Battle {
     this.hitNo = ints(); // 유닛을 공격한 횟수
     this.moveUntil = ints(); // 돌진 또는 후퇴 종료 시각
     this.moveReady = ints(); // 다음 기동 가능 시각
+    this.flank = floats(); // 진행 축에 수직인 우회 방향과 세기
     this.cool = ints(); // 다음 공격까지 남은 틱
     this.target = ints(); // 노리는 적의 자리. 없으면 -1
     this.targetId = ints();
@@ -151,6 +154,7 @@ export class Battle {
     this.coldUntil[i] = 0;
     this.healedUntil[i] = 0;
     this.hitNo[i] = this.moveUntil[i] = this.moveReady[i] = 0;
+    this.flank[i] = 0;
     this.cool[i] = 0;
     this.target[i] = -1;
     this.targetId[i] = 0;
@@ -585,7 +589,7 @@ export class Battle {
     } else {
       // 곧장 나아가며 한산한 쪽으로 조금씩 퍼진다
       mx = ahead;
-      my = marching ? 0 : SPREAD * this.openSide(i);
+      my = marching || front > WALL - SIEGE_RANGE ? 0 : SPREAD * this.openSide(i);
     }
 
     const fighting = gap <= FORMATION_DISTANCE || past || (front > WALL - SIEGE_RANGE && this.walls[1 - side][this.field.rowAt(py)] > 0);
@@ -616,6 +620,7 @@ export class Battle {
     let sy = 0;
     const planted = fighting && !mx && !my;
     let jammed = false; // 바로 앞이 같은 편에게 막혔는지
+    let touchingEnemy = false;
     for (let s = 0; s < this.counts.length; s++) {
       if (marching && s === side) continue;
       // 같은 편끼리 타원형으로 여유를 둔다. 적과 맞닿는 거리와 무기 사거리는 그대로 둔다.
@@ -634,6 +639,7 @@ export class Battle {
           const reach = r + radii[other];
           const d2 = (dx * widthScale) ** 2 + (dy * depthScale) ** 2;
           if (d2 >= reach * reach) continue;
+          if (s !== side) touchingEnemy = true;
           if (d2 < 1e-6) {
             if ((i + j) % 2) sx += i < j ? -0.12 : 0.12;
             else sy += i < j ? -0.12 : 0.12;
@@ -650,36 +656,41 @@ export class Battle {
         }
       }
     }
+    let desired = 0;
     if (jammed) {
       // 목표를 향하는 축에 수직인 양쪽 중 비어 있는 쪽으로 돌아간다.
       // 정확히 일렬로 선 경우에는 유닛 번호에 따라 양쪽으로 나눈다.
       if (fighting) {
         const lateral = mx * sy - my * sx;
         const open = Math.abs(mx) > Math.abs(my) ? mx * this.openSide(i, true) : 0;
-        const turn = Math.sign(open || lateral) || (id[i] % 2 ? 1 : -1);
-        const forward = approach ? 0.8 : 0.56;
-        const across = turn * (approach ? 0.6 : 0.82);
-        const along = mx;
-        mx = forward * along - across * my;
-        my = forward * my + across * along;
+        desired = Math.sign(open || lateral || this.flank[i]) || (id[i] % 2 ? 1 : -1);
       } else {
         const open = this.openSide(i) || (id[i] % 2 ? 1 : -1);
-        if (approach) {
-          const turn = (open > 0 ? 0.6 : -0.6) * (mx < 0 ? -1 : 1);
-          const along = mx;
-          mx = 0.8 * along - turn * my;
-          my = 0.8 * my + turn * along;
-        } else {
-          mx = 0;
-          my = open > 0 ? 0.8 : -0.8;
-        }
+        desired = Math.sign(open) * (mx < 0 ? -1 : 1);
       }
+    }
+    // 아군이 모눈 경계를 넘을 때마다 좌우로 급선회하지 않도록 우회량을 연속적으로 바꾼다.
+    const last = this.flank[i];
+    if ((!mx && !my) || marching) this.flank[i] = 0;
+    else if (desired || last) {
+      const turn = last + (desired - last) * FLANK_RESPONSE;
+      this.flank[i] = Math.abs(turn) < 0.01 ? 0 : turn;
+      const forward = jammed ? (approach ? 0.8 : fighting ? 0.56 : 0) : 1;
+      const across = turn * (approach ? 0.6 : 0.82);
+      const along = mx;
+      mx = forward * along - across * my;
+      my = forward * my + across * along;
     }
     const shove = Math.sqrt(sx * sx + sy * sy);
     const cap = fighting ? 0.75 : 0.30;
     const ease = 0.6 * cap / Math.max(cap, shove);
-    this.newX[i] = px + mx * speed + sx * ease;
-    this.newY[i] = py + my * speed + sy * ease;
+    const vx = mx * speed + sx * ease;
+    const vy = my * speed + sy * ease;
+    // 밀집한 후열의 미세한 왕복만 줄인다. 적과 겹치거나 전선에 합류하는 중에는 지체하지 않는다.
+    const settle = fighting && jammed && !approach && !touchingEnemy
+      ? Math.min(1, 0.3 + 0.7 * (vx * vx + vy * vy) / SETTLE_STEP) : 1;
+    this.newX[i] = px + vx * settle;
+    this.newY[i] = py + vy * settle;
   }
 
   // 아군은 자기 성의 중앙 통로를 직진한다. 적의 성벽과 탑은 그대로 막힌다.

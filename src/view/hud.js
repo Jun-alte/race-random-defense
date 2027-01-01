@@ -268,7 +268,7 @@ export class Hud {
       card.dataset.race = race;
       const star = (rank) => rank.find((kind) => MENU_STARS.includes(UNITS[kind].model)) ?? rank[0];
       const lineup = [UNITS[star(kinds[2])].model, MENU_HERO[race], UNITS[star(kinds[3])].model];
-      this.#paint(card.querySelector('img'), paperOf(race), renderer.portrait(lineup, 0, 640, many ? 250 : 360, paperOf(race)));
+      card.querySelector('img').src = renderer.portrait(lineup, 0, 640, many ? 250 : 360, paperOf(race), true);
       card.querySelector('b span').textContent = name;
       card.querySelector('small').textContent = rule;
       const last = (name.charCodeAt(name.length - 1) - 0xac00) % 28; // 끝 글자의 받침. 0은 없음, 8은 ㄹ
@@ -599,11 +599,11 @@ export class Hud {
     const { toFight } = this.#at;
     if (camera.view !== 'battle') {
       toFight.hidden = true;
-      this.#map.draw(match, side, [], now, aiming);
+      this.#map.draw(match, side, [], now, aiming, camera.deck);
       return;
     }
     const view = camera.corners();
-    this.#map.draw(match, side, view, now, aiming);
+    this.#map.draw(match, side, view, now, aiming, camera.deck);
     const [left, right] = [Math.max(view[0].x, view[3].x), Math.min(view[1].x, view[2].x)];
     let way = '';
     if (fight !== null && fight < left + OFF_SCREEN && (camera.zoom > 1 || camera.slide > -camera.reach)) way = 'left';

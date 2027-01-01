@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>종족 랜덤 디펜스</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%2312273d' stroke='%23ecbd63' stroke-width='2' d='M3 5L16 2L29 5V15Q29 24 16 30Q3 24 3 15Z'/%3E%3Cpath fill='%2362e6fa' d='M16 6L19 13L25 15L19 17L16 24L13 17L7 15L13 13Z'/%3E%3C/svg%3E">
 <meta name="claude:search" content="종족을 골라 컴퓨터나 같은 링크를 연 사람과 겨루는 3D 웹 디펜스 게임이다. 종족마다 열네 가지인 건물 가운데 원하는 것을 골라 기지에 짓고, 광산에서 골드를 벌어 수백 명의 군대로 상대의 성벽과 탑을 무너뜨린다. 초록 게임 테이블 위에서 로우폴리 장난감 병사들이 싸우는 모습이고, 캐슬 파이트와 랜덤 디펜스를 섞은 방식이다.">
 <meta name="description" content="종족을 골라 건물을 지으면 수백 명의 유닛이 쏟아져 나와 맞붙는 3D 웹 게임. 설치 없이 브라우저에서 바로 합니다.">
 <!-- 공개 페이지(dev/pages.ps1)의 주소를 메신저로 보냈을 때 함께 뜨는 글과 그림 -->
@@ -824,8 +825,10 @@ body[data-view=battle] #purse p { display: block; }
 #teamOptions b { font-size:14px; margin:0 4px; }
 #teamOptions select { font:inherit; font-size:14px; color:#fff; background:#285244; border:1px solid #538170; min-height:34px; border-radius:7px; padding:0 4px; }
 #teamOptions p { color:#d5ddd9; font-size:13px; align-self:center; flex:1 1 225px; }
-#views #fxLevel { display:none; background:#143d38; border:1px solid #4c8276; color:#cfebe1; padding:0 11px; font-size:13px; }
-body[data-view=battle] #views #fxLevel { display:block; }
+#views :is(#fxLevel,#terrain) { display:none; background:#143d38; border:1px solid #4c8276; color:#cfebe1; padding:0 11px; font-size:13px; }
+body[data-view=battle] #views :is(#fxLevel,#terrain) { display:block; }
+body[data-view=battle] #views { flex-wrap:wrap; }
+@media(max-width:1040px){body[data-view=battle] #views > span { display:none; }}
 #views #teamStrip { display:grid; grid-template:"allies turn" "enemies turn" / auto max-content; align-items:center; gap:1px 5px; font-size:13px; font-weight:700; line-height:1.35; font-variant-numeric:tabular-nums; }
 #teamStrip i { grid-area:allies; display:flex; gap:2px; font-style:normal; color:#a9d6ff; }
 #teamStrip i:last-child { grid-area:enemies; color:#ffc1a4; }
@@ -952,10 +955,89 @@ body[data-view=home] #views { flex-wrap: wrap; }
   .base > b { font-size:10px; }
   .guardian { font-size:10px; gap:2px; }
 }
+/* 흑청색 금속과 황동을 쓴 지휘 화면. 기존 버튼 순서와 전장 좌표는 그대로 둔다. */
+:root {
+  --felt: #102538; --felt-low: #081725; --felt-high: #243f52; --felt-off: #1a3040;
+  --felt-text: #bfd1d6; --gold: #f4c66a; --gold-low: #ab6b24;
+}
+#viewShade { position:fixed; inset:0; pointer-events:none;
+  background: radial-gradient(ellipse 82% 94% at 50% 45%,transparent 48%,#01162747 92%,#02122278); }
+#tray, #status, #menu {
+  background: radial-gradient(ellipse at top left, #21546759, transparent 56%),
+    linear-gradient(120deg,#102739fc,#0a1b29fc 70%,#102c39fc);
+}
+#tray { box-shadow: 0 1px #d0a967,0 6px 20px #04111875; }
+#status, #menu { box-shadow: 0 -1px #e0b365,0 -5px 22px #03111970,inset 0 2px #fff3; }
+#menu { background-color:#081927; }
+#intro { align-items:center; text-align:center; padding: 0 8px 0 0; }
+#intro h1 { font-size: clamp(24px,2.26vw,38px); letter-spacing:-.045em; color:#ffe5a2; text-shadow:0 2px 0 #603b22,0 5px 13px #000a; }
+#intro p { font-size:14px; line-height:1.65; padding:4px 8px; }
+#intro nav { width:100%; }
+.warCrest { display:block; width:clamp(145px,16vw,218px); height:clamp(66px,10.4vh,108px); margin: 3px auto; filter:drop-shadow(0 4px 6px #0008); }
+#intro nav button, #menu button, #rivalPicks label, #sound, #showMenu, #meter, #views button {
+  border-radius: 7px;
+}
+#intro nav button, #intro nav a, #sound, #showMenu, #views button:not([aria-pressed=true]) {
+  box-shadow: inset 0 0 0 1px #afd9e32e, inset 0 1px 0 #ffffff0f,0 2px 3px #0003;
+}
+#intro nav #savedGame, #menu #roomOpen, #races .race:not(:disabled) strong, #views button[aria-pressed=true] {
+  background: linear-gradient(#ffdf8c,#e7a84a);
+  color:#362411; box-shadow: inset 0 1px #fff0ba, inset 0 -3px #a86922,0 2px 6px #020a1888;
+}
+#intro nav button:hover, #rivals button:hover, #showMenu:hover, #views button:not(:disabled):hover { filter:brightness(1.15); }
+#races .race { --hue: 197; position:relative; isolation:isolate; color:#f9f0d9;
+  background: radial-gradient(ellipse 85% 65% at 48% 7%, hsl(var(--hue) 47% 35%),transparent),
+    linear-gradient(#142e42,#0e2230);
+  outline:1px solid #92c4ca4a; outline-offset:-1px; box-shadow:inset 0 2px hsl(var(--hue) 54% 69% / .7),0 3px 8px #020e1d7a;
+  transition: translate .14s, box-shadow .14s;
+}
+#races .race[data-race=undead] { --hue:259; }
+#races .race[data-race=machine] { --hue:30; }
+#races .race[data-race=kingdom] { --hue:218; }
+#races .race[data-race=plant] { --hue:120; }
+#races .race[data-race=monster] { --hue:7; }
+#races .race[data-race=alien] { --hue:283; }
+#races .race[data-race=deep] { --hue:173; }
+#races .race:disabled { --hue:212; background:linear-gradient(#263646,#102130); }
+#races .race:not(:disabled):is(:hover,:focus-visible) {
+  outline:2px solid #ffdc89; outline-offset:-2px;
+  box-shadow: inset 0 0 20px #f8c06524,0 6px 18px #031219aa;
+}
+#races .race img { object-fit:contain; filter:drop-shadow(0 4px 3px #0009); transition:transform .22s; pointer-events:none; }
+#races .race:not(:disabled):hover img { transform:scale(1.06); }
+#races .race small, #races .race i { color:#cad9df; }
+#races .race b { text-shadow:0 2px 5px #07111c; }
+#races .race strong { border-radius:5px; }
+#intro nav #coopOpen { color:#062827; background:linear-gradient(135deg,#9dedd8,#5ecab9); }
+#status .base b, #purse { color:#ffe4a5; }
+#cards .card:not([aria-pressed=true]), .arm:not(:hover) { box-shadow:inset 0 1px #fff6,inset 0 -2px #08162335; }
+#cards .card, .arm { border-radius:5px; }
+.coin { background:radial-gradient(circle at 36% 26%,#fff5bc,#ffc747 41%,#ba6e1e 76%); box-shadow:inset 0 0 0 .09em #eaa838,0 1px 2px #160b004f; }
+#showMenu, #meter, #sound { background:#0a1c2ce8; border:1px solid #e6c27a69; }
+@media (min-width:1060px) {
+  #races.many { grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+  #races.many .race {grid-template: auto auto minmax(0,1fr) / minmax(0,1fr) auto; gap:5px; padding:0 11px 10px;}
+  #races.many .race img { grid-area:1 / 1 / 2 / -1; width:100%; height:clamp(60px,10vh,114px); margin:3px 0 0; }
+  #races.many .race b { grid-area:2 / 1; font-size:clamp(16px,1.48vw,21px); }
+  #races.many .race strong { grid-area:2 / 2; min-width:56px; min-height:31px; font-size:13px; }
+  #races.many .race small { grid-area:3 / 1 / 4 / -1; font-size:13px; line-height:1.41; }
+  #races .race::before { content:""; position:absolute; width:62%; height:46%; left:19%; top:2%; z-index:-1;
+    background: repeating-conic-gradient(from 5deg, #fff1 0 8deg, transparent 9deg 24deg);
+    mask-image:radial-gradient(ellipse,#000 6%,transparent 71%); }
+}
+@media (max-width:1059px), (max-height:655px) {
+  #intro .warCrest { display:none; }
+  #intro { align-items:stretch; padding:0; text-align:left; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #races .race:not(:disabled):hover {translate:none;}
+  #races .race:not(:disabled):hover img {transform:none;}
+}
 </style>
 </head>
 <body data-mode="loading">
 <canvas id="view"></canvas>
+<div id="viewShade" aria-hidden="true"></div>
 <div id="marks" aria-hidden="true"></div>
 <aside id="enemyInfo" aria-label="상대 유닛 정보" hidden></aside>
 
@@ -1006,6 +1088,7 @@ body[data-view=home] #views { flex-wrap: wrap; }
       <button type="button" id="shiftFront" aria-keyshortcuts="D ArrowRight" title="내 배치 전체를 오른쪽으로 한 칸 이동 (D 또는 오른쪽 방향키)" disabled>전체 앞으로 <kbd>D</kbd></button>
     </div>
     <button type="button" id="fxLevel" aria-keyshortcuts="V" title="전투 효과 변경 (V)">효과 최대</button>
+    <button type="button" id="terrain" title="숲 전장으로 변경">전장 · 함선</button>
     <div id="teamStrip" hidden title="출전 순서와 아군 건물 수"><i role="group" aria-label="아군"></i><b></b><i role="group" aria-label="적군"></i></div>
     <div id="frontBar" role="group" aria-label="상대 선택" hidden></div>
     <section id="minePanel" aria-label="광산 관리">
@@ -1053,6 +1136,25 @@ body[data-view=home] #views { flex-wrap: wrap; }
 </footer>
 <main id="menu">
   <div id="intro">
+    <svg class="warCrest" viewBox="0 0 230 108" aria-hidden="true">
+      <defs>
+        <linearGradient id="gilt" x1="0" y1="0" x2="0.32" y2="1">
+          <stop stop-color="#fff1ae"/><stop offset=".52" stop-color="#e6ad50"/><stop offset="1" stop-color="#9c5825"/>
+        </linearGradient>
+        <g id="pinion">
+          <path fill="url(#gilt)" d="M92 39 16 14 32 36 91 49ZM87 52 32 39 48 56 93 61ZM92 65 48 60 65 73 98 72ZM98 76 67 77 85 85 102 82Z"/>
+          <path d="M85 39 24 19 36 30Z M81 53 41 43 51 51Z" fill="#ffe595"/>
+        </g>
+      </defs>
+      <circle cx="115" cy="51" r="45" stroke="#b18443" fill="none" stroke-width="1"/>
+      <circle cx="115" cy="51" r="41" stroke="#d9af73" fill="none" stroke-width="2" stroke-dasharray="1 6.16"/>
+      <use href="#pinion"/><use href="#pinion" transform="translate(230 0) scale(-1 1)"/>
+      <path fill="#0a1c2c" stroke="url(#gilt)" stroke-width="5" d="M115 19 150 32 146 65 115 99 84 65 80 32Z"/>
+      <path fill="#1b5664" d="M115 26 143 36 140 62 115 89 90 62 87 36Z"/>
+      <path fill="#12354b" d="M115 26 143 36 140 62 115 89Z"/>
+      <path fill="url(#gilt)" d="M115 3 130 29 115 22 100 29Z M115 32 121 49 140 54 121 60 115 82 109 60 90 54 109 49Z"/>
+      <path fill="#9af8dc" d="M115 41 122 54 115 69 108 54Z"/><path fill="#16bdb9" d="M115 41 122 54 115 69Z"/>
+    </svg>
     <h1>종족 랜덤 디펜스</h1>
     <p>탱커, 딜러, 힐러를 골라 배치하세요. 전투 화면에서 출전한 유닛을 따라갈 수 있습니다. 마지막까지 내 탑을 지키면 이깁니다.</p>
     <nav>
@@ -2534,6 +2636,8 @@ const LOCAL_SIGHT = 11; // 먼저 가까운 적부터 찾고, 야전에서는 �
 const SPLASH_SHARE = 0.6; // 범위 공격에 휘말린 적이 받는 피해 비율
 const MIN_DAMAGE = 0.25; // 방어력이 아무리 높아도 이 비율만큼은 다친다
 const SPREAD = 0.25; // 나아가는 동안 한산한 쪽으로 비켜 가는 정도. 크면 줄을 고르는 뜻이 흐려진다
+const FLANK_RESPONSE = 0.18; // 매 틱 원하는 우회 방향으로 남은 차이의 18%만큼 선회
+const SETTLE_STEP = 0.1; // 한 틱 이동 거리의 제곱이 이보다 작을 때만 아군 사이의 떨림을 줄인다.
 const GATE_DEPTH = 3; // 전장의 끝에서 이만큼까지가 비어야 다음 유닛이 나온다
 const NARROWS = 3.5; // 성벽에서 이만큼 떨어진 곳부터 성문이나 뚫린 자리로 모여든다
 const NO_WALLS = [0, 1].map(() => new Array(ROWS).fill(0)); // 싸움만 따로 시험할 때
@@ -2556,7 +2660,7 @@ const BLINK_OFFSETS = [[1, 0], [0.71, 0.71], [0, 1], [0, -1], [0.71, -0.71], [-1
 const unitLifetime = type => type === RISEN ? RISEN_TICKS : UNIT_LIFETIME;
 
 // 저장할 유닛의 값. 지난 위치와 공격한 때처럼 화면에만 쓰는 값은 뺀다.
-const TACTICS = ['stealthAt', 'hitNo', 'moveUntil', 'moveReady', 'airborne', 'landUntil', 'tide'];
+const TACTICS = ['stealthAt', 'hitNo', 'moveUntil', 'moveReady', 'airborne', 'landUntil', 'tide', 'flank'];
 const SAVED = [
   ...TACTICS,
   'id', 'type', 'side', 'x', 'y', 'hp', 'maxHp', 'boost', 'haste', 'chills', 'coldUntil', 'healedUntil', 'cool', 'target',
@@ -2605,6 +2709,7 @@ class Battle {
     this.hitNo = ints(); // 유닛을 공격한 횟수
     this.moveUntil = ints(); // 돌진 또는 후퇴 종료 시각
     this.moveReady = ints(); // 다음 기동 가능 시각
+    this.flank = floats(); // 진행 축에 수직인 우회 방향과 세기
     this.cool = ints(); // 다음 공격까지 남은 틱
     this.target = ints(); // 노리는 적의 자리. 없으면 -1
     this.targetId = ints();
@@ -2660,6 +2765,7 @@ class Battle {
     this.coldUntil[i] = 0;
     this.healedUntil[i] = 0;
     this.hitNo[i] = this.moveUntil[i] = this.moveReady[i] = 0;
+    this.flank[i] = 0;
     this.cool[i] = 0;
     this.target[i] = -1;
     this.targetId[i] = 0;
@@ -3094,7 +3200,7 @@ class Battle {
     } else {
       // 곧장 나아가며 한산한 쪽으로 조금씩 퍼진다
       mx = ahead;
-      my = marching ? 0 : SPREAD * this.openSide(i);
+      my = marching || front > WALL - SIEGE_RANGE ? 0 : SPREAD * this.openSide(i);
     }
 
     const fighting = gap <= FORMATION_DISTANCE || past || (front > WALL - SIEGE_RANGE && this.walls[1 - side][this.field.rowAt(py)] > 0);
@@ -3125,6 +3231,7 @@ class Battle {
     let sy = 0;
     const planted = fighting && !mx && !my;
     let jammed = false; // 바로 앞이 같은 편에게 막혔는지
+    let touchingEnemy = false;
     for (let s = 0; s < this.counts.length; s++) {
       if (marching && s === side) continue;
       // 같은 편끼리 타원형으로 여유를 둔다. 적과 맞닿는 거리와 무기 사거리는 그대로 둔다.
@@ -3143,6 +3250,7 @@ class Battle {
           const reach = r + radii[other];
           const d2 = (dx * widthScale) ** 2 + (dy * depthScale) ** 2;
           if (d2 >= reach * reach) continue;
+          if (s !== side) touchingEnemy = true;
           if (d2 < 1e-6) {
             if ((i + j) % 2) sx += i < j ? -0.12 : 0.12;
             else sy += i < j ? -0.12 : 0.12;
@@ -3159,36 +3267,41 @@ class Battle {
         }
       }
     }
+    let desired = 0;
     if (jammed) {
       // 목표를 향하는 축에 수직인 양쪽 중 비어 있는 쪽으로 돌아간다.
       // 정확히 일렬로 선 경우에는 유닛 번호에 따라 양쪽으로 나눈다.
       if (fighting) {
         const lateral = mx * sy - my * sx;
         const open = Math.abs(mx) > Math.abs(my) ? mx * this.openSide(i, true) : 0;
-        const turn = Math.sign(open || lateral) || (id[i] % 2 ? 1 : -1);
-        const forward = approach ? 0.8 : 0.56;
-        const across = turn * (approach ? 0.6 : 0.82);
-        const along = mx;
-        mx = forward * along - across * my;
-        my = forward * my + across * along;
+        desired = Math.sign(open || lateral || this.flank[i]) || (id[i] % 2 ? 1 : -1);
       } else {
         const open = this.openSide(i) || (id[i] % 2 ? 1 : -1);
-        if (approach) {
-          const turn = (open > 0 ? 0.6 : -0.6) * (mx < 0 ? -1 : 1);
-          const along = mx;
-          mx = 0.8 * along - turn * my;
-          my = 0.8 * my + turn * along;
-        } else {
-          mx = 0;
-          my = open > 0 ? 0.8 : -0.8;
-        }
+        desired = Math.sign(open) * (mx < 0 ? -1 : 1);
       }
+    }
+    // 아군이 모눈 경계를 넘을 때마다 좌우로 급선회하지 않도록 우회량을 연속적으로 바꾼다.
+    const last = this.flank[i];
+    if ((!mx && !my) || marching) this.flank[i] = 0;
+    else if (desired || last) {
+      const turn = last + (desired - last) * FLANK_RESPONSE;
+      this.flank[i] = Math.abs(turn) < 0.01 ? 0 : turn;
+      const forward = jammed ? (approach ? 0.8 : fighting ? 0.56 : 0) : 1;
+      const across = turn * (approach ? 0.6 : 0.82);
+      const along = mx;
+      mx = forward * along - across * my;
+      my = forward * my + across * along;
     }
     const shove = Math.sqrt(sx * sx + sy * sy);
     const cap = fighting ? 0.75 : 0.30;
     const ease = 0.6 * cap / Math.max(cap, shove);
-    this.newX[i] = px + mx * speed + sx * ease;
-    this.newY[i] = py + my * speed + sy * ease;
+    const vx = mx * speed + sx * ease;
+    const vy = my * speed + sy * ease;
+    // 밀집한 후열의 미세한 왕복만 줄인다. 적과 겹치거나 전선에 합류하는 중에는 지체하지 않는다.
+    const settle = fighting && jammed && !approach && !touchingEnemy
+      ? Math.min(1, 0.3 + 0.7 * (vx * vx + vy * vy) / SETTLE_STEP) : 1;
+    this.newX[i] = px + vx * settle;
+    this.newY[i] = py + vy * settle;
   }
 
   // 아군은 자기 성의 중앙 통로를 직진한다. 적의 성벽과 탑은 그대로 막힌다.
@@ -4782,6 +4895,30 @@ class Plan {
   }
 }
 
+// #starship 링크에서만 쓰는 연습 경기. 일반 건설과 출전 규칙으로 첫 교전 직전까지 진행한다.
+
+function starshipDuel(level) {
+  const match = new Match(742, ['machine','undead']);
+  const formations = [
+    [['gunner',0,4],['bulwark',2,0],['titan',4,0],['drone',5,14],
+      ['gunner',6,6],['walker',7,0],['gunner',9,4]],
+    [['archer',0,5],['skeleton',2,7],['guard',2,0],['golem',4,0],
+      ['archer',5,5],['bat',6,14],['guard',7,0],['archer',9,4]],
+  ];
+  formations.forEach((formation, side) => {
+    const base = match.sides[side];
+    base.tier = TIER_COST.length;
+    base.gold = Infinity;
+    for (const [model,row,col] of formation) {
+      const kind = UNITS.findIndex(unit => unit.model === model);
+      if (!match.command(side,'build',kind,row*COLS+col)) throw new Error('연습 배치 오류 '+model);
+    }
+    base.gold = START_GOLD;
+  });
+  while (match.tick < 29.4*TICK_RATE) match.step();
+  return new LocalGame(match, new Bot(match,1,BOT_LEVELS[level]), {sandbox:true});
+}
+
 // 화면과 전투 규칙이 함께 쓰는 세 기지의 좌표. 각 탑에서 중앙으로 향한 축과 가로축이다.
 // 정삼각형의 세 꼭짓점을 쓴다. 동일 유닛의 중앙 도착 시간과 공성 거리가 같다.
 const TRI_X = 55.2;
@@ -5723,7 +5860,7 @@ class LocalTriangleGame extends LocalGame {
 
 
 // data.js의 숫자는 그대로 두고 계산하는 방법(battle.js, match.js)만 바꿨으면 하나 올린다
-const RULES_EDITION = 21;
+const RULES_EDITION = 22;
 
 const RULES_VERSION = Array.from(JSON.stringify([
   RULES_EDITION, PLAYABLE_RACES,
@@ -7437,6 +7574,7 @@ const ROOF = 4.2; // 건물의 키
 class Camera {
   constructor() {
     this.view = 'battle';
+    this.deck = true;
     this.triangle = false;
     this.field = DUEL_FIELD;
     this.width = 1;
@@ -7497,16 +7635,19 @@ class Camera {
       perspective(FIELD_OF_VIEW, this.width / this.height, distance / 4, distance * 3),
       lookAt(eye, [x, y, middle]),
     );
+    // 갑판 위쪽에는 행성의 지평선, 아래쪽에는 난간까지 담는다.
+    const orbit = !base && this.deck;
     if (!base && this.triangle) {
       // 위쪽 진영의 탑과 폭탄까지 화면 안에 넣는다. 줌한 뒤에는 좌우와 상하를 함께 이동한다.
-      const [, top] = projectPoint(matrix, 0, 12, TRI_BASES[0].y);
-      const [, bottom] = projectPoint(matrix, 0, 0, HALF_DEPTH + 1.5);
-      const [right] = projectPoint(matrix, TRI_X, 2, HALF_DEPTH);
+      const [, top] = orbit ? projectPoint(matrix, 0, 0, -HALF_DEPTH-14) : projectPoint(matrix, 0, 12, TRI_BASES[0].y);
+      const [, bottom] = projectPoint(matrix, 0, 0, HALF_DEPTH + (orbit ? 3.1 : 1.5));
+      const [right] = projectPoint(matrix, TRI_X+(orbit ? 2.6 : 0), 2, HALF_DEPTH);
       return { matrix, right, top, bottom };
     }
-    const front = base ? BASE_FRONT + 2 : this.field.halfDepth + 2.2;
+    const front = base ? BASE_FRONT + 2 : this.field.halfDepth + (orbit ? 3.1 : 2.2);
     const [, bottom] = projectPoint(matrix, x, y, front);
-    const [, top] = projectPoint(matrix, x, y + ROOF, base ? BASE_BACK - YARD_DEPTH : -this.field.halfDepth);
+    const [, top] = orbit ? projectPoint(matrix, x, 0, -this.field.halfDepth - 14*this.field.scale)
+      : projectPoint(matrix, x, y + ROOF, base ? BASE_BACK - YARD_DEPTH : -this.field.halfDepth);
     const [right] = projectPoint(matrix, x + (base ? (BASE_HALF - BASE_SPLIT) / 2 + 2 : 10), y + ROOF, front);
     return { matrix, right, top, bottom };
   }
@@ -7866,7 +8007,7 @@ class FieldMap {
   }
 
   // view는 지금 화면에 보이는 땅의 네 귀퉁이 { x, y }다. 왼쪽 위부터 시계 방향으로 적는다. aiming이면 우리 폭탄이 닿는 곳을 붉게 칠한다
-  draw(match, me, view, now, aiming) {
+  draw(match, me, view, now, aiming, deck = false) {
     const seen = match.triangle
       ? [match.player, match.enemy, aiming, ...view.map(({ x, y }) => [x.toFixed(1), y.toFixed(1)])].join()
       : view.map(({ x }) => x.toFixed(1)).join();
@@ -7889,7 +8030,7 @@ class FieldMap {
     if (match.triangle) {
       const px = x => ((x / MAP_TRIO_EDGE + 1) / 2) * width;
       const py = y => ((y / HALF_DEPTH + 1) / 2) * height;
-      this.#drawTrio(match, now, aiming, px, py);
+      this.#drawTrio(match, now, aiming, px, py, deck);
       this.#frame(view, px, py);
       return;
     }
@@ -7898,7 +8039,7 @@ class FieldMap {
     const { halfDepth, laneWidth, laneY } = match.battle.field ?? DUEL_FIELD;
     const py = (y) => ((y / halfDepth + 1) / 2) * height;
     const { battle } = match;
-    pen.fillStyle = MAP_COLORS.field;
+    pen.fillStyle = deck ? '#304055' : MAP_COLORS.field;
     pen.fillRect(0, 0, width, height);
     MAP_SIDES.forEach(({ land, wall }, k) => {
       const way = k === 0 ? -1 : 1;
@@ -7964,12 +8105,12 @@ class FieldMap {
     pen.restore();
   }
 
-  #drawTrio({ trio, player, enemy }, now, aiming, px, py) {
+  #drawTrio({ trio, player, enemy }, now, aiming, px, py, deck) {
     const pen = this.#pen;
     const { battle, sides, alive } = trio;
     const width = this.#width, height = this.#height;
     pen.save();
-    pen.fillStyle = '#274f42';
+    pen.fillStyle = deck ? '#263448' : '#274f42';
     pen.fillRect(0, 0, width, height);
     pen.lineCap = 'round';
     const line = (x, y, xx, yy, color, thick) => {
@@ -8110,6 +8251,7 @@ const SLING = 32;
 const SLING_STONE = 33;
 const SPIT_JAW = 34;
 const GUARDIAN_WING = 35; // 큰 날개를 천천히 펼친다.
+const PENNANT = 37; // 기둥에서 멀수록 바람에 더 크게 휘날린다.
 const GUARDIAN_LIMB = 36; // 팔이나 촉수의 뿌리에서 흔들린다.
 
 const VERTEX_FLOATS = 14; // 위치 3, 법선 3, 색 3, 칠 1, 회전축 3, 관절 1
@@ -9159,7 +9301,7 @@ class Hud {
       card.dataset.race = race;
       const star = (rank) => rank.find((kind) => MENU_STARS.includes(UNITS[kind].model)) ?? rank[0];
       const lineup = [UNITS[star(kinds[2])].model, MENU_HERO[race], UNITS[star(kinds[3])].model];
-      this.#paint(card.querySelector('img'), paperOf(race), renderer.portrait(lineup, 0, 640, many ? 250 : 360, paperOf(race)));
+      card.querySelector('img').src = renderer.portrait(lineup, 0, 640, many ? 250 : 360, paperOf(race), true);
       card.querySelector('b span').textContent = name;
       card.querySelector('small').textContent = rule;
       const last = (name.charCodeAt(name.length - 1) - 0xac00) % 28; // 끝 글자의 받침. 0은 없음, 8은 ㄹ
@@ -9490,11 +9632,11 @@ class Hud {
     const { toFight } = this.#at;
     if (camera.view !== 'battle') {
       toFight.hidden = true;
-      this.#map.draw(match, side, [], now, aiming);
+      this.#map.draw(match, side, [], now, aiming, camera.deck);
       return;
     }
     const view = camera.corners();
-    this.#map.draw(match, side, view, now, aiming);
+    this.#map.draw(match, side, view, now, aiming, camera.deck);
     const [left, right] = [Math.max(view[0].x, view[3].x), Math.min(view[1].x, view[2].x)];
     let way = '';
     if (fight !== null && fight < left + OFF_SCREEN && (camera.zoom > 1 || camera.slide > -camera.reach)) way = 'left';
@@ -10205,11 +10347,11 @@ function machineBase(s, level) {
 }
 
 // 검은 관절, 황동 핀, 두꺼운 주황색 외장과 푸른 단안 렌즈.
-const RIG_BLACK = 0x272332;
-const RIG_GREY = 0x524d5b;
-const RIG_ORANGE = 0xf5a322;
-const RIG_BRONZE = 0xb46622;
-const RIG_EYE = 0x40fff5;
+const RIG_BLACK = 0x19212a;
+const RIG_GREY = 0x465563;
+const RIG_ORANGE = 0xe66b24;
+const RIG_BRONZE = 0xa74a20;
+const RIG_EYE = 0x36defd;
 
 function rigBoots(s, gap, height, heavy = false) {
   for (const d of [-1, 1]) {
@@ -10218,6 +10360,12 @@ function rigBoots(s, gap, height, heavy = false) {
     s.cut(x * 1.17, 0, 0.13, w * 1.22, 0.23, 0.63, RIG_BLACK, { top: 0.84, turn: [0, d * 13, 0] });
     s.cut(x * 1.15, 0.13, 0.03, w, height * 0.79, 0.37, RIG_GREY, { turn: [-21, 0, d * 9] });
     s.cut(x, height * 0.57, -0.09, w * 1.25, height * 0.58, 0.52, RIG_BRONZE, { turn: [21, 0, 0] });
+    if (heavy) {
+      // 외측 무릎 축과 발등의 서로 맞물리는 장갑판.
+      s.prism(8,x+d*w*0.4,height*0.7,0.03,0.36,0.16,0.36,RIG_BLACK,{turn:[0,0,-90*d]});
+      s.prism(8,x+d*w*0.71,height*0.7,0.03,0.21,0.06,0.21,MACHINE_STEEL,{turn:[0,0,-90*d]});
+      s.cut(x*1.16,0.13,0.26,w*1.19,0.18,0.49,RIG_ORANGE,{top:0.81});
+    }
   }
   s.bind(STILL);
 }
@@ -10270,6 +10418,7 @@ const MACHINE_MODELS = {
     s.cut(0, 0.76, -0.51, 0.66, 0.89, 0.37, RIG_BRONZE);
     s.cut(0, 1.34, 0.02, 0.73, 0.61, 0.76, RIG_BLACK);
     s.cut(0, 1.63, -0.05, 0.83, 0.53, 0.91, RIG_ORANGE, { top: 0.77, turn: [9, 0, 0] });
+    s.box(0,2.14,0.016,0.18,0.036,0.48,RIG_GREY,{turn:[9,0,0]});
     for (const d of [-1, 1]) {
       s.cut(d * 0.35, 1.44, 0.12, 0.12, 0.43, 0.61, RIG_ORANGE, { turn: [-11, 0, 0] });
       s.cut(d * 0.62, 0.91, -0.03, 0.43, 0.61, 0.6, RIG_BLACK);
@@ -10311,24 +10460,26 @@ const MACHINE_MODELS = {
     s.box(0, 1.04, -0.1, 1.3, 0.2, 0.96, RIG_ORANGE, { top: 0.82, team: 0.14 });
     s.cut(0, 1.21, -0.07, 0.94, 0.5, 0.76, RIG_BLACK);
     s.cut(0, 1.61, -0.11, 1.1, 0.29, 0.92, RIG_ORANGE, { top: 0.72 });
+    for (const d of [-1,0,1]) s.box(0.11*d,1.894,-0.16,0.064,0.015,0.29,RIG_GREY);
     rigLens(s, 1.51, 0.29, 0.22);
     s.box(-0.62, 0.52, 0.16, 0.24, 0.3, 0.6, RIG_GREY);
     s.cut(0, 0.1, 0.6, 0.93, 1.3, 0.23, RIG_BLACK);
-    s.cut(0, 0.2, 0.69, 0.73, 1.1, 0.14, RIG_ORANGE);
+    for (let i=0; i<3; i++) s.cut(0,0.17+i*0.39,0.69,0.87,0.37,0.19,i===2 ? MACHINE_DEEP : RIG_GREY);
     for (const d of [-1, 1]) {
       s.cut(d * 0.57, 0.45, 0.6, 0.23, 1.1, 0.22, RIG_ORANGE);
       s.box(d * 0.58, 0.71, 0.72, 0.11, 0.61, 0.05, RIG_EYE, { glow: true });
     }
     s.box(-0.62, 0.14, 0.49, 0.5, 1.2, 0.18, RIG_GREY, { turn: [0, -28, 0], team: 0.14 });
     s.box(0.62, 0.14, 0.49, 0.5, 1.2, 0.18, RIG_GREY, { turn: [0, 28, 0], team: 0.14 });
-    s.box(0, 1.36, 0.6, 0.92, 0.12, 0.24, MACHINE_BRASS);
-    s.prism(6, 0, 0.78, 0.66, 0.42, 0.22, 0.42, RIG_GREY, { turn: [90, 0, 0], top: 0.7 });
+    s.box(0, 1.36, 0.6, 0.92, 0.12, 0.24, MACHINE_STEEL);
+    s.box(0,1.11,0.79,0.68,0.071,0.04,RIG_EYE,{glow:true});
+    for (const d of [-1,1]) rigShoulder(s,0.62*d,0.91,0.55);
     s.bind(ARM, 0.7, 1, 0);
     s.box(0.72, 0.5, 0, 0.24, 0.56, 0.3, RIG_GREY, { turn: MACHINE_CLOSED });
     s.box(0.72, 0.3, 0.05, 0.38, 0.34, 0.46, MACHINE_BRASS, { turn: MACHINE_CLOSED });
   },
 
-  // 정찰 드론: 프로펠러 넷
+  // 정찰 드론. 덕트와 모터는 고정하고 안쪽 날개만 회전시킨다.
   drone(s) {
     s.prism(6, 0, 0, 0, 0.42, 0.24, 0.5, RIG_BLACK, { top: 1.5 });
     s.prism(6, 0, 0.24, 0, 0.74, 0.42, 0.86, RIG_ORANGE, { top: 0.72, team: 0.14 });
@@ -10336,14 +10487,14 @@ const MACHINE_MODELS = {
     s.cut(0, 0.64, 0, 0.56, 0.14, 0.65, RIG_BLACK);
     s.box(0, 0.78, 0, 0.41, 0.07, 0.14, RIG_EYE, { glow: true });
     s.box(0, 0.784, 0, 0.14, 0.07, 0.41, RIG_EYE, { glow: true });
-    s.box(0, 0.38, 0, 1.36, 0.12, 0.18, RIG_GREY, { turn: [0, 45, 0] });
-    s.box(0, 0.38, 0, 1.36, 0.12, 0.18, RIG_GREY, { turn: [0, -45, 0] });
-    for (const [x, z] of [[-0.48, -0.48], [0.48, -0.48], [-0.48, 0.48], [0.48, 0.48]]) {
-      s.bind(STILL).prism(6, x, 0.36, z, 0.26, 0.3, 0.26, MACHINE_BRASS);
-      s.prism(8, x, 0.47, z, 0.65, 0.13, 0.65, RIG_BLACK);
-      s.bind(ROTOR, x, 0, z);
-      s.box(x, 0.66, z, 0.74, 0.08, 0.18, RIG_ORANGE, { team: 0.3 });
-      s.box(x, 0.66, z, 0.18, 0.08, 0.74, RIG_ORANGE, { team: 0.3 });
+    s.box(0,0.35,-0.04,1.86,0.17,0.22,RIG_GREY);
+    s.prism(6,-0.14,0.6,-0.18,0.047,0.66,0.047,RIG_BLACK,{turn:[-14,0,0]});
+    for (const x of [-0.86,0.86]) {
+      s.bind(STILL).prism(12,x,0.38,0,1.03,0.17,1.03,RIG_ORANGE,{top:1.04});
+      s.prism(12,x,0.54,0,0.93,0.028,0.93,RIG_BLACK);
+      s.prism(8,x,0.568,0,0.21,0.14,0.21,MACHINE_STEEL,{top:0.68});
+      s.bind(ROTOR,x,0,0);
+      for (let i=0;i<3;i++) s.box(x,0.579,0,0.85,0.038,0.095,MACHINE_DEEP,{turn:[0,i*60,0]});
     }
     s.bind(RECOIL).box(0, 0.04, 0.42, 0.18, 0.18, 0.56, RIG_GREY);
   },
@@ -10473,26 +10624,41 @@ const MACHINE_MODELS = {
     }
   },
 
-  // 타이탄: 어깨 포, 금 장식, 빛나는 가슴
+  // 타이탄. 발사 높이는 ranged.js와 맞춘다. 흉부 발진기와 양팔의 방열통은 반동을 받는다.
   titan(s) {
     rigBoots(s, 0.39, 0.84, true);
-    s.bind(STILL).box(0, 0.7, 0, 0.74, 0.24, 0.52, MACHINE_GOLD);
-    s.box(0, 0.92, 0, 0.82, 0.74, 0.62, RIG_ORANGE, { top: 1.42, team: 0.14 });
-    s.prism(8, 0, 1.3, 0.34, 0.66, 0.12, 0.66, MACHINE_GOLD, { turn: [90, 0, 0] });
-    s.prism(8, 0, 1.3, 0.42, 0.46, 0.12, 0.46, RIG_EYE, { turn: [90, 0, 0], glow: true, top: 0.7 });
-    s.box(0, 1.64, 0.12, 0.42, 0.38, 0.46, RIG_GREY, { top: 0.85 });
-    rigLens(s, 1.9, 0.31, 0.28);
-    s.cut(0, 2.01, 0.04, 0.8, 0.39, 0.82, RIG_ORANGE, { top: 0.64 });
-    for (const d of [-1, 1]) s.prism(4, d * 0.22, 2.22, -0.07, 0.22, 0.59, 0.39, MACHINE_GOLD, { top: 0, turn: [-38, 0, -d * 21] });
-    for (const x of [-0.84, 0.84]) {
-      s.bind(STILL).box(x, 0.84, 0.05, 0.3, 0.6, 0.36, RIG_GREY);
-      s.cut(x, 0.47, 0.12, 0.57, 0.56, 0.67, RIG_BLACK);
-      s.prism(6, x * 0.98, 1.3, 0, 0.81, 0.41, 0.89, RIG_BRONZE, { top: 0.72, team: 0.14 });
+    s.cut(0,0.72,0,1.04,0.37,0.73,RIG_GREY,{top:0.75});
+    s.prism(10,0,0.94,0,0.97,0.19,0.78,RIG_BLACK);
+    s.cut(0,1.02,-0.04,1.02,0.87,0.87,RIG_BLACK,{top:1.32});
+    s.cut(0,1.57,0,1.36,0.42,1.05,RIG_ORANGE,{top:0.79});
+    s.cut(0,1.84,0.14,0.74,0.39,0.63,RIG_BLACK,{top:0.81});
+    s.cut(0,2.13,0.07,0.81,0.22,0.86,RIG_ORANGE,{top:0.68});
+    for (const d of [-1,1]) s.cut(0.13*d,2.33,0.03,0.082,0.05,0.38,RIG_GREY);
+    rigLens(s,2.02,0.42,0.18);
+    const ahead = [90,0,0];
+    for (const d of [-1,1]) {
+      const x = d*0.91;
+      s.bind(STILL).prism(10,x,1.62,-0.57,0.81,1.03,0.81,RIG_GREY,{turn:ahead});
+      s.cut(x,1.52,-0.08,0.89,0.61,1.03,RIG_ORANGE,{top:0.79,turn:[0,0,-d*13]});
+      s.cut(x,1.57,0.36,0.79,0.37,0.23,RIG_BRONZE,{top:0.85});
+      s.box(x*1.14,2.085,-0.06,0.19,0.058,0.72,MACHINE_LIGHT,{turn:[0,0,-d*13],team:0.91});
+      s.cut(d*0.73,2.156,-0.07,0.25,0.062,0.61,RIG_BLACK,{turn:[0,0,-d*13]});
+      for (let i=-1;i<=1;i++) s.box(d*0.73,2.205,-0.07+i*0.144,0.21,0.022,0.061,MACHINE_DEEP,{turn:[0,0,-d*13]});
+      s.prism(10,d*1.31,1.66,0,0.55,0.10,0.55,RIG_BLACK,{turn:[0,0,-d*90]});
+      s.prism(10,d*1.40,1.66,0,0.36,0.065,0.36,MACHINE_DEEP,{turn:[0,0,-d*90],top:0.81});
+      s.prism(8,d*1.46,1.66,0,0.14,0.025,0.14,RIG_EYE,{turn:[0,0,-d*90],glow:true});
+      for (let i=-1;i<2;i++) s.box(x*0.94+i*0.13,1.58,-0.57,0.064,0.33,0.08,RIG_BLACK);
+      s.prism(8,x,0.98,0.04,0.39,0.56,0.41,MACHINE_DEEP);
+      s.prism(10,x,1.08,-0.14,0.61,0.70,0.61,RIG_BLACK,{turn:ahead});
       s.bind(RECOIL);
-      s.prism(6, x * 0.94, 1.86, -0.52, 0.52, 0.66, 0.52, RIG_ORANGE, { turn: [90, 0, 0], team: 0.14 });
-      s.prism(6, x * 0.94, 1.86, 0.1, 0.42, 0.4, 0.42, RIG_GREY, { turn: [90, 0, 0] });
-      s.prism(6, x * 0.94, 1.86, 0.46, 0.52, 0.2, 0.52, MACHINE_GOLD, { turn: [90, 0, 0] });
-      s.prism(6, x * 0.94, 1.86, 0.62, 0.34, 0.12, 0.34, RIG_EYE, { turn: [90, 0, 0], glow: true });
+      s.prism(10,x,1.08,0.26,0.72,0.67,0.72,RIG_ORANGE,{turn:ahead,top:0.84});
+      for (const z of [0.27,0.76]) s.prism(10,x,1.08,z,0.76,0.105,0.76,RIG_GREY,{turn:ahead});
+      s.prism(10,x,1.08,0.87,0.53,0.27,0.53,RIG_BLACK,{turn:ahead});
+      s.prism(10,x,1.08,1.13,0.34,0.066,0.34,RIG_EYE,{turn:ahead,glow:true});
+    }
+    for (const [z,w,c] of [[0.28,0.96,RIG_GREY],[0.44,0.85,RIG_BLACK],[0.58,0.68,MACHINE_DEEP],
+      [0.67,0.54,RIG_EYE],[0.72,0.36,0xd0fbff]]) {
+      s.prism(12,0,1.38,z,w,0.18,w,c,{turn:ahead,glow:z>=0.67,top:0.91});
     }
   },
 
@@ -14879,6 +15045,303 @@ const fortNames = (race) => [
   ...[0, 1, 2, 3].map((worn) => `tower-${race}-${worn}`),
 ];
 
+// 바닥 문양은 모두 전장 좌표를 쓴다. 확대하거나 시점을 움직여도 돌과 풀의 위치는 고정된다.
+const FIELD_ART_GLSL = `
+uniform float uSkyTime;
+
+float insetLine(float distanceToEdge, float width, float aa) {
+  return 1.0 - smoothstep(width - aa, width + aa, abs(distanceToEdge));
+}
+
+// 성문 사이의 원형 포석. 닳은 황동 나침반의 긴 살은 양편의 탑을 가리킨다.
+vec3 forum(vec2 p, vec3 ground, float aa, float grain) {
+  float r = length(p);
+  if (r >= 10.5) return ground;
+  float a = atan(p.y, p.x + 0.0001);
+  float band = floor(r * 0.80);
+  float sectors = (band + 1.0) * 6.0;
+  float arc = (a * 0.15915494 + 0.5) * sectors + band * 0.43;
+  vec2 cell = vec2(arc, r * 0.80);
+  vec2 uv = fract(cell) - 0.5;
+  vec2 gap = (0.5 - abs(uv)) * vec2(1.18, 1.25);
+  float seam = min(gap.x, gap.y);
+  float dye = hash(floor(cell));
+  float rim = 1.0 - smoothstep(0.02, 0.13 + aa, seam);
+  float slope = gap.y < gap.x ? sin(a) * uv.y : cos(a) * uv.x;
+  vec3 slate = mix(vec3(0.195,0.285,0.30), vec3(0.38,0.475,0.455), dye * 0.72 + 0.1);
+  slate += vec3(0.07,0.11,0.09) * grain;
+  slate *= 0.69 + 0.31 * smoothstep(0.0, 0.048 + aa, seam);
+  slate += 0.19 * rim * slope;
+  float oxidized = 0.5 + 0.5 * cos(a * 2.0 + 0.7);
+  vec3 metal = mix(vec3(0.61,0.425,0.215), vec3(0.96,0.81,0.48), oxidized);
+  float frame = min(min(abs(r-8.58),abs(r-7.47)), min(abs(r-6.18),abs(r-1.27)));
+  float ticks = abs(fract(a * 10.1859 + 0.5) - 0.5) * 0.77;
+  float notch = max(ticks,abs(r-8.02)*0.45);
+  float rimline = min(frame, notch);
+  slate = mix(slate, vec3(0.11,0.165,0.185), insetLine(rimline, 0.17, aa));
+  slate = mix(slate, metal, insetLine(rimline, 0.073, aa) * 0.87);
+  // 팔각 별의 금속 양쪽은 광원을 향한 면에 따라 명암이 다르다.
+  vec2 axis = abs(p);
+  vec2 crossAxis = vec2(max(axis.x,axis.y),min(axis.x,axis.y));
+  vec2 diag = vec2(axis.x+axis.y, abs(axis.x-axis.y)) * 0.707107;
+  float star = min(crossAxis.y + 0.215*crossAxis.x - 1.52, diag.y + 0.27*diag.x - 1.21);
+  float facets = sin(8.0 * a);
+  vec3 bronze = mix(vec3(0.39,0.305,0.195),vec3(0.78,0.635,0.36),step(0.0,facets));
+  float insert = smoothstep(1.19,1.4,r);
+  slate = mix(slate, vec3(0.095,0.17,0.195), (1.0-smoothstep(0.05,0.14+aa,star))*insert);
+  slate = mix(slate,bronze,(1.0-smoothstep(-aa,aa,star))*insert);
+  slate = mix(slate,metal,insetLine(star,0.045,aa)*insert);
+  float gem = abs(p.x)+abs(p.y);
+  slate = mix(slate,vec3(0.15,0.66,0.62) * (p.x > p.y ? 1.13 : 0.72),1.0-smoothstep(0.69,0.82,gem));
+  slate = mix(slate,metal,insetLine(gem-0.84,0.075,aa));
+  float worn = smoothstep(8.96, 10.22, r + (grain-0.5)*0.88 + (dye-0.5)*0.64);
+  return mix(ground,slate,0.89*(1.0-worn));
+}
+
+// 큰 색 덩어리 위에 이끼, 키 작은 잎, 들꽃을 흩어 놓는다.
+vec3 meadow(vec2 p, float patchTone, float leaf, float grain, float px) {
+  vec3 green = mix(vec3(0.087,0.28,0.252), vec3(0.34,0.56,0.325), patchTone);
+  green = mix(green, vec3(0.62,0.69,0.315), leaf*leaf*0.54);
+  vec2 cuts = p * vec2(1.43,1.8);
+  vec2 uv = fract(cuts);
+  float face = step(uv.x,uv.y);
+  float tip = hash(floor(cuts)+face*15.0);
+  green += vec3(0.083,0.071,0.032) * (tip - 0.5) * (0.34+0.66*grain);
+  vec2 m = p * 0.72;
+  float seed = hash(floor(m) + 41.3);
+  if (seed > 0.70) {
+    vec2 q = fract(m)-0.5;
+    q += (fract(vec2(13.0,57.0)*seed)-0.5)*0.42;
+    q.x += (seed-0.79)*q.y*2.5;
+    float blade = min(abs(q.x+q.y*0.50),abs(q.x-q.y*0.75))*1.7 + abs(q.y)*0.46;
+    float tuft = 1.0-smoothstep(0.067,0.089+px*0.65,blade);
+    green += (seed>0.84 ? vec3(0.116,0.138,0.066) : vec3(-0.09,-0.097,-0.025))*tuft;
+    if (seed>0.974) {
+      float bud = length(abs(q + vec2(0.0,0.083))-vec2(0.070,0.046));
+      green = mix(green,seed > 0.99 ? vec3(1.0,0.84,0.40) : vec3(0.84,0.93,0.83),
+                  0.77*(1.0-smoothstep(0.027,0.065+px*0.44,bud)));
+    }
+  }
+  return green;
+}
+
+vec3 oldRoad(vec2 p, vec3 lawn, vec3 earth, float road, float off, float px, float grain) {
+  vec3 color = mix(lawn, earth, road*0.65);
+  if (road < 0.01) return color;
+  vec2 cell = p / vec2(2.14,1.24);
+  cell.x += mod(floor(cell.y),2.0)*0.5;
+  vec2 st = fract(cell)-0.5;
+  float dye = hash(floor(cell)+13.8);
+  st.x += (dye-0.5)*0.18*st.y;
+  vec2 d = abs(st) - vec2(0.46,0.445);
+  float edge = max(max(d.x,d.y),(d.x+d.y+0.086+0.054*dye)*0.707) + (grain-0.5)*0.041;
+  float aa = clamp(px*0.4,0.009,0.09);
+  float tile = 1.0 - smoothstep(-aa,aa,edge);
+  float bevel = smoothstep(-0.114,-0.035,edge);
+  vec3 slab = mix(vec3(0.41,0.425,0.375),vec3(0.68,0.615,0.475),dye);
+  slab += (d.x>d.y ? -st.x : st.y)*bevel*0.23;
+  slab += 0.08*(grain-0.5);
+  float moss = smoothstep(0.6,2.5,off) * (1.0-dye);
+  vec3 joint = mix(vec3(0.237,0.285,0.24),lawn,0.24);
+  return mix(color,mix(joint,slab,tile),road * (0.88 - moss*0.58));
+}
+
+// 느리게 지나가는 구름 그림자와 대기 색. 큰 파형만 써서 줌 아웃해도 깜박이지 않는다.
+vec3 daylight(vec3 color, vec2 at, float broad) {
+  vec2 uv = at * vec2(0.083,0.091) + uSkyTime * vec2(0.048,-0.025);
+  float clouds = 0.53*sin(uv.x+uv.y*0.47) + 0.29*cos(uv.x*0.54-uv.y*1.7)
+               + 0.18*sin(uv.x*2.4 + uv.y*0.68) + (broad-0.5)*0.6;
+  float sun = smoothstep(-0.62,0.46,clouds);
+  return color * mix(vec3(0.74,0.83,0.96), vec3(1.115,1.06,0.96),sun);
+}
+`;
+
+// 선체는 전장 좌표계에 고정하고 먼 행성만 카메라와 함께 움직인다.
+
+const RAIL_LENGTH = 18;
+
+function shipRail() {
+  const s = new Shape();
+  const metal = 0x4e6076, edge = 0x8391a3, dark = 0x182433, inset = 0x0c1622;
+  // 중심을 전장 끝에 두어 언덕 좌표와 섞이지 않게 한다. 통행 구역은 전부 비운다.
+  s.box(0,0,1.22,RAIL_LENGTH,0.36,2.36,dark);
+  s.box(0,0.32,0.28,RAIL_LENGTH,0.18,0.29,edge);
+  s.box(0,0.35,1.9,RAIL_LENGTH,0.45,0.74,inset);
+  s.box(0,0.77,1.82,RAIL_LENGTH,0.13,0.64,metal);
+  for (const sign of [-1,1]) {
+    s.cut(sign*5.38,0.36,0.95,7.05,0.41,1.04,metal,{top:0.97});
+    s.box(sign*5.9,0.769,0.93,4.2,0.04,0.09,edge);
+    s.cut(sign*8.4,0.41,1.56,1.12,0.61,1.54,dark,{top:0.79});
+    for (let j=0; j<5; j++) s.box(sign*(2.16+j*0.28),0.77,0.95,0.13,0.04,0.54,inset);
+  }
+  s.cut(0,0.32,1.23,3.94,0.72,2.44,metal,{top:0.84});
+  s.cut(0,0.92,1.44,3.18,0.47,1.71,dark,{top:0.84});
+  s.box(0,1.37,1.47,1.67,0.045,0.39,0xffad45,{glow:true});
+  s.box(0,0.65,0.24,2.75,0.38,0.13,inset);
+  s.box(0,0.73,0.15,1.88,0.20,0.12,0xffce76,{glow:true});
+  return s.finish();
+}
+
+function drawShipRail(renderer, camera, depth, mirrored, time) {
+  const width = camera.triangle ? TRI_X : FIELD_HALF;
+  const draw = (x,z,angle,k,scale) => {
+    if (!camera.unitVisible(mirrored ? -x : x,z)) return;
+    renderer.model('ship-rail',x,0,z,angle,scale,0);
+    const power = 0.43 + 0.09*Math.cos(time*2.2+k);
+    renderer.flare?.(x,1.42,z,4.5,1.86,0,[1,0.48,0.09],power,2);
+  };
+  // 가로와 세로 난간의 끝이 모서리에서 정확히 만나도록 각 변의 조각 수를 따로 계산한다.
+  const across = Math.round(2*width/RAIL_LENGTH), along = Math.round(2*depth/RAIL_LENGTH);
+  const w = 2*width/across, h = 2*depth/along;
+  for (const sign of [-1,1]) {
+    for (let i=0; i<across; i++) {
+      draw((i+0.5)*w-width,sign*depth,sign>0 ? 0 : Math.PI,i,w/RAIL_LENGTH);
+    }
+    for (let j=0; j<along; j++) {
+      draw(sign*width,(j+0.5)*h-depth,sign*Math.PI/2,j,h/RAIL_LENGTH);
+    }
+  }
+}
+
+// uOrbit.x는 원경의 중심, y는 확대 전 전장 위쪽의 가시 반폭이다. 0이면 숲 또는 기지다.
+const STARSHIP_GLSL = `
+uniform vec2 uOrbit;
+
+float shipStars(vec2 p) {
+  vec2 id = floor(p), uv = fract(p);
+  vec2 d = uv - (0.15 + vec2(hash(id+3.123),hash(id+10.4))*0.7);
+  float bright = hash(id+94.0);
+  return smoothstep(0.72,1.0,bright) * exp(-dot(d,d)*195.0);
+}
+
+vec3 orbitalSky(vec2 at, float depth) {
+  vec2 p = vec2((at.x - uOrbit.x) / uOrbit.y, (at.y + depth) / uFieldScale);
+  vec2 st = vec2(p.x * uOrbit.y/uFieldScale,p.y);
+  vec3 space = vec3(0.012,0.026,0.060) + vec3(0.074,0.105,0.186)*noise(st*0.038+26.4);
+  space += vec3(0.72,0.84,1.0) * (0.84*shipStars(st*0.46)+0.53*shipStars(st*1.23));
+  if (at.y > 0.0) return space;
+  float horizon = p.y + 12.5 - p.x*p.x*14.8;
+  float day = 1.0-smoothstep(-0.64,0.72,p.x);
+  vec3 sky = space;
+  if (horizon > 0.0) {
+    // 지평선에서 구름이 압축되도록 구의 표면을 따라 표본을 뽑는다.
+    vec2 uv = vec2(p.x*10.0 + uSkyTime*0.006, sqrt(horizon+0.012)*2.6);
+    uv += (noise(uv*0.68)-0.5)*0.9;
+    float f = noise(uv)*0.46 + noise(uv*2.6)*0.27 + noise(uv*6.7)*0.16
+            + noise(uv*15.3)*0.08 + noise(uv*31.4)*0.03;
+    vec3 water = mix(vec3(0.055,0.147,0.264),vec3(0.105,0.36,0.57),noise(uv*0.36));
+    vec3 cloud = mix(vec3(0.43,0.60,0.78),vec3(1.0,0.99,0.96),smoothstep(0.48,0.74,f));
+    sky = mix(water,cloud,smoothstep(0.432,0.637,f)) * (0.37 + 0.72*day);
+    sky += vec3(0.072,0.262,0.51) * exp(-horizon*0.39);
+  }
+  float rim = abs(horizon);
+  sky += (vec3(0.04,0.33,0.75)*exp(-rim*0.73) + vec3(0.72,0.93,1.0)*exp(-rim*3.2)) * (0.74+0.38*day);
+  vec2 sun = vec2((p.x+0.65)*53.0,horizon);
+  sky += vec3(1.0,0.62,0.27)*2.6/(1.0+0.25*dot(sun,sun));
+  return sky;
+}
+
+// 8방향으로 깎인 도킹 해치. 화면 픽셀 크기를 선 폭에 반영해 축소해도 테두리가 떨리지 않는다.
+vec3 dockingHatch(vec2 p, vec3 steel, float aa) {
+  float r = length(p);
+  float a = atan(p.y, p.x + 0.00001);
+  float rim = min(abs(r-11.4),abs(r-8.65));
+  vec3 metal = steel * (r>8.68 ? 0.77 : 0.92);
+  float arc = abs(fract(a*2.54648+0.5)-0.5)*3.91;
+  if (r>8.65) {
+    metal *= 0.92+0.13*cos(floor(a*2.54648+0.5)*13.31);
+    metal += 0.17*insetLine(r-10.99,0.057,aa);
+    metal *= 1.0-0.66*insetLine(min(arc,abs(r-10.62)),0.051,aa);
+    float bolt = length(vec2(arc-0.39,r-10.23));
+    metal *= 1.0-0.82*insetLine(bolt,0.112,aa);
+    float cut = max(min(abs(p.x),abs(p.y))-1.22, abs(r-9.59)-0.18);
+    metal = mix(metal,vec3(0.018,0.045,0.068),1.0-smoothstep(0.17,0.26+aa,cut));
+    metal += vec3(0.035,0.43,0.56)*exp(-max(cut,0.0)*1.85);
+    metal += vec3(0.54,0.89,1.0)*(1.0-smoothstep(-aa,aa,cut));
+  } else {
+    vec2 q = abs(p);
+    float crossTip = min(q.x,q.y) + 0.19*max(q.x,q.y) - 1.32;
+    float diagonal = (abs(q.x-q.y)+0.22*(q.x+q.y))*0.7071 - 1.06;
+    float star = min(crossTip,diagonal);
+    metal *= 1.0-0.46*insetLine(min(abs(p.y),abs(r-7.65)),0.044,aa);
+    metal *= 1.0-0.39*insetLine(abs(r-7.31),0.035,aa);
+    metal *= 1.0 - (0.12+0.20*step(0.0,sin(8.0*a)))*(1.0-smoothstep(-aa,aa,star));
+    metal += 0.115*insetLine(star,0.048,aa);
+  }
+  metal += vec3(0.22,0.26,0.28)*insetLine(rim-0.20,0.055,aa);
+  metal *= 1.0-0.85*insetLine(rim,0.102,aa);
+  return metal;
+}
+
+vec3 flightDeck(vec2 p, float pixel) {
+  vec2 limit = vec2(uTriangle ? ${TRI_X.toFixed(1)} : FIELD_HALF, HALF_DEPTH*uFieldScale);
+  vec2 fromEdge = limit-abs(p);
+  float border = min(fromEdge.x,fromEdge.y);
+  if (border < -2.1) return orbitalSky(p,limit.y);
+  float aa = clamp(pixel*0.55,0.012,0.17);
+  vec2 panel = vec2(17.6,LANE_WIDTH*0.5);
+  vec2 tile = p/panel;
+  tile.x += 0.5*mod(floor(tile.y),2.0);
+  vec2 q = fract(tile)-0.5;
+  vec2 gap = (0.5-abs(q))*panel;
+  float dye = hash(floor(tile)+0.2);
+  float d = min(min(gap.x,gap.y),(gap.x+gap.y-0.46)*0.7071);
+  float grain = noise(p*vec2(5.3,14.2)) - 0.5;
+  float brush = noise(p*vec2(0.72,12.6))-0.5;
+  float scuff = noise(p*2.2);
+  float stain = noise(p*0.24);
+  vec3 steel = vec3(0.224,0.286,0.366) * (0.90+0.16*stain+0.07*scuff);
+  vec3 plate = steel * (0.92+0.14*dye);
+  // 접합부의 그림자, 반대편에 빛을 받는 좁은 모서리, 매립 볼트.
+  float bevel = gap.x<gap.y ? -q.x : -q.y;
+  plate += (0.079+0.15*bevel)*insetLine(d-0.107,0.041,aa);
+  plate *= 1.0-0.65*insetLine(d,0.042,aa);
+  plate *= 1.0-0.46*(1.0-smoothstep(-aa,aa,d));
+  float rivet = length(gap-vec2(0.60,0.55));
+  plate += 0.155*insetLine(rivet-0.137,0.036,aa);
+  plate *= 1.0-0.83*insetLine(rivet,0.097,aa);
+  if (length(p)<11.55) plate = dockingHatch(p,steel,aa);
+  if (uTriangle) {
+    const vec2 bases[3] = vec2[3](${TRI_BASES.map(({x,y}) => `vec2(${x.toFixed(6)},${y.toFixed(6)})`).join(', ')});
+    const vec3 tones[3] = vec3[3](vec3(0.32,0.63,1.0),vec3(1.0,0.39,0.28),vec3(0.72,0.4,0.93));
+    for (int i=0;i<3;i++) {
+      float ring = length(p-bases[i]);
+      plate = mix(plate,tones[i],0.81*insetLine(ring-5.0,0.13,aa));
+    }
+  } else {
+    float rail = abs(abs(p.x) - WALL - FORT_BACK);
+    plate *= 1.0-0.36*(1.0-smoothstep(1.85,2.02,rail));
+    plate += vec3(0.27,0.22,0.105)*insetLine(rail-2.06,0.094,aa);
+    if (abs(p.x)>WALL+3.0) {
+      float lane = abs(fract(p.y/(LANE_WIDTH*uFieldScale)+0.5)-0.5)*LANE_WIDTH;
+      float line = insetLine(lane-2.6,0.07,aa)*step(0.62,fract(p.x/4.0));
+      plate += vec3(0.18,0.24,0.30)*line;
+    }
+  }
+  // 가장자리의 착함 유도선과 대시, 황색 겹화살표, 갑판등의 반사광.
+  if (border<6.0) {
+    float along = fromEdge.y < fromEdge.x ? p.x : p.y;
+    float x = abs(mod(along+18.0,36.0)-18.0);
+    float paint = insetLine(border-1.65,0.09,aa)*step(4.5,x);
+    paint = max(paint,insetLine(border-2.18,0.18,aa)*step(5.0,x)*step(0.5,fract(along/8.0)));
+    float arrows = abs(x-abs(border-2.7)*0.77-1.17);
+    float gold = insetLine(arrows-0.51,0.19,aa) * (1.0-smoothstep(1.08,1.20,abs(border-2.7)));
+    plate = mix(plate,vec3(0.80,0.825,0.82),paint*(0.55+0.30*scuff));
+    plate = mix(plate,vec3(1.0,0.61,0.12),gold*(0.68+0.23*scuff));
+    plate *= 0.53+0.47*smoothstep(-0.15,1.3,border);
+    float halfSide = fromEdge.y < fromEdge.x ? limit.x : limit.y;
+    float span = 2.0*halfSide / round(2.0*halfSide/${RAIL_LENGTH.toFixed(1)});
+    float dx = abs(mod(along+halfSide,span)-0.5*span);
+    plate += vec3(0.60,0.30,0.07)*exp(-dx*dx*0.62-0.94*abs(border));
+  }
+  float shine = (p.x-uOrbit.x)/uOrbit.y + 0.65 + 0.0018*p.y;
+  float sun = 1.0/(1.0+shine*shine*151.0);
+  plate += vec3(0.46,0.290,0.13) * sun * (0.56+0.51*scuff+0.27*brush) * (0.69-0.31*p.y/limit.y);
+  plate += vec3(0.024,0.071,0.12)*exp(-abs(p.y+limit.y)*0.082);
+  return plate + (grain*0.044+brush*0.020+0.020*(scuff-0.5))*(1.0+sun);
+}
+`;
+
 // 모델 보기 페이지와 렌더러가 함께 쓰는 셰이더 조각과 색
 
 const TEAM_COLORS = [[0.2, 0.47, 0.92], [0.9, 0.27, 0.22], [0.68, 0.32, 0.96]]; // 파랑, 빨강, 보라
@@ -14890,6 +15353,15 @@ const JOINT_GLSL = `
 void moveJoint(inout vec3 p, inout vec3 n, vec4 joint, float walk, float hit, float time) {
   int id = int(joint.w + 0.5);
   if (id == 0) return;
+  if (id == 37) {
+    float t = max(0.0, p.x-joint.x);
+    float phase = t*3.8 - time*4.3 + walk;
+    p.z += t*(0.16*sin(phase)+0.068*sin(phase*1.7));
+    p.y += t*(0.065*cos(phase*0.7)-0.068);
+    n.x -= 0.27*cos(phase)*n.z;
+    n = normalize(n);
+    return;
+  }
   if (id == 8) { p.z -= 0.35 * (1.0 - hit) * (1.0 - hit); return; }
   // 투척 전에는 hit가 1에서 0으로, 발사 뒤에는 0에서 -1로 변한다.
   if (id >= 30 && id <= 34) {
@@ -15075,12 +15547,178 @@ vec3 shade(vec4 color, vec3 n, vec3 team) {
   float light = dot(color.rgb, vec3(0.3, 0.55, 0.15));
   vec3 base = mix(color.rgb, team * (0.55 + 0.65 * light), color.a);
   float sun = max(dot(n, vec3(${SUN.join(', ')})), 0.0);
-  // 따뜻한 햇빛과 푸른 그늘을 세 단계로 나눈다.
-  float band = 0.44 * smoothstep(0.08, 0.16, sun) + 0.56 * smoothstep(0.54, 0.64, sun);
-  vec3 ambient = vec3(0.48, 0.51, 0.64) + 0.09 * n.y;
-  vec3 paint = mix(vec3(dot(base, vec3(0.30, 0.55, 0.15))), base, 1.09);
-  return max(vec3(0.0), paint * (ambient + vec3(0.63, 0.56, 0.39) * band) + vec3(0.033, 0.024, 0.043));
+  // 하늘에서 들어오는 푸른 빛, 지면 반사광, 황금빛 주광을 재질별로 나눈다.
+  float band = 0.38 * smoothstep(0.04, 0.20, sun) + 0.62 * smoothstep(0.43, 0.79, sun);
+  vec3 sky = mix(vec3(0.245,0.223,0.302), vec3(0.55,0.644,0.82), 0.5 + 0.5*n.y);
+  vec3 paint = mix(vec3(dot(base, vec3(0.30, 0.55, 0.15))), base, 1.115);
+  float sheen = max(0.0,dot(n,vec3(-0.228,0.768,0.598)));
+  sheen *= sheen;
+  sheen *= sheen;
+  sheen *= sheen;
+  float gloss = smoothstep(0.36,0.83,light) * (1.0 - color.a*0.62);
+  vec3 lit = paint * (sky + vec3(0.655,0.505,0.265)*band);
+  lit += vec3(1.0,0.891,0.655) * (sheen*sheen) * (0.035 + 0.19*gloss);
+  return clamp(lit+vec3(0.017,0.014,0.032),vec3(0.0),vec3(1.0));
 }`;
+
+// 성문 화로, 배치판의 군기와 석재 테두리. 전투 판정과 난수에는 관여하지 않는다.
+
+const fortBrass = 0xd6a355, fortGold = 0xffde90, fortObsidian = 0x162332, fortShale = 0x39495a;
+function makeStandard() {
+  const s = new Shape();
+  s.cut(0,0,0,1.8,0.38,1.8,fortObsidian,{top:0.90});
+  s.cut(0,0.38,0,1.56,0.15,1.56,fortBrass);
+  s.cut(0,0.53,0,1.46,0.88,1.46,fortShale,{top:0.74});
+  s.cut(0,1.41,0,1.25,0.19,1.25,fortBrass);
+  s.prism(8,0,1.6,0,0.24,3.96,0.24,fortObsidian);
+  for (const h of [1.56,3.30,5.38]) s.prism(8,0,h,0,0.38,0.21,0.38,fortGold);
+  s.gem(0,5.6,0,0.62,0.85,0.62,fortBrass,{top:0.04});
+  s.gem(0,0.68,0.71,0.52,0.62,0.32,0x81f6de,{glow:true});
+  // 양면 삼각형으로 꿰맨 깃발. 문양과 테두리도 같은 변형을 따른다.
+  s.bind(PENNANT);
+  for (let i=0; i<10; i++) {
+    const x = i*0.24, end=x+0.24;
+    for (let j=0; j<8; j++) {
+      const y = 5.38-j*0.23;
+      const sew = (u,v) => [u - Math.max(0,u-1.76) * (1-Math.abs(v-4.46)/0.92)*0.92, v, 0];
+      const strip = [sew(x,y),sew(x,y-0.23),sew(end,y-0.23),sew(end,y)];
+      const emblem = Math.abs(i-4)+Math.abs(j-3.5);
+      const trim = !j || j===7 || i===9 || emblem===1.5;
+      for (const face of [strip,strip.slice().reverse()]) s.face(face,trim ? fortGold : 0xe3efff,trim ? 0 : 1);
+    }
+  }
+  s.bind(STILL);
+  return s.finish();
+}
+
+function makeBrazier() {
+  const s = new Shape();
+  s.prism(8,0,0,0,0.62,0.6,0.62,fortObsidian,{top:0.73});
+  s.prism(8,0,0.54,0,0.74,0.15,0.74,fortBrass);
+  s.prism(8,0,0.69,0,0.6,0.54,0.6,fortShale,{top:1.83});
+  s.prism(8,0,1.2,0,1.16,0.15,1.16,fortGold);
+  s.prism(8,0,1.36,0,0.92,0.1,0.92,0xff792a,{glow:true});
+  for(let k=0;k<4;k++) s.gem(Math.cos(k*1.571)*0.47,1.19,Math.sin(k*1.571)*0.47,0.28,0.53,0.28,fortBrass,{top:0.06});
+  return s.finish();
+}
+
+function makeBoardRail() {
+  const s = new Shape(), width = CELL_WIDTH*COLS, length = CELL_DEPTH*BASE_ROWS;
+  for(const sign of [-1,1]) {
+    const x = sign*(width*0.5+0.29), z = sign*(length*0.5+0.24);
+    s.cut(0,0,z,width+1.1,0.26,0.48,fortObsidian);
+    s.box(0,0.26,z,width+1.1,0.07,0.13,fortBrass);
+    s.cut(x,0,0,0.52,0.32,length,fortShale);
+    s.box(x,0.32,0,0.12,0.06,length,fortBrass);
+    for (let r=0; r<=BASE_ROWS; r+=ROWS_PER_LANE) {
+      const pos = (r-BASE_ROWS*0.5)*CELL_DEPTH;
+      s.cut(x,0,pos,0.82,0.5,0.85,fortBrass,{top:0.8});
+      s.gem(x,0.5,pos,0.54,0.24,0.54,0x78e5d2,{glow:true});
+    }
+    for (let c=-6; c<=6; c+=2) s.cut(c*CELL_WIDTH,0.26,z,0.58,0.12,0.37,fortGold,{top:0.8});
+  }
+  return s.finish();
+}
+
+// 구역마다 서로 다른 높이와 색을 사용한다. 모형 중심은 전장 끝에 두고 모든 나무는 바깥으로 뻗는다.
+function evergreen(s, x, z, size, tint) {
+  s.prism(6, x, 0, z, 0.48*size, 1.48*size, 0.48*size, 0x423337, {top:0.57});
+  for (let j=0;j<3;j++) {
+    const width = (3.86-0.69*j)*size;
+    s.prism(8,x,(0.72+j*1.03)*size,z,width,0.43*size,width,0x14383e,{top:1.04});
+    s.prism(8,x,(1.15+j*1.03)*size,z,width*1.04,2.32*size,width*1.04,tint[j],{top:j===2?0.035:0.19});
+  }
+}
+
+const needleColors = [[0x15504c,0x23745a,0x469162],[0x13344a,0x20545a,0x32746e],[0x27473d,0x416442,0x759245]];
+function makeWoodland(variant) {
+  const s = new Shape();
+  for (let i=0;i<7;i++) {
+    const x = (i-3)*1.96+Math.sin(i*3.3+variant)*0.28;
+    const z = 3.2+3.05*(i%2)+Math.sin(i*4.85+variant)*0.56;
+    const scale = 0.73+0.24*(i%2)+0.14*Math.cos(i+variant*2.3);
+    evergreen(s,x,z,scale,needleColors[(i+variant)%3]);
+    s.gem(x,0,1.68+Math.sin(i+variant)*0.36,2.13,0.65+(i%3)*0.29,1.94,
+      (i+variant)%3 ? 0x306044 : 0x536167,{sides:5,top:0.22});
+    if (i%2) s.gem(x+0.95,0,1.3,0.95,0.57,0.73,0x638342);
+  }
+  return s.finish();
+}
+
+function makeWard() {
+  const s = new Shape();
+  for (const x of [-4.6,4.6]) for (const z of [-4.6,4.6]) {
+    s.cut(x,0,z,1.42,0.36,1.42,fortObsidian);
+    s.cut(x,0.36,z,1.24,0.19,1.24,fortBrass);
+    s.cut(x,0.55,z,1.12,1.58,1.12,fortShale,{top:0.64});
+    s.cut(x,2.13,z,0.97,0.21,0.97,fortGold);
+    s.gem(x,2.34,z,0.83,1.35,0.83,0xeafbff,{top:0.06,team:0.94});
+  }
+  return s.finish();
+}
+
+function drawWoodline(renderer, camera, halfDepth, mirrored) {
+  for (let col=-12; col<=12; col++) {
+    const x=col*13.8;
+    for (const dir of [-1,1]) {
+      const z=dir*halfDepth;
+      if (!camera.unitVisible(mirrored ? -x : x,z)) continue;
+      renderer.model((col+dir+12)%3 ? 'evergreens' : 'hillside',x,0,z,dir===1?0:Math.PI,1,0);
+    }
+  }
+}
+
+function drawWard(renderer,x,z,scale,side,tint,time,detail) {
+  renderer.model('tower-ward',x,0,z,0,scale,side);
+  if (!detail) return;
+  for (const u of [-1,1]) for (const v of [-1,1]) {
+    const dx=x+u*4.6*scale, dz=z+v*4.6*scale;
+    const pulse=0.67+0.26*Math.sin(time*2.6+u+v);
+    renderer.flare?.(dx,3.11*scale,dz,1.6*scale,1.85*scale,0,tint,pulse,2);
+    const t=(time*0.42+u*0.23+v*0.57+1)%1;
+    const size=0.14*scale*Math.sin(Math.PI*t);
+    renderer.cube(dx,(3.64+2*t)*scale,dz,time,0.78,size,size,size,...tint,1);
+  }
+}
+
+const BASTION_MODELS = new Map([
+  ['tower-ward',makeWard], ['evergreens',()=>makeWoodland(0)], ['hillside',()=>makeWoodland(1)],
+  ['pine',()=>{ const s = new Shape(); evergreen(s,0,0,1,needleColors[0]); return s.finish(); }],
+  ['war-standard',makeStandard],['gate-fire',makeBrazier],['board-rail',makeBoardRail],
+]);
+
+function drawBrazier(renderer,x,y,z,size,phase,detail) {
+  renderer.model('gate-fire',x,y,z,0,size,0);
+  const pulse = 0.91+0.085*Math.sin(phase*8)+0.06*Math.cos(phase*15);
+  const flameY = y+1.44*size;
+  renderer.light(x,flameY,z,phase,0.82*size,1.59*pulse*size,0.82*size,1,0.31,0.04,0.72);
+  if (!detail) return;
+  for (let k=0;k<3;k++) {
+    const w = (0.47-0.095*k)*size;
+    const rise = (phase*0.97+k/3)%1;
+    renderer.cube(x+Math.sin(phase*6+k*2)*size*0.16,flameY+w*0.44+k*size*0.21,z,
+      phase+k,0.71,w,w*1.36*pulse,w,1,0.87-0.224*k,0.13,1);
+    const ember = 0.086*size*(1-rise);
+    renderer.cube(x+Math.sin(k+phase*2)*rise*0.53,flameY+rise*2.3*size,z+rise*0.32,
+      k,phase,ember,ember*2,ember,1,0.62,0.18,1);
+  }
+  renderer.flare?.(x,flameY+0.36*size,z,2.45*size,2.92*size,0,[1,0.37,0.055],0.38*pulse,2);
+}
+
+function drawBoardTrim(renderer,side,time,detail) {
+  const sign = side ? 1 : -1;
+  const mid = BASE_SPLIT+CELL_WIDTH*COLS*0.5;
+  renderer.model('board-rail',sign*mid,BASE_HEIGHT,BASE_BACK+BASE_ROWS*CELL_DEPTH*0.5,0,1,side);
+  for (const n of [-1,1]) {
+    const x = sign*(mid+n*(CELL_WIDTH*COLS*0.5+2.45));
+    for (let row=0;row<BASE_ROWS;row+=2) {
+      const z = BASE_BACK+(row+1)*CELL_DEPTH;
+      if (row===0 || row===BASE_ROWS-2) {
+        renderer.model('war-standard',x,BASE_HEIGHT,z,n<0 ? -0.32 : Math.PI+0.32,0.94,side,row+n);
+      } else drawBrazier(renderer,x,BASE_HEIGHT,z,0.94,time+row+n+1,detail);
+    }
+  }
+}
 
 // 장면에만 쓰는 지형, 그리고 납작하게 누른 받침대. 규칙과는 상관없다.
 
@@ -15103,6 +15741,9 @@ function press(model, k) {
 
 // 'low-모델'은 누른 모델, 성벽과 탑의 이름은 fort.js에 있고, 나머지는 유닛과 건물의 모델이다
 function buildScenery(name) {
+  if (name === 'ship-rail') return shipRail();
+  const fixture = BASTION_MODELS.get(name);
+  if (fixture) return fixture();
   return name.startsWith('low-') ? press(buildModel(name.slice(4)), LOW) : buildFort(name) ?? buildModel(name);
 }
 
@@ -15121,11 +15762,11 @@ function buildTerrain() {
     const size = Math.hypot(...n) || 1;
     for (const p of [a, b, c]) data.push(...p, n[0] / size, n[1] / size, n[2] / size, paint);
   };
-  const flat = (y, z0, z1, paint = 0) => {
-    triangle([-260, y, z1], [260, y, z1], [260, y, z0], paint);
-    triangle([-260, y, z1], [260, y, z0], [-260, y, z0], paint);
+  const flat = (y, z0, z1, paint = 0, width = 260) => {
+    triangle([-width, y, z1], [width, y, z1], [width, y, z0], paint);
+    triangle([-width, y, z1], [width, y, z0], [-width, y, z0], paint);
   };
-  flat(0, -260, 260); // 전투 화면
+  flat(0, -900, 900, 0, 1200); // 가로로 긴 창과 팀전에서도 함선 바깥의 우주까지 덮는다.
   flat(0, CLIFF, 260, -3); // 기지 절벽 아래의 풀밭
   flat(BASE_HEIGHT, -260, CLIFF);
 
@@ -15210,7 +15851,7 @@ const MODEL_FLOATS = 12; // 모델 하나: x, y, z, 방향, 크기, 걸음, 공�
 const CUBE_FLOATS = 12; // 상자 하나: x, y, z, yaw, 가로, 높이, 길이, pitch, r, g, b, 빛남
 const MARK_FLOATS = 9; // 바닥 표시 하나: x, z, 가로, 세로, r, g, b, a, 종류
 const GROUND_FLOATS = 7; // 땅의 꼭짓점 하나: 위치 3, 법선 3, 칠 1 (scenery.js의 buildTerrain)
-const MARK_KINDS = { cell: 0, ring: 1, disc: 2, lane: 3, zone: 4, slab: 5, glow: 2 }; // 셰이더에서 그리는 모양
+const MARK_KINDS = { cell: 0, ring: 1, disc: 2, lane: 3, zone: 4, slab: 5, sigil: 6, glow: 2 }; // 셰이더에서 그리는 모양
 
 // 셰이더에서 쓰는 배치의 숫자
 const PLACE_GLSL = Object.entries({
@@ -15251,6 +15892,7 @@ layout(location = 6) in vec4 iReaction;
 uniform vec3 uTeam[3];
 uniform float uTime;
 uniform bool uShadow;
+uniform bool uShipLight;
 uniform vec2 uFortScale;
 out vec4 vColor;
 ${PLACE_GLSL}
@@ -15298,11 +15940,29 @@ void main() {
   if (uShadow) {
     // 전장도 언덕 위도 평평하므로 햇빛 방향으로 눌러 붙이면 정확한 그림자가 된다
     float ground = hill ? BASE_HEIGHT : 0.0;
-    p.xz -= vec2(${SUN[0] / SUN[1]}, ${SUN[2] / SUN[1]}) * max(p.y - ground, 0.0);
+    vec2 sun = uShipLight ? vec2(-0.64,-0.46) : vec2(${SUN[0] / SUN[1]}, ${SUN[2] / SUN[1]});
+    p.xz -= sun * max(p.y - ground, 0.0);
     p.y = ground;
-    vColor = vec4(0.105, 0.095, 0.22, 0.41);
+    vColor = uShipLight ? vec4(0.012,0.024,0.051,0.59) : vec4(0.047,0.049,0.14,0.44);
   } else {
-    vec3 lit = shade(aColor, n, uTeam[int(iReaction.w + 0.5)]) * (1.0 - 0.3 * fall);
+    vec3 team = uTeam[int(iReaction.w + 0.5)];
+    vec3 lit = shade(aColor,n,team);
+    if (uShipLight && aColor.a <= 1.5) {
+      // 갑판 왼쪽 뒤의 태양과 푸른 행성. 모서리의 반사광은 빛 방향과 카메라의 중간에서 강해진다.
+      vec3 base = mix(aColor.rgb,team*(0.56+0.43*dot(aColor.rgb,vec3(0.30,0.55,0.15))),aColor.a);
+      float diffuse = max(0.0,dot(n,vec3(-0.502,0.786,-0.361)));
+      float glossy = max(0.0,dot(n,vec3(-0.304,0.937,0.17)));
+      float trim = max(0.0,dot(n,vec3(0.796,0.485,-0.36)));
+      vec3 bounceLight = mix(vec3(0.19,0.206,0.27),vec3(0.47,0.55,0.72),0.53+0.47*n.y);
+      lit = base*(bounceLight+vec3(0.81,0.65,0.46)*diffuse);
+      lit += vec3(0.39,0.30,0.19)*pow(glossy,36.0) + vec3(0.10,0.24,0.37)*pow(trim,8.0);
+    }
+    lit *= 1.0-0.3*fall;
+    // 차가운 역광으로 윤곽을 잡고 발과 성벽 밑동의 틈새를 어둡게 한다.
+    float rim = 1.0 - clamp(dot(n,vec3(0.0,0.72,0.694)),0.0,1.0);
+    float bounce = smoothstep(0.03,1.26,(p.y-iPlace.y)/max(abs(iState.x),0.05));
+    lit *= mix(vec3(0.67,0.705,0.78),vec3(1.0),bounce);
+    lit += vec3(0.18,0.226,0.25) * rim*rim*rim * bounce * (0.6+0.4*n.y);
     // 추우면 푸르스름해진다. 진영 색을 입힌 곳은 조금만 물들여야 어느 편인지 알 수 있다.
     float keep = aColor.a > 1.5 ? 0.6 : aColor.a;
     bool cloaked = iReaction.x < 0.0;
@@ -15386,20 +16046,46 @@ ${PLACE_GLSL}
 void main() {
   if (onHill(vZ) != (vHill == 1)) discard; // 절벽 너머로 삐져나온 부분
   float a;
+  if (vKind == 6) {
+    // 탑과 수호자의 주춧돌. 방사형 포석과 황동 테두리 안에서 진영색 빛이 순환한다.
+    vec2 p = vAt / vHalf;
+    float r = length(p);
+    float aa = clamp(fwidth(r),0.002,0.035);
+    if (r > 1.0) discard;
+    float angle = atan(p.y,p.x+0.0001);
+    float blocks = angle * 3.819719 + 12.0;
+    float side = fract(blocks);
+    float mortar = smoothstep(0.012,0.083,min(side,1.0-side));
+    float ring = min(abs(r-0.72),abs(r-0.926));
+    vec3 stone = vec3(0.15,0.222,0.258) * (0.74 + 0.36*mortar + 0.2*fract(floor(blocks)*0.618));
+    stone *= 0.68 + 0.32 * smoothstep(0.01,0.06,ring);
+    float inset = 1.0-smoothstep(0.0,aa,ring-0.010);
+    vec3 gold = vec3(0.92,0.715,0.354)*(0.87+0.13*sin(angle-0.8));
+    stone = mix(stone,gold,inset);
+    float stud = abs(r-0.825)+abs(fract(blocks*0.5)-0.5)*0.44;
+    float pulse = 0.7+0.3*sin(3.0*angle-uTime*1.3);
+    stone = mix(stone, mix(vTint.rgb,vec3(1.0),0.32)*pulse, 1.0-smoothstep(0.038,0.06,stud));
+    float band = 1.0-smoothstep(0.018,0.062+aa,abs(r-0.628));
+    float glow = max(0.0,1.0-4.0*abs(r-0.62));
+    stone += (0.78*band+0.34*glow*glow)*vTint.rgb*(0.65+0.52*pulse);
+    outColor = vec4(stone,vTint.a*(1.0-smoothstep(0.954,1.0,r)));
+    return;
+  }
   if (vKind == 5) {
     // 모서리를 깎고 윗면과 아래 단차를 나눠 그린 배치용 석판.
     vec2 q = abs(vAt) - vHalf;
     float edge = max(max(q.x, q.y), (q.x + q.y + 0.38) * 0.707);
     float aa = clamp(fwidth(edge), 0.015, 0.13);
-    float lip = smoothstep(-0.29, -0.16, edge);
-    float rim = smoothstep(-0.12 - aa, -0.12, edge);
-    float light = (q.x > q.y ? -vAt.x : -vAt.y) * 0.07;
-    vec3 stone = vTint.rgb + lip * light;
-    stone = mix(stone, vec3(0.245, 0.275, 0.245), rim * 0.85);
-    float inset = abs(edge + 0.38);
-    stone *= 1.0 - 0.12 * (1.0 - smoothstep(0.01, 0.065 + aa, inset));
+    float bevel = smoothstep(-0.265, -0.118, edge);
+    float border = smoothstep(-0.093-aa, -0.093+aa, edge);
+    float light = (q.x > q.y ? -vAt.x : -vAt.y) * 0.093;
+    vec3 stone = vTint.rgb * (0.93 - 0.096*vAt.y) + bevel * light;
+    stone = mix(stone, vec3(0.084,0.143,0.16), border);
+    float groove = abs(edge + 0.33);
+    stone *= 1.0 - 0.24 * (1.0 - smoothstep(0.01, 0.025 + aa, groove));
     float diamond = abs(vAt.x) + abs(vAt.y);
-    stone += 0.09 * (1.0 - smoothstep(0.0, aa, abs(diamond - 0.31) - 0.04));
+    float gem = 1.0 - smoothstep(0.0, aa, abs(diamond - 0.26) - 0.014);
+    stone = mix(stone, vec3(0.76,0.795,0.711), gem * 0.61);
     outColor = vec4(stone, vTint.a * (1.0 - smoothstep(-aa, 0.0, edge)));
     return;
   }
@@ -15464,6 +16150,8 @@ float noise(vec2 p) {
   return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y);
 }
 
+${FIELD_ART_GLSL}
+${STARSHIP_GLSL}
 // 세 탑에서 중앙 광장까지의 포석길. 배경 장식은 지면에만 그려 부대와 겹치지 않는다.
 vec3 threeRoads(vec2 p, vec3 grass, float broad, float fine, float grain) {
   float aa = clamp(max(fwidth(p.x), fwidth(p.y)), 0.012, 0.16);
@@ -15517,6 +16205,11 @@ vec3 threeRoads(vec2 p, vec3 grass, float broad, float fine, float grain) {
 }
 
 void main() {
+  if (uOrbit.y > 0.0) {
+    float px = max(fwidth(vPos.x),fwidth(vPos.z));
+    outColor = vec4(flightDeck(vPos.xz,px),1.0);
+    return;
+  }
   // 크기가 다른 풀밭을 겹쳐 불규칙한 덩어리와 두세 단계의 잎 색을 만든다.
   vec2 at = vPos.xz;
   float broad = noise(at * 0.084 + 9.0);
@@ -15525,9 +16218,10 @@ void main() {
   float field = 0.51 * broad + 0.37 * fine + 0.12 * grain;
   float leaf = 0.34 * field + 0.35 * smoothstep(0.33, 0.40, field)
              + 0.21 * smoothstep(0.52, 0.57, field) + 0.10 * smoothstep(0.65, 0.69, field);
-  vec3 color = mix(vec3(0.29, 0.54, 0.32), vec3(0.65, 0.77, 0.39), leaf);
+  float pixel = max(fwidth(at.x), fwidth(at.y));
+  vec3 color = meadow(at, field, leaf, grain, pixel);
   if (uTriangle) {
-    outColor = vec4(threeRoads(at, color, broad, fine, grain)*vec3(0.78,0.82,0.93), 1.0);
+    outColor = vec4(daylight(threeRoads(at, color, broad, fine, grain),at,broad), 1.0);
     return;
   }
   vec3 soil = (vPos.x < 0.0 ? uSoil[0] : uSoil[1]) * (0.88 + 0.24 * broad);
@@ -15542,7 +16236,12 @@ void main() {
       color *= 0.72;
     } else if (vPos.y > 1.0) {
       // 모든 배치판은 플레이어 시점에서 왼쪽에 있는 언덕을 사용한다.
-      color = mix(color, soil, step(BASE_SPLIT - 0.7 + (fine - 0.5), -at.x));
+      // 판 아래의 청석 기초와 광산의 흙바닥을 나눈다.
+      vec2 slab = abs(at-vec2(-(BASE_SPLIT+BASE_HALF)*0.5,(BASE_BACK+CLIFF)*0.5));
+      vec2 board = slab-vec2((BASE_HALF-BASE_SPLIT)*0.5+0.33,(CLIFF-BASE_BACK)*0.5);
+      float edge = max(board.x,board.y);
+      color = mix(color,soil,0.55*smoothstep(0.0,5.0,BASE_BACK-at.y));
+      color = mix(color,vec3(0.083,0.13,0.165),1.0-smoothstep(0.0,0.52,edge));
     } else {
       // 성문을 잇는 다섯 흙길. 가장자리는 잔디가 듬성듬성 덮고 있다.
       float far = abs(at.x);
@@ -15553,35 +16252,10 @@ void main() {
       float behind = smoothstep(WALL - 5.0, WALL + 4.0, far);
       road = (1.0 - smoothstep(1.48, 2.58, off)) * step(abs(at.y), HALF_DEPTH * uFieldScale);
       color = mix(color, soil, 0.48 * behind);
-      vec3 earth = mix(vec3(0.81, 0.665, 0.43), soil, 0.22 * behind);
-      earth *= 0.95 + 0.08 * fine + 0.035 * grain;
-      color = mix(color, earth, road * (0.59 + 0.17 * behind));
-      // 넓은 길에는 돌의 크기를 유지하고 줄 수만 늘린다. 징검돌은 서로 반 칸 어긋나며, 드문드문 빠진 돌자리에는 흙이 드러난다.
-      float pixel = max(fwidth(at.x), fwidth(at.y));
-      if (abs(across) < 1.96 * uFieldScale && road > 0.0) {
-        vec2 tile = vec2(at.x / 1.68 + lane * 3.31 + step(0.0, across) * 0.5, across / 0.98);
-        float pattern = hash(floor(tile) + lane * 7.13);
-        vec2 local = fract(tile) - 0.5;
-        local += (vec2(fract(pattern * 17.0), fract(pattern * 29.0)) - 0.5) * 0.13;
-        local.x += (pattern - 0.5) * local.y * 0.24;
-        vec2 d = abs(local) - vec2(0.35 + pattern * 0.065, 0.33 + 0.07 * fract(pattern * 7.0));
-        float rim = max(max(d.x, d.y), (d.x + d.y + 0.135) * 0.707) + (grain - 0.5) * 0.07;
-        float aa = clamp(pixel * 0.5, 0.015, 0.11);
-        float stone = (1.0 - smoothstep(-aa, aa, rim)) * step(0.32, pattern);
-        float bevel = smoothstep(-0.115, -0.035, rim) * (0.035 - local.y * 0.17);
-        vec3 slab = mix(vec3(0.63, 0.57, 0.44), vec3(0.84, 0.76, 0.59), fract(pattern * 11.0));
-        color = mix(color, slab + bevel, stone * road * (0.55 + 0.15 * behind));
-      }
-      // 작은 풀잎 무늬는 멀리서 사라져 축소할 때 반짝이지 않는다.
-      vec2 turf = vPos.xz / 1.65;
-      vec2 sprig = fract(turf) - 0.5;
-      float seed = hash(floor(turf) + 15.0);
-      sprig += 0.43 * (vec2(fract(seed * 31.0), fract(seed * 13.0)) - 0.5);
-      sprig.x += (seed - 0.85) * 2.6 * sprig.y;
-      float blade = abs(abs(sprig.x) - (0.063 - sprig.y * 0.39)) + 0.34 * abs(sprig.y);
-      float tuft = (1.0 - smoothstep(0.044, 0.078, blade)) * step(0.82, seed) * (1.0 - road);
-      color = mix(color, seed > 0.92 ? vec3(0.87,0.88,0.53) : vec3(0.22,0.43,0.25),
-                  tuft * 0.44 * (1.0 - smoothstep(0.04, 0.17, fwidth(turf.x))));
+      vec3 earth = mix(vec3(0.48, 0.411, 0.304), soil, 0.33 * behind);
+      vec2 path = vec2(at.x + lane*3.33, across + 0.17 * (fine-0.5));
+      color = oldRoad(path, color, earth, road, off, pixel, grain);
+      if (far < 10.5 && abs(at.y) < 10.5) color = forum(at, color, clamp(pixel*0.57,0.01,0.136), grain);
       // 성벽이 선 돌바닥. 밝은 돌에 짙은 테두리를 둘러서, 유닛이 몰려도 무너진 뒤에도 성벽이 선 줄이 보인다.
       float aside = abs(abs(vPos.x) - WALL - FORT_BACK);
       if (aside < 2.3 && abs(vPos.z) < HALF_DEPTH * uFieldScale + 1.2) {
@@ -15595,7 +16269,10 @@ void main() {
     if (vPaint < -1.5 && vPaint > -2.5) color *= 1.16;
     else if (vPaint < 0.0) color *= 0.8;
   }
-  if (vPos.y < 0.1 && !onHill(vPos.z)) color *= vec3(0.78,0.82,0.93);
+  if (vPos.y < 0.1 && vPaint == 0.0) {
+    float verge = smoothstep(0.62,1.04,abs(at.y)/(HALF_DEPTH*uFieldScale));
+    color = daylight(color,at,broad) * mix(vec3(1.0),vec3(0.64,0.78,0.86),verge);
+  }
   color = quiet(color, at) * (1.0 - 0.4 * smoothstep(3.0, 40.0, away)); // 멀어질수록 어두워진다
   outColor = vec4(color * (0.95 + 0.10 * grain), 1.0);
 }`;
@@ -15862,6 +16539,9 @@ class Renderer {
     this.view = camera.view;
     this.triangle = camera.triangle && this.view === 'battle';
     this.fieldScale = this.view === 'battle' && !this.triangle ? (camera.field?.scale ?? 1) : 1;
+    const m = camera.whole;
+    this.orbitWidth = camera.deck && this.view === 'battle'
+      ? (m[15] - HALF_DEPTH*this.fieldScale*m[11])/m[0] : 0;
     this.time = time;
     this.mirrored = mirrored;
     for (const mesh of this.meshes.values()) mesh.list.length = 0;
@@ -15897,6 +16577,10 @@ class Renderer {
     if (!this.visible(x, z)) return;
     const { mirrored } = this;
     const { list } = this.mesh(name);
+    // 발밑의 부드러운 접지 그림자. 공중이나 쓰러진 모델, 초상화는 제외한다.
+    if (this.view === 'battle' && y < 0.5 && fall < 0.1 && !cloaked) {
+      this.mark('disc', x, z, 3.45 * scale, 2.62 * scale, 0.026, 0.041, 0.095, 0.48);
+    }
     const o = list.claim(MODEL_FLOATS);
     const { data } = list;
     data[o] = mirrored ? -x : x;
@@ -16012,7 +16696,9 @@ class Renderer {
     gl.disable(gl.BLEND);
     this.use(this.floor);
     gl.uniform3fv(this.floor.at.uSoil, this.soils);
+    gl.uniform1f(this.floor.at.uSkyTime, this.time);
     gl.uniform1i(this.floor.at.uTriangle, this.triangle ? 1 : 0);
+    gl.uniform2f(this.floor.at.uOrbit, this.slide*0.94, this.orbitWidth);
     gl.bindVertexArray(this.groundArray);
     const base = this.view === 'home';
     if (base) gl.drawArrays(gl.TRIANGLES, 6, FLAT_POINTS - 6);
@@ -16025,6 +16711,7 @@ class Renderer {
     gl.enable(gl.CULL_FACE);
     this.use(this.solid);
     gl.uniform1f(this.solid.at.uTime, this.time);
+    gl.uniform1i(this.solid.at.uShipLight, this.orbitWidth > 0 ? 1 : 0);
     gl.uniform1i(this.solid.at.uShadow, 1);
     gl.enable(gl.STENCIL_TEST); // 이미 그림자가 진 곳은 다시 칠하지 않는다
     gl.stencilFunc(gl.EQUAL, 0, 0xff);
@@ -16145,7 +16832,7 @@ class Renderer {
   }
 
   // 모델을 나란히 세워 그린 그림(PNG)을 data URL로 돌려준다. begin과 end 사이에는 부르지 않는다.
-  portrait(names, side, width, height, background) {
+  portrait(names, side, width, height, background, transparent = false) {
     const { gl } = this;
     this.view = undefined;
     this.fieldScale = 1;
@@ -16187,13 +16874,15 @@ class Renderer {
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, far);
 
     gl.viewport(0, 0, width, height);
-    gl.clearColor(...background, 1);
+    if (transparent) gl.clearColor(0, 0, 0, 0);
+    else gl.clearColor(...background, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);
     gl.enable(gl.CULL_FACE);
     gl.disable(gl.BLEND);
     this.use(this.solid, matrix, 0);
     gl.uniform1f(this.solid.at.uTime, 0.6);
+    gl.uniform1i(this.solid.at.uShipLight, 0);
     gl.uniform1i(this.solid.at.uShadow, 0);
     this.drawMeshes();
 
@@ -19210,8 +19899,13 @@ class Scene {
     } else {
       const right = match.sides[1 - me].race;
       renderer.soil(RACE_LOOK[left].soil, RACE_LOOK[right].soil);
-      if (this.field.scale > 1) this.drawWideBorder(match.sides[0].race, match.sides[1].race);
-      else this.drawDecor(left, right, me === 1);
+      if (camera.deck) {
+        drawShipRail(renderer, camera, this.field.halfDepth, me === 1, time);
+      } else {
+        if (this.field.scale > 1) this.drawWideBorder(match.sides[0].race, match.sides[1].race);
+        else this.drawDecor(left, right, me === 1);
+        drawWoodline(renderer,camera,this.field.halfDepth,me === 1);
+      }
       for (let side = 0; side < 2; side++) {
         const focus = side === me && this.loser < 0 ? focusRow(look, match.sides[me].cells) : -1;
         this.drawLanes(match, side, focus, MY_PICK);
@@ -19243,7 +19937,8 @@ class Scene {
     } else {
       const [left, right] = match.sides.map(base => base.race);
       renderer.soil(RACE_LOOK[left].soil, RACE_LOOK[right].soil);
-      this.drawTrioBorder(trio);
+      if (camera.deck) drawShipRail(renderer, camera, HALF_DEPTH, false, time);
+      else this.drawTrioBorder(trio);
       for (let side = 0; side < 3; side++) {
         this.drawTrioFort(trio, side, player, enemy, passed, first);
         this.drawGuardian(trio, side, side);
@@ -19350,7 +20045,8 @@ class Scene {
     if (lost) return;
     const top = TOWER_TOP * TRI_TOWER_SCALE;
     renderer.mark('disc', x, z, 14, 14, ...light, 0.4);
-    renderer.mark('ring', x, z, 8.3, 8.3, ...TEAM_COLORS[side], 0.96);
+    renderer.mark('sigil', x, z, 10, 10, ...TEAM_COLORS[side], 0.97);
+    if (trio.sides[side].guardianHp > 0) drawWard(renderer,x,z,0.61,side,TEAM_COLORS[side],time,this.detail);
     if (heat) renderer.mark('disc', x, z, 12, 12, 1, 0.12, 0.06, 0.71 * heat);
     this.smolder(worn, x + 0.6, 3.5, z, passed);
     // 탑 너머의 진영색을 작은 표식으로 반복한다. 내 쪽은 흰색, 비교 중인 상대는 금색이다.
@@ -19404,18 +20100,24 @@ class Scene {
       const moved = Math.sqrt(dx * dx + dy * dy);
       walk[i] += (moved * stride) / unit.size;
 
-      // 공격하는 동안에는 적이나 성벽을 보고, 아니면 가는 쪽을 본다. 이기면 화면 쪽을 본다.
+      // 밀려난 방향으로 몸을 돌리지 않는다. 목표도 같은 시각의 위치를 바라본다.
       const since = now - b.struckAt[i];
-      let want = facing[i];
+      const t = b.target[i];
+      let want = ahead;
       if (cheering) {
         want = ((id % 7) - 3) * 0.3;
-      } else if (since < unit.period + 4 || b.moveUntil[i] > now) {
-        const t = b.target[i];
-        want = t >= 0 && b.id[t] === b.targetId[i] ? Math.atan2(b.x[t] - x, b.y[t] - z) : ahead;
-      } else if (b.faceX) {
-        want = ahead;
-      } else if (moved > 0.05) {
-        want = Math.atan2(dx, dy);
+      } else if (t >= 0 && b.id[t] === b.targetId[i] && !b.isHidden(t, side)) {
+        const tx = b.oldX[t] + (b.x[t] - b.oldX[t]) * part - x;
+        const tz = b.oldY[t] + (b.y[t] - b.oldY[t]) * part - z;
+        want = tx * tx + tz * tz > 0.01 ? Math.atan2(tx, tz) : facing[i];
+      } else if (!b.faceX) {
+        const forward = side === 0 ? 1 : -1;
+        if (forward * x > WALL) {
+          const goal = b.hasGuardian(1 - side) ? b.guardianPosts[1 - side].x : forward * TOWER_X;
+          want = Math.atan2(goal - x, -z);
+        } else {
+          want -= Math.atan(0.82 * b.flank[i]);
+        }
       }
       let diff = (want - facing[i]) % (2 * Math.PI);
       if (diff > Math.PI) diff -= 2 * Math.PI;
@@ -19820,6 +20522,15 @@ class Scene {
       const age = (clock - beam.at) / beam.life;
       if(!this.fxVisible(beam.x0,beam.z0) && !this.fxVisible(beam.x1,beam.z1)) continue;
       if (beam.model) {
+        // 광선 아래 갑판에만 빛이 번진다. 그림자와 유닛은 이 위에 그린다.
+        if (this.fxCamera?.deck && this.detail && !baseView) {
+          const dx = beam.x1-beam.x0, dz = beam.z1-beam.z0;
+          const steps = Math.min(8,Math.ceil(Math.hypot(dx,dz)/1.3));
+          for (let j=0; j<steps; j++) {
+            const t = (j+0.5)/steps;
+            renderer.mark('disc',beam.x0+t*dx,beam.z0+t*dz,3.8,4.6,...beam.color,0.31*(1-age));
+          }
+        }
         drawRay(this, beam, age);
         drawRayFx(this,beam,age,this.detail);
         this.renderer.flare?.(beam.x1,beam.y1,beam.z1,2.1,1.45,0,beam.color,(1-age)*0.87);
@@ -19918,6 +20629,13 @@ class Scene {
       const heat = down ? 0 : this.heat(this.wallHitAt[index]);
       if (heat) renderer.mark('disc', x, z, 9, this.field.laneWidth, 1, 0.12, 0.06, 0.6 * heat);
       renderer.model(`wall-${race}-${worn}`, x, 0, z, ahead, 1, side, 0, 1, down ? Math.max(0.001, fall) : heat ? -1 - 0.35 * heat : 0);
+      // 성문 양끝은 통로에서 비켜 둔다. 무너질 때는 화로도 사라진다.
+      if (!down && worn < 2 && this.fxCamera.unitVisible(this.fxMirrored ? -x : x, z)) {
+        for (const way of [-1,1]) {
+          const ledge = z + way * 2.75 * this.field.scale;
+          drawBrazier(renderer, x + outward(side) * 0.42, 3.28, ledge, 0.86, this.time+index+way+1, this.detail);
+        }
+      }
       if (!down) this.smolder(worn, x - outward(side) * FORT_BACK, 3.4, z + (Math.random() - 0.5) * 6.4 * this.field.scale, passed);
     });
     for (const way of [-1, 1]) {
@@ -19947,8 +20665,7 @@ class Scene {
     const pulse = Math.sin(clock * 3 + side) * 0.5 + 0.5;
     const wide = radius * 2.6;
     renderer.mark('disc', x, z, wide, wide, 0.13, 0.11, 0.21, 0.6);
-    renderer.mark('ring', x, z, wide, wide, ...GOLD_COLOR, 0.66 + pulse * 0.29);
-    renderer.mark('ring', x, z, wide * 0.82, wide * 0.82, ...TEAM_COLORS[colorSide], 0.91);
+    renderer.mark('sigil', x, z, wide * 1.38, wide * 1.38, ...TEAM_COLORS[colorSide], 0.97);
     const rise = (guard.float ?? 0) * scale * (0.5 + pulse);
     renderer.model(guard.model, x, rise, z, angle, scale, side, side * 1.7, hit, 0, 0,
       0.016 * (pulse - 0.5) - 0.058 * Math.sin(Math.PI * hit));
@@ -19980,7 +20697,9 @@ class Scene {
     if (!lost) {
       // 발밑의 고리는 진영 색이고 둘레의 빛은 종족의 빛이다. 유닛에 둘러싸여도 지킬 것이 어디 있는지 보인다.
       renderer.mark('disc', x, 0, 21, 18, ...light, 0.36 + 0.05 * Math.sin(time * 2));
-      renderer.mark('ring', x, 0, 10, 10, ...TEAM_COLORS[side === me ? 0 : 1], 0.95);
+      const tint = TEAM_COLORS[side === me ? 0 : 1];
+      renderer.mark('sigil', x, 0, 15.6, 15.6, ...tint, 0.98);
+      if (match.sides[side].guardianHp > 0) drawWard(renderer,x,0,1,side,tint,time,this.detail);
       renderer.light(x, TOWER_TOP - 1, 0, time * 0.3, 2.2, 8, 2.2, ...light, 0.24);
     }
     if (heat) renderer.mark('disc', x, 0, 15, 14, 1, 0.12, 0.06, 0.7 * heat);
@@ -20019,6 +20738,7 @@ class Scene {
     this.renderer.soil(RACE_LOOK[race].soil, RACE_LOOK[race].soil);
     this.drawDecor(race, race, side === 1);
     const waveAge = match.rosters && match.activeSeat !== seat ? -1 : match.waveAge;
+    drawBoardTrim(this.renderer,side,this.time,this.detail);
     this.drawBase(base, side, look, focusRow(look, cells), MY_PICK, passed, waveAge);
     this.drawMine(base, side, now, ticks, camera, side, mineSound);
     if (!match.triangle) this.drawChestMarker(match);
@@ -20055,7 +20775,7 @@ class Scene {
       const tint = (buildingLane(c) % 2 ? -0.035 : 0.035) + ((c + row) % 2 ? 0.012 : -0.012);
       const z = cellY(c) + (row % ROWS_PER_LANE ? -0.065 : 0.065);
       renderer.mark('slab', cellX(side, c), z, CELL_WIDTH - 0.07, CELL_DEPTH - 0.20,
-        0.73 + tint, 0.71 + tint, 0.57 + tint, 0.85);
+        0.385 + tint, 0.478 + tint, 0.49 + tint, 0.97);
     }
     if (RACES[race].tide && side !== this.loser) {
       const roles = Array.from({ length: ROWS }, () => new Set());
@@ -21627,6 +22347,13 @@ function runDefense() {
     sound.play('pick');
   });
   const effectSwitch = document.getElementById('fxLevel');
+  const terrainSwitch = document.getElementById('terrain');
+  terrainSwitch.onclick = () => {
+    camera.deck = !camera.deck;
+    terrainSwitch.textContent = camera.deck ? '전장 · 함선' : '전장 · 숲';
+    terrainSwitch.title = camera.deck ? '숲 전장으로 변경' : '함선 전장으로 변경';
+    fitPlayArea();
+  };
   const fxKey = 'defense-effects';
   const previousFx = recall(fxKey);
   function showEffectChoice() {
@@ -22695,7 +23422,11 @@ function runDefense() {
 
   hud.showSound(sound.muted);
   const [, late, chosen] = /^#(late-)?(\w+)$/.exec(location.hash) ?? [];
-  if (canPickRace(chosen)) {
+  if (location.hash === '#starship') {
+    race = 'machine';
+    begin(starshipDuel(level), 'play');
+    switchView('battle');
+  } else if (canPickRace(chosen)) {
     race = chosen;
     startLocal(opponent(), late ? LATE_SECONDS : 0);
   } else {

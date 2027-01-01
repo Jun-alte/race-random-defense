@@ -4,6 +4,7 @@ import { PLAYABLE_RACES, canPickRace } from './rules/picks.js';
 import { SOLO_TRIANGLE_MODE, TeamPicker } from './view/team-picker.js';
 import { TeamMatch } from './rules/team.js';
 import { LocalGame, Plan } from './game.js';
+import { starshipDuel } from './starship-duel.js';
 import { LocalTriangleGame } from './local-triangle.js';
 import { Lobby } from './net/lobby.js';
 import { roomMenu, frontButtons } from './view/rooms.js';
@@ -116,6 +117,13 @@ function runDefense() {
     sound.play('pick');
   });
   const effectSwitch = document.getElementById('fxLevel');
+  const terrainSwitch = document.getElementById('terrain');
+  terrainSwitch.onclick = () => {
+    camera.deck = !camera.deck;
+    terrainSwitch.textContent = camera.deck ? '전장 · 함선' : '전장 · 숲';
+    terrainSwitch.title = camera.deck ? '숲 전장으로 변경' : '함선 전장으로 변경';
+    fitPlayArea();
+  };
   const fxKey = 'defense-effects';
   const previousFx = recall(fxKey);
   function showEffectChoice() {
@@ -1184,7 +1192,11 @@ function runDefense() {
 
   hud.showSound(sound.muted);
   const [, late, chosen] = /^#(late-)?(\w+)$/.exec(location.hash) ?? [];
-  if (canPickRace(chosen)) {
+  if (location.hash === '#starship') {
+    race = 'machine';
+    begin(starshipDuel(level), 'play');
+    switchView('battle');
+  } else if (canPickRace(chosen)) {
     race = chosen;
     startLocal(opponent(), late ? LATE_SECONDS : 0);
   } else {

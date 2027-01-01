@@ -42,7 +42,11 @@
 | `src/view/matrix.js`, `camera.js` | 행렬 계산, 카메라. 기지는 그대로 두고 전장만 좌우로 민다 |
 | `src/view/follow.js` | `Follow`: 화면이 싸움을 따라가게 전장을 민다 |
 | `src/view/map.js` | `FieldMap`: 아래 상태 줄의 작은 지도 |
-| `src/view/look.js` | 모델 보기 페이지와 렌더러가 함께 쓰는 셰이더 조각과 진영 색 |
+| `src/view/look.js` | 모델 보기 페이지와 렌더러가 공유하는 조명, 진영 색, 관절과 깃발의 움직임 |
+| `src/view/field-art.js` | 전장 잔디와 석재 포장, 황동 나침반, 이동하는 구름 그림자를 그리는 GLSL 함수 |
+| `src/view/starship.js` | 우주 전함 외부 갑판, 난간과 도킹 해치, 원경의 행성. 전투 상단의 전장 버튼으로 함선과 숲을 전환한다. 배치와 전투 규칙은 공통이다. |
+| `src/starship-duel.js` | URL 끝에 `#starship`을 붙이면 기계족과 언데드의 첫 교전으로 시작한다. 저장 및 전적에 반영되지 않는 샌드박스다. |
+| `src/view/bastion.js` | 배치판 테두리, 군기, 화로, 방어 수정과 수풀. 수호자가 살아 있는 동안만 탑 주위에 수정 기둥을 그린다. |
 | `src/view/shape.js` | 모델 조립 도구 |
 | `src/view/models.js` | 필요한 모델 이름과 `buildModel(name)` |
 | `src/view/models-undead.js`, `models-machine.js`, `models-kingdom.js`, `models-grove.js`, `models-frontier.js` | 종족별 모델 |

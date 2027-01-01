@@ -9,6 +9,15 @@ export const JOINT_GLSL = `
 void moveJoint(inout vec3 p, inout vec3 n, vec4 joint, float walk, float hit, float time) {
   int id = int(joint.w + 0.5);
   if (id == 0) return;
+  if (id == 37) {
+    float t = max(0.0, p.x-joint.x);
+    float phase = t*3.8 - time*4.3 + walk;
+    p.z += t*(0.16*sin(phase)+0.068*sin(phase*1.7));
+    p.y += t*(0.065*cos(phase*0.7)-0.068);
+    n.x -= 0.27*cos(phase)*n.z;
+    n = normalize(n);
+    return;
+  }
   if (id == 8) { p.z -= 0.35 * (1.0 - hit) * (1.0 - hit); return; }
   // 투척 전에는 hit가 1에서 0으로, 발사 뒤에는 0에서 -1로 변한다.
   if (id >= 30 && id <= 34) {
@@ -194,9 +203,16 @@ vec3 shade(vec4 color, vec3 n, vec3 team) {
   float light = dot(color.rgb, vec3(0.3, 0.55, 0.15));
   vec3 base = mix(color.rgb, team * (0.55 + 0.65 * light), color.a);
   float sun = max(dot(n, vec3(${SUN.join(', ')})), 0.0);
-  // 따뜻한 햇빛과 푸른 그늘을 세 단계로 나눈다.
-  float band = 0.44 * smoothstep(0.08, 0.16, sun) + 0.56 * smoothstep(0.54, 0.64, sun);
-  vec3 ambient = vec3(0.48, 0.51, 0.64) + 0.09 * n.y;
-  vec3 paint = mix(vec3(dot(base, vec3(0.30, 0.55, 0.15))), base, 1.09);
-  return max(vec3(0.0), paint * (ambient + vec3(0.63, 0.56, 0.39) * band) + vec3(0.033, 0.024, 0.043));
+  // 하늘에서 들어오는 푸른 빛, 지면 반사광, 황금빛 주광을 재질별로 나눈다.
+  float band = 0.38 * smoothstep(0.04, 0.20, sun) + 0.62 * smoothstep(0.43, 0.79, sun);
+  vec3 sky = mix(vec3(0.245,0.223,0.302), vec3(0.55,0.644,0.82), 0.5 + 0.5*n.y);
+  vec3 paint = mix(vec3(dot(base, vec3(0.30, 0.55, 0.15))), base, 1.115);
+  float sheen = max(0.0,dot(n,vec3(-0.228,0.768,0.598)));
+  sheen *= sheen;
+  sheen *= sheen;
+  sheen *= sheen;
+  float gloss = smoothstep(0.36,0.83,light) * (1.0 - color.a*0.62);
+  vec3 lit = paint * (sky + vec3(0.655,0.505,0.265)*band);
+  lit += vec3(1.0,0.891,0.655) * (sheen*sheen) * (0.035 + 0.19*gloss);
+  return clamp(lit+vec3(0.017,0.014,0.032),vec3(0.0),vec3(1.0));
 }`;

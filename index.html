@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>종족 랜덤 디펜스</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%2312273d' stroke='%23ecbd63' stroke-width='2' d='M3 5L16 2L29 5V15Q29 24 16 30Q3 24 3 15Z'/%3E%3Cpath fill='%2362e6fa' d='M16 6L19 13L25 15L19 17L16 24L13 17L7 15L13 13Z'/%3E%3C/svg%3E">
 <meta name="claude:search" content="종족을 골라 컴퓨터나 같은 링크를 연 사람과 겨루는 3D 웹 디펜스 게임이다. 종족마다 열네 가지인 건물 가운데 원하는 것을 골라 기지에 짓고, 광산에서 골드를 벌어 수백 명의 군대로 상대의 성벽과 탑을 무너뜨린다. 초록 게임 테이블 위에서 로우폴리 장난감 병사들이 싸우는 모습이고, 캐슬 파이트와 랜덤 디펜스를 섞은 방식이다.">
 <meta name="description" content="종족을 골라 건물을 지으면 수백 명의 유닛이 쏟아져 나와 맞붙는 3D 웹 게임. 설치 없이 브라우저에서 바로 합니다.">
 <!-- 공개 페이지(dev/pages.ps1)의 주소를 메신저로 보냈을 때 함께 뜨는 글과 그림 -->
@@ -824,8 +825,10 @@ body[data-view=battle] #purse p { display: block; }
 #teamOptions b { font-size:14px; margin:0 4px; }
 #teamOptions select { font:inherit; font-size:14px; color:#fff; background:#285244; border:1px solid #538170; min-height:34px; border-radius:7px; padding:0 4px; }
 #teamOptions p { color:#d5ddd9; font-size:13px; align-self:center; flex:1 1 225px; }
-#views #fxLevel { display:none; background:#143d38; border:1px solid #4c8276; color:#cfebe1; padding:0 11px; font-size:13px; }
-body[data-view=battle] #views #fxLevel { display:block; }
+#views :is(#fxLevel,#terrain) { display:none; background:#143d38; border:1px solid #4c8276; color:#cfebe1; padding:0 11px; font-size:13px; }
+body[data-view=battle] #views :is(#fxLevel,#terrain) { display:block; }
+body[data-view=battle] #views { flex-wrap:wrap; }
+@media(max-width:1040px){body[data-view=battle] #views > span { display:none; }}
 #views #teamStrip { display:grid; grid-template:"allies turn" "enemies turn" / auto max-content; align-items:center; gap:1px 5px; font-size:13px; font-weight:700; line-height:1.35; font-variant-numeric:tabular-nums; }
 #teamStrip i { grid-area:allies; display:flex; gap:2px; font-style:normal; color:#a9d6ff; }
 #teamStrip i:last-child { grid-area:enemies; color:#ffc1a4; }
@@ -952,10 +955,89 @@ body[data-view=home] #views { flex-wrap: wrap; }
   .base > b { font-size:10px; }
   .guardian { font-size:10px; gap:2px; }
 }
+/* 흑청색 금속과 황동을 쓴 지휘 화면. 기존 버튼 순서와 전장 좌표는 그대로 둔다. */
+:root {
+  --felt: #102538; --felt-low: #081725; --felt-high: #243f52; --felt-off: #1a3040;
+  --felt-text: #bfd1d6; --gold: #f4c66a; --gold-low: #ab6b24;
+}
+#viewShade { position:fixed; inset:0; pointer-events:none;
+  background: radial-gradient(ellipse 82% 94% at 50% 45%,transparent 48%,#01162747 92%,#02122278); }
+#tray, #status, #menu {
+  background: radial-gradient(ellipse at top left, #21546759, transparent 56%),
+    linear-gradient(120deg,#102739fc,#0a1b29fc 70%,#102c39fc);
+}
+#tray { box-shadow: 0 1px #d0a967,0 6px 20px #04111875; }
+#status, #menu { box-shadow: 0 -1px #e0b365,0 -5px 22px #03111970,inset 0 2px #fff3; }
+#menu { background-color:#081927; }
+#intro { align-items:center; text-align:center; padding: 0 8px 0 0; }
+#intro h1 { font-size: clamp(24px,2.26vw,38px); letter-spacing:-.045em; color:#ffe5a2; text-shadow:0 2px 0 #603b22,0 5px 13px #000a; }
+#intro p { font-size:14px; line-height:1.65; padding:4px 8px; }
+#intro nav { width:100%; }
+.warCrest { display:block; width:clamp(145px,16vw,218px); height:clamp(66px,10.4vh,108px); margin: 3px auto; filter:drop-shadow(0 4px 6px #0008); }
+#intro nav button, #menu button, #rivalPicks label, #sound, #showMenu, #meter, #views button {
+  border-radius: 7px;
+}
+#intro nav button, #intro nav a, #sound, #showMenu, #views button:not([aria-pressed=true]) {
+  box-shadow: inset 0 0 0 1px #afd9e32e, inset 0 1px 0 #ffffff0f,0 2px 3px #0003;
+}
+#intro nav #savedGame, #menu #roomOpen, #races .race:not(:disabled) strong, #views button[aria-pressed=true] {
+  background: linear-gradient(#ffdf8c,#e7a84a);
+  color:#362411; box-shadow: inset 0 1px #fff0ba, inset 0 -3px #a86922,0 2px 6px #020a1888;
+}
+#intro nav button:hover, #rivals button:hover, #showMenu:hover, #views button:not(:disabled):hover { filter:brightness(1.15); }
+#races .race { --hue: 197; position:relative; isolation:isolate; color:#f9f0d9;
+  background: radial-gradient(ellipse 85% 65% at 48% 7%, hsl(var(--hue) 47% 35%),transparent),
+    linear-gradient(#142e42,#0e2230);
+  outline:1px solid #92c4ca4a; outline-offset:-1px; box-shadow:inset 0 2px hsl(var(--hue) 54% 69% / .7),0 3px 8px #020e1d7a;
+  transition: translate .14s, box-shadow .14s;
+}
+#races .race[data-race=undead] { --hue:259; }
+#races .race[data-race=machine] { --hue:30; }
+#races .race[data-race=kingdom] { --hue:218; }
+#races .race[data-race=plant] { --hue:120; }
+#races .race[data-race=monster] { --hue:7; }
+#races .race[data-race=alien] { --hue:283; }
+#races .race[data-race=deep] { --hue:173; }
+#races .race:disabled { --hue:212; background:linear-gradient(#263646,#102130); }
+#races .race:not(:disabled):is(:hover,:focus-visible) {
+  outline:2px solid #ffdc89; outline-offset:-2px;
+  box-shadow: inset 0 0 20px #f8c06524,0 6px 18px #031219aa;
+}
+#races .race img { object-fit:contain; filter:drop-shadow(0 4px 3px #0009); transition:transform .22s; pointer-events:none; }
+#races .race:not(:disabled):hover img { transform:scale(1.06); }
+#races .race small, #races .race i { color:#cad9df; }
+#races .race b { text-shadow:0 2px 5px #07111c; }
+#races .race strong { border-radius:5px; }
+#intro nav #coopOpen { color:#062827; background:linear-gradient(135deg,#9dedd8,#5ecab9); }
+#status .base b, #purse { color:#ffe4a5; }
+#cards .card:not([aria-pressed=true]), .arm:not(:hover) { box-shadow:inset 0 1px #fff6,inset 0 -2px #08162335; }
+#cards .card, .arm { border-radius:5px; }
+.coin { background:radial-gradient(circle at 36% 26%,#fff5bc,#ffc747 41%,#ba6e1e 76%); box-shadow:inset 0 0 0 .09em #eaa838,0 1px 2px #160b004f; }
+#showMenu, #meter, #sound { background:#0a1c2ce8; border:1px solid #e6c27a69; }
+@media (min-width:1060px) {
+  #races.many { grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+  #races.many .race {grid-template: auto auto minmax(0,1fr) / minmax(0,1fr) auto; gap:5px; padding:0 11px 10px;}
+  #races.many .race img { grid-area:1 / 1 / 2 / -1; width:100%; height:clamp(60px,10vh,114px); margin:3px 0 0; }
+  #races.many .race b { grid-area:2 / 1; font-size:clamp(16px,1.48vw,21px); }
+  #races.many .race strong { grid-area:2 / 2; min-width:56px; min-height:31px; font-size:13px; }
+  #races.many .race small { grid-area:3 / 1 / 4 / -1; font-size:13px; line-height:1.41; }
+  #races .race::before { content:""; position:absolute; width:62%; height:46%; left:19%; top:2%; z-index:-1;
+    background: repeating-conic-gradient(from 5deg, #fff1 0 8deg, transparent 9deg 24deg);
+    mask-image:radial-gradient(ellipse,#000 6%,transparent 71%); }
+}
+@media (max-width:1059px), (max-height:655px) {
+  #intro .warCrest { display:none; }
+  #intro { align-items:stretch; padding:0; text-align:left; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #races .race:not(:disabled):hover {translate:none;}
+  #races .race:not(:disabled):hover img {transform:none;}
+}
 </style>
 </head>
 <body data-mode="loading">
 <canvas id="view"></canvas>
+<div id="viewShade" aria-hidden="true"></div>
 <div id="marks" aria-hidden="true"></div>
 <aside id="enemyInfo" aria-label="상대 유닛 정보" hidden></aside>
 
@@ -1006,6 +1088,7 @@ body[data-view=home] #views { flex-wrap: wrap; }
       <button type="button" id="shiftFront" aria-keyshortcuts="D ArrowRight" title="내 배치 전체를 오른쪽으로 한 칸 이동 (D 또는 오른쪽 방향키)" disabled>전체 앞으로 <kbd>D</kbd></button>
     </div>
     <button type="button" id="fxLevel" aria-keyshortcuts="V" title="전투 효과 변경 (V)">효과 최대</button>
+    <button type="button" id="terrain" title="숲 전장으로 변경">전장 · 함선</button>
     <div id="teamStrip" hidden title="출전 순서와 아군 건물 수"><i role="group" aria-label="아군"></i><b></b><i role="group" aria-label="적군"></i></div>
     <div id="frontBar" role="group" aria-label="상대 선택" hidden></div>
     <section id="minePanel" aria-label="광산 관리">
@@ -1053,6 +1136,25 @@ body[data-view=home] #views { flex-wrap: wrap; }
 </footer>
 <main id="menu">
   <div id="intro">
+    <svg class="warCrest" viewBox="0 0 230 108" aria-hidden="true">
+      <defs>
+        <linearGradient id="gilt" x1="0" y1="0" x2="0.32" y2="1">
+          <stop stop-color="#fff1ae"/><stop offset=".52" stop-color="#e6ad50"/><stop offset="1" stop-color="#9c5825"/>
+        </linearGradient>
+        <g id="pinion">
+          <path fill="url(#gilt)" d="M92 39 16 14 32 36 91 49ZM87 52 32 39 48 56 93 61ZM92 65 48 60 65 73 98 72ZM98 76 67 77 85 85 102 82Z"/>
+          <path d="M85 39 24 19 36 30Z M81 53 41 43 51 51Z" fill="#ffe595"/>
+        </g>
+      </defs>
+      <circle cx="115" cy="51" r="45" stroke="#b18443" fill="none" stroke-width="1"/>
+      <circle cx="115" cy="51" r="41" stroke="#d9af73" fill="none" stroke-width="2" stroke-dasharray="1 6.16"/>
+      <use href="#pinion"/><use href="#pinion" transform="translate(230 0) scale(-1 1)"/>
+      <path fill="#0a1c2c" stroke="url(#gilt)" stroke-width="5" d="M115 19 150 32 146 65 115 99 84 65 80 32Z"/>
+      <path fill="#1b5664" d="M115 26 143 36 140 62 115 89 90 62 87 36Z"/>
+      <path fill="#12354b" d="M115 26 143 36 140 62 115 89Z"/>
+      <path fill="url(#gilt)" d="M115 3 130 29 115 22 100 29Z M115 32 121 49 140 54 121 60 115 82 109 60 90 54 109 49Z"/>
+      <path fill="#9af8dc" d="M115 41 122 54 115 69 108 54Z"/><path fill="#16bdb9" d="M115 41 122 54 115 69Z"/>
+    </svg>
     <h1>종족 랜덤 디펜스</h1>
     <p>탱커, 딜러, 힐러를 골라 배치하세요. 전투 화면에서 출전한 유닛을 따라갈 수 있습니다. 마지막까지 내 탑을 지키면 이깁니다.</p>
     <nav>

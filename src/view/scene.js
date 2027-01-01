@@ -20,6 +20,8 @@ import { MISSILES, drawMissile } from './missiles.js';
 import { ORBS, drawOrb } from './orbs.js';
 import { RAY_STYLES, drawRay } from './rays.js';
 import { FORT_BACK } from './fort.js';
+import { drawBoardTrim, drawBrazier, drawWoodline, drawWard } from './bastion.js';
+import { drawShipRail } from './starship.js';
 import {
   BASE_BACK, BASE_HALF, BASE_HEIGHT, BASE_SPLIT, CELL_DEPTH, CELL_WIDTH, CLIFF, FIELD_HALF, HALL_X, YARD_X, YARD_Z, YARD_DEPTH, baseLaneY, cellX, cellY,
 } from './layout.js';
@@ -647,8 +649,13 @@ export class Scene {
     } else {
       const right = match.sides[1 - me].race;
       renderer.soil(RACE_LOOK[left].soil, RACE_LOOK[right].soil);
-      if (this.field.scale > 1) this.drawWideBorder(match.sides[0].race, match.sides[1].race);
-      else this.drawDecor(left, right, me === 1);
+      if (camera.deck) {
+        drawShipRail(renderer, camera, this.field.halfDepth, me === 1, time);
+      } else {
+        if (this.field.scale > 1) this.drawWideBorder(match.sides[0].race, match.sides[1].race);
+        else this.drawDecor(left, right, me === 1);
+        drawWoodline(renderer,camera,this.field.halfDepth,me === 1);
+      }
       for (let side = 0; side < 2; side++) {
         const focus = side === me && this.loser < 0 ? focusRow(look, match.sides[me].cells) : -1;
         this.drawLanes(match, side, focus, MY_PICK);
@@ -680,7 +687,8 @@ export class Scene {
     } else {
       const [left, right] = match.sides.map(base => base.race);
       renderer.soil(RACE_LOOK[left].soil, RACE_LOOK[right].soil);
-      this.drawTrioBorder(trio);
+      if (camera.deck) drawShipRail(renderer, camera, HALF_DEPTH, false, time);
+      else this.drawTrioBorder(trio);
       for (let side = 0; side < 3; side++) {
         this.drawTrioFort(trio, side, player, enemy, passed, first);
         this.drawGuardian(trio, side, side);
@@ -787,7 +795,8 @@ export class Scene {
     if (lost) return;
     const top = TOWER_TOP * TRI_TOWER_SCALE;
     renderer.mark('disc', x, z, 14, 14, ...light, 0.4);
-    renderer.mark('ring', x, z, 8.3, 8.3, ...TEAM_COLORS[side], 0.96);
+    renderer.mark('sigil', x, z, 10, 10, ...TEAM_COLORS[side], 0.97);
+    if (trio.sides[side].guardianHp > 0) drawWard(renderer,x,z,0.61,side,TEAM_COLORS[side],time,this.detail);
     if (heat) renderer.mark('disc', x, z, 12, 12, 1, 0.12, 0.06, 0.71 * heat);
     this.smolder(worn, x + 0.6, 3.5, z, passed);
     // 탑 너머의 진영색을 작은 표식으로 반복한다. 내 쪽은 흰색, 비교 중인 상대는 금색이다.
@@ -841,18 +850,24 @@ export class Scene {
       const moved = Math.sqrt(dx * dx + dy * dy);
       walk[i] += (moved * stride) / unit.size;
 
-      // 공격하는 동안에는 적이나 성벽을 보고, 아니면 가는 쪽을 본다. 이기면 화면 쪽을 본다.
+      // 밀려난 방향으로 몸을 돌리지 않는다. 목표도 같은 시각의 위치를 바라본다.
       const since = now - b.struckAt[i];
-      let want = facing[i];
+      const t = b.target[i];
+      let want = ahead;
       if (cheering) {
         want = ((id % 7) - 3) * 0.3;
-      } else if (since < unit.period + 4 || b.moveUntil[i] > now) {
-        const t = b.target[i];
-        want = t >= 0 && b.id[t] === b.targetId[i] ? Math.atan2(b.x[t] - x, b.y[t] - z) : ahead;
-      } else if (b.faceX) {
-        want = ahead;
-      } else if (moved > 0.05) {
-        want = Math.atan2(dx, dy);
+      } else if (t >= 0 && b.id[t] === b.targetId[i] && !b.isHidden(t, side)) {
+        const tx = b.oldX[t] + (b.x[t] - b.oldX[t]) * part - x;
+        const tz = b.oldY[t] + (b.y[t] - b.oldY[t]) * part - z;
+        want = tx * tx + tz * tz > 0.01 ? Math.atan2(tx, tz) : facing[i];
+      } else if (!b.faceX) {
+        const forward = side === 0 ? 1 : -1;
+        if (forward * x > WALL) {
+          const goal = b.hasGuardian(1 - side) ? b.guardianPosts[1 - side].x : forward * TOWER_X;
+          want = Math.atan2(goal - x, -z);
+        } else {
+          want -= Math.atan(0.82 * b.flank[i]);
+        }
       }
       let diff = (want - facing[i]) % (2 * Math.PI);
       if (diff > Math.PI) diff -= 2 * Math.PI;
@@ -1257,6 +1272,15 @@ export class Scene {
       const age = (clock - beam.at) / beam.life;
       if(!this.fxVisible(beam.x0,beam.z0) && !this.fxVisible(beam.x1,beam.z1)) continue;
       if (beam.model) {
+        // 광선 아래 갑판에만 빛이 번진다. 그림자와 유닛은 이 위에 그린다.
+        if (this.fxCamera?.deck && this.detail && !baseView) {
+          const dx = beam.x1-beam.x0, dz = beam.z1-beam.z0;
+          const steps = Math.min(8,Math.ceil(Math.hypot(dx,dz)/1.3));
+          for (let j=0; j<steps; j++) {
+            const t = (j+0.5)/steps;
+            renderer.mark('disc',beam.x0+t*dx,beam.z0+t*dz,3.8,4.6,...beam.color,0.31*(1-age));
+          }
+        }
         drawRay(this, beam, age);
         drawRayFx(this,beam,age,this.detail);
         this.renderer.flare?.(beam.x1,beam.y1,beam.z1,2.1,1.45,0,beam.color,(1-age)*0.87);
@@ -1355,6 +1379,13 @@ export class Scene {
       const heat = down ? 0 : this.heat(this.wallHitAt[index]);
       if (heat) renderer.mark('disc', x, z, 9, this.field.laneWidth, 1, 0.12, 0.06, 0.6 * heat);
       renderer.model(`wall-${race}-${worn}`, x, 0, z, ahead, 1, side, 0, 1, down ? Math.max(0.001, fall) : heat ? -1 - 0.35 * heat : 0);
+      // 성문 양끝은 통로에서 비켜 둔다. 무너질 때는 화로도 사라진다.
+      if (!down && worn < 2 && this.fxCamera.unitVisible(this.fxMirrored ? -x : x, z)) {
+        for (const way of [-1,1]) {
+          const ledge = z + way * 2.75 * this.field.scale;
+          drawBrazier(renderer, x + outward(side) * 0.42, 3.28, ledge, 0.86, this.time+index+way+1, this.detail);
+        }
+      }
       if (!down) this.smolder(worn, x - outward(side) * FORT_BACK, 3.4, z + (Math.random() - 0.5) * 6.4 * this.field.scale, passed);
     });
     for (const way of [-1, 1]) {
@@ -1384,8 +1415,7 @@ export class Scene {
     const pulse = Math.sin(clock * 3 + side) * 0.5 + 0.5;
     const wide = radius * 2.6;
     renderer.mark('disc', x, z, wide, wide, 0.13, 0.11, 0.21, 0.6);
-    renderer.mark('ring', x, z, wide, wide, ...GOLD_COLOR, 0.66 + pulse * 0.29);
-    renderer.mark('ring', x, z, wide * 0.82, wide * 0.82, ...TEAM_COLORS[colorSide], 0.91);
+    renderer.mark('sigil', x, z, wide * 1.38, wide * 1.38, ...TEAM_COLORS[colorSide], 0.97);
     const rise = (guard.float ?? 0) * scale * (0.5 + pulse);
     renderer.model(guard.model, x, rise, z, angle, scale, side, side * 1.7, hit, 0, 0,
       0.016 * (pulse - 0.5) - 0.058 * Math.sin(Math.PI * hit));
@@ -1417,7 +1447,9 @@ export class Scene {
     if (!lost) {
       // 발밑의 고리는 진영 색이고 둘레의 빛은 종족의 빛이다. 유닛에 둘러싸여도 지킬 것이 어디 있는지 보인다.
       renderer.mark('disc', x, 0, 21, 18, ...light, 0.36 + 0.05 * Math.sin(time * 2));
-      renderer.mark('ring', x, 0, 10, 10, ...TEAM_COLORS[side === me ? 0 : 1], 0.95);
+      const tint = TEAM_COLORS[side === me ? 0 : 1];
+      renderer.mark('sigil', x, 0, 15.6, 15.6, ...tint, 0.98);
+      if (match.sides[side].guardianHp > 0) drawWard(renderer,x,0,1,side,tint,time,this.detail);
       renderer.light(x, TOWER_TOP - 1, 0, time * 0.3, 2.2, 8, 2.2, ...light, 0.24);
     }
     if (heat) renderer.mark('disc', x, 0, 15, 14, 1, 0.12, 0.06, 0.7 * heat);
@@ -1456,6 +1488,7 @@ export class Scene {
     this.renderer.soil(RACE_LOOK[race].soil, RACE_LOOK[race].soil);
     this.drawDecor(race, race, side === 1);
     const waveAge = match.rosters && match.activeSeat !== seat ? -1 : match.waveAge;
+    drawBoardTrim(this.renderer,side,this.time,this.detail);
     this.drawBase(base, side, look, focusRow(look, cells), MY_PICK, passed, waveAge);
     this.drawMine(base, side, now, ticks, camera, side, mineSound);
     if (!match.triangle) this.drawChestMarker(match);
@@ -1492,7 +1525,7 @@ export class Scene {
       const tint = (buildingLane(c) % 2 ? -0.035 : 0.035) + ((c + row) % 2 ? 0.012 : -0.012);
       const z = cellY(c) + (row % ROWS_PER_LANE ? -0.065 : 0.065);
       renderer.mark('slab', cellX(side, c), z, CELL_WIDTH - 0.07, CELL_DEPTH - 0.20,
-        0.73 + tint, 0.71 + tint, 0.57 + tint, 0.85);
+        0.385 + tint, 0.478 + tint, 0.49 + tint, 0.97);
     }
     if (RACES[race].tide && side !== this.loser) {
       const roles = Array.from({ length: ROWS }, () => new Set());

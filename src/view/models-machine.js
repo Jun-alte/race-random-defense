@@ -100,11 +100,11 @@ function machineBase(s, level) {
 }
 
 // 검은 관절, 황동 핀, 두꺼운 주황색 외장과 푸른 단안 렌즈.
-const RIG_BLACK = 0x272332;
-const RIG_GREY = 0x524d5b;
-const RIG_ORANGE = 0xf5a322;
-const RIG_BRONZE = 0xb46622;
-const RIG_EYE = 0x40fff5;
+const RIG_BLACK = 0x19212a;
+const RIG_GREY = 0x465563;
+const RIG_ORANGE = 0xe66b24;
+const RIG_BRONZE = 0xa74a20;
+const RIG_EYE = 0x36defd;
 
 function rigBoots(s, gap, height, heavy = false) {
   for (const d of [-1, 1]) {
@@ -113,6 +113,12 @@ function rigBoots(s, gap, height, heavy = false) {
     s.cut(x * 1.17, 0, 0.13, w * 1.22, 0.23, 0.63, RIG_BLACK, { top: 0.84, turn: [0, d * 13, 0] });
     s.cut(x * 1.15, 0.13, 0.03, w, height * 0.79, 0.37, RIG_GREY, { turn: [-21, 0, d * 9] });
     s.cut(x, height * 0.57, -0.09, w * 1.25, height * 0.58, 0.52, RIG_BRONZE, { turn: [21, 0, 0] });
+    if (heavy) {
+      // 외측 무릎 축과 발등의 서로 맞물리는 장갑판.
+      s.prism(8,x+d*w*0.4,height*0.7,0.03,0.36,0.16,0.36,RIG_BLACK,{turn:[0,0,-90*d]});
+      s.prism(8,x+d*w*0.71,height*0.7,0.03,0.21,0.06,0.21,MACHINE_STEEL,{turn:[0,0,-90*d]});
+      s.cut(x*1.16,0.13,0.26,w*1.19,0.18,0.49,RIG_ORANGE,{top:0.81});
+    }
   }
   s.bind(STILL);
 }
@@ -165,6 +171,7 @@ export const MACHINE_MODELS = {
     s.cut(0, 0.76, -0.51, 0.66, 0.89, 0.37, RIG_BRONZE);
     s.cut(0, 1.34, 0.02, 0.73, 0.61, 0.76, RIG_BLACK);
     s.cut(0, 1.63, -0.05, 0.83, 0.53, 0.91, RIG_ORANGE, { top: 0.77, turn: [9, 0, 0] });
+    s.box(0,2.14,0.016,0.18,0.036,0.48,RIG_GREY,{turn:[9,0,0]});
     for (const d of [-1, 1]) {
       s.cut(d * 0.35, 1.44, 0.12, 0.12, 0.43, 0.61, RIG_ORANGE, { turn: [-11, 0, 0] });
       s.cut(d * 0.62, 0.91, -0.03, 0.43, 0.61, 0.6, RIG_BLACK);
@@ -206,24 +213,26 @@ export const MACHINE_MODELS = {
     s.box(0, 1.04, -0.1, 1.3, 0.2, 0.96, RIG_ORANGE, { top: 0.82, team: 0.14 });
     s.cut(0, 1.21, -0.07, 0.94, 0.5, 0.76, RIG_BLACK);
     s.cut(0, 1.61, -0.11, 1.1, 0.29, 0.92, RIG_ORANGE, { top: 0.72 });
+    for (const d of [-1,0,1]) s.box(0.11*d,1.894,-0.16,0.064,0.015,0.29,RIG_GREY);
     rigLens(s, 1.51, 0.29, 0.22);
     s.box(-0.62, 0.52, 0.16, 0.24, 0.3, 0.6, RIG_GREY);
     s.cut(0, 0.1, 0.6, 0.93, 1.3, 0.23, RIG_BLACK);
-    s.cut(0, 0.2, 0.69, 0.73, 1.1, 0.14, RIG_ORANGE);
+    for (let i=0; i<3; i++) s.cut(0,0.17+i*0.39,0.69,0.87,0.37,0.19,i===2 ? MACHINE_DEEP : RIG_GREY);
     for (const d of [-1, 1]) {
       s.cut(d * 0.57, 0.45, 0.6, 0.23, 1.1, 0.22, RIG_ORANGE);
       s.box(d * 0.58, 0.71, 0.72, 0.11, 0.61, 0.05, RIG_EYE, { glow: true });
     }
     s.box(-0.62, 0.14, 0.49, 0.5, 1.2, 0.18, RIG_GREY, { turn: [0, -28, 0], team: 0.14 });
     s.box(0.62, 0.14, 0.49, 0.5, 1.2, 0.18, RIG_GREY, { turn: [0, 28, 0], team: 0.14 });
-    s.box(0, 1.36, 0.6, 0.92, 0.12, 0.24, MACHINE_BRASS);
-    s.prism(6, 0, 0.78, 0.66, 0.42, 0.22, 0.42, RIG_GREY, { turn: [90, 0, 0], top: 0.7 });
+    s.box(0, 1.36, 0.6, 0.92, 0.12, 0.24, MACHINE_STEEL);
+    s.box(0,1.11,0.79,0.68,0.071,0.04,RIG_EYE,{glow:true});
+    for (const d of [-1,1]) rigShoulder(s,0.62*d,0.91,0.55);
     s.bind(ARM, 0.7, 1, 0);
     s.box(0.72, 0.5, 0, 0.24, 0.56, 0.3, RIG_GREY, { turn: MACHINE_CLOSED });
     s.box(0.72, 0.3, 0.05, 0.38, 0.34, 0.46, MACHINE_BRASS, { turn: MACHINE_CLOSED });
   },
 
-  // 정찰 드론: 프로펠러 넷
+  // 정찰 드론. 덕트와 모터는 고정하고 안쪽 날개만 회전시킨다.
   drone(s) {
     s.prism(6, 0, 0, 0, 0.42, 0.24, 0.5, RIG_BLACK, { top: 1.5 });
     s.prism(6, 0, 0.24, 0, 0.74, 0.42, 0.86, RIG_ORANGE, { top: 0.72, team: 0.14 });
@@ -231,14 +240,14 @@ export const MACHINE_MODELS = {
     s.cut(0, 0.64, 0, 0.56, 0.14, 0.65, RIG_BLACK);
     s.box(0, 0.78, 0, 0.41, 0.07, 0.14, RIG_EYE, { glow: true });
     s.box(0, 0.784, 0, 0.14, 0.07, 0.41, RIG_EYE, { glow: true });
-    s.box(0, 0.38, 0, 1.36, 0.12, 0.18, RIG_GREY, { turn: [0, 45, 0] });
-    s.box(0, 0.38, 0, 1.36, 0.12, 0.18, RIG_GREY, { turn: [0, -45, 0] });
-    for (const [x, z] of [[-0.48, -0.48], [0.48, -0.48], [-0.48, 0.48], [0.48, 0.48]]) {
-      s.bind(STILL).prism(6, x, 0.36, z, 0.26, 0.3, 0.26, MACHINE_BRASS);
-      s.prism(8, x, 0.47, z, 0.65, 0.13, 0.65, RIG_BLACK);
-      s.bind(ROTOR, x, 0, z);
-      s.box(x, 0.66, z, 0.74, 0.08, 0.18, RIG_ORANGE, { team: 0.3 });
-      s.box(x, 0.66, z, 0.18, 0.08, 0.74, RIG_ORANGE, { team: 0.3 });
+    s.box(0,0.35,-0.04,1.86,0.17,0.22,RIG_GREY);
+    s.prism(6,-0.14,0.6,-0.18,0.047,0.66,0.047,RIG_BLACK,{turn:[-14,0,0]});
+    for (const x of [-0.86,0.86]) {
+      s.bind(STILL).prism(12,x,0.38,0,1.03,0.17,1.03,RIG_ORANGE,{top:1.04});
+      s.prism(12,x,0.54,0,0.93,0.028,0.93,RIG_BLACK);
+      s.prism(8,x,0.568,0,0.21,0.14,0.21,MACHINE_STEEL,{top:0.68});
+      s.bind(ROTOR,x,0,0);
+      for (let i=0;i<3;i++) s.box(x,0.579,0,0.85,0.038,0.095,MACHINE_DEEP,{turn:[0,i*60,0]});
     }
     s.bind(RECOIL).box(0, 0.04, 0.42, 0.18, 0.18, 0.56, RIG_GREY);
   },
@@ -368,26 +377,41 @@ export const MACHINE_MODELS = {
     }
   },
 
-  // 타이탄: 어깨 포, 금 장식, 빛나는 가슴
+  // 타이탄. 발사 높이는 ranged.js와 맞춘다. 흉부 발진기와 양팔의 방열통은 반동을 받는다.
   titan(s) {
     rigBoots(s, 0.39, 0.84, true);
-    s.bind(STILL).box(0, 0.7, 0, 0.74, 0.24, 0.52, MACHINE_GOLD);
-    s.box(0, 0.92, 0, 0.82, 0.74, 0.62, RIG_ORANGE, { top: 1.42, team: 0.14 });
-    s.prism(8, 0, 1.3, 0.34, 0.66, 0.12, 0.66, MACHINE_GOLD, { turn: [90, 0, 0] });
-    s.prism(8, 0, 1.3, 0.42, 0.46, 0.12, 0.46, RIG_EYE, { turn: [90, 0, 0], glow: true, top: 0.7 });
-    s.box(0, 1.64, 0.12, 0.42, 0.38, 0.46, RIG_GREY, { top: 0.85 });
-    rigLens(s, 1.9, 0.31, 0.28);
-    s.cut(0, 2.01, 0.04, 0.8, 0.39, 0.82, RIG_ORANGE, { top: 0.64 });
-    for (const d of [-1, 1]) s.prism(4, d * 0.22, 2.22, -0.07, 0.22, 0.59, 0.39, MACHINE_GOLD, { top: 0, turn: [-38, 0, -d * 21] });
-    for (const x of [-0.84, 0.84]) {
-      s.bind(STILL).box(x, 0.84, 0.05, 0.3, 0.6, 0.36, RIG_GREY);
-      s.cut(x, 0.47, 0.12, 0.57, 0.56, 0.67, RIG_BLACK);
-      s.prism(6, x * 0.98, 1.3, 0, 0.81, 0.41, 0.89, RIG_BRONZE, { top: 0.72, team: 0.14 });
+    s.cut(0,0.72,0,1.04,0.37,0.73,RIG_GREY,{top:0.75});
+    s.prism(10,0,0.94,0,0.97,0.19,0.78,RIG_BLACK);
+    s.cut(0,1.02,-0.04,1.02,0.87,0.87,RIG_BLACK,{top:1.32});
+    s.cut(0,1.57,0,1.36,0.42,1.05,RIG_ORANGE,{top:0.79});
+    s.cut(0,1.84,0.14,0.74,0.39,0.63,RIG_BLACK,{top:0.81});
+    s.cut(0,2.13,0.07,0.81,0.22,0.86,RIG_ORANGE,{top:0.68});
+    for (const d of [-1,1]) s.cut(0.13*d,2.33,0.03,0.082,0.05,0.38,RIG_GREY);
+    rigLens(s,2.02,0.42,0.18);
+    const ahead = [90,0,0];
+    for (const d of [-1,1]) {
+      const x = d*0.91;
+      s.bind(STILL).prism(10,x,1.62,-0.57,0.81,1.03,0.81,RIG_GREY,{turn:ahead});
+      s.cut(x,1.52,-0.08,0.89,0.61,1.03,RIG_ORANGE,{top:0.79,turn:[0,0,-d*13]});
+      s.cut(x,1.57,0.36,0.79,0.37,0.23,RIG_BRONZE,{top:0.85});
+      s.box(x*1.14,2.085,-0.06,0.19,0.058,0.72,MACHINE_LIGHT,{turn:[0,0,-d*13],team:0.91});
+      s.cut(d*0.73,2.156,-0.07,0.25,0.062,0.61,RIG_BLACK,{turn:[0,0,-d*13]});
+      for (let i=-1;i<=1;i++) s.box(d*0.73,2.205,-0.07+i*0.144,0.21,0.022,0.061,MACHINE_DEEP,{turn:[0,0,-d*13]});
+      s.prism(10,d*1.31,1.66,0,0.55,0.10,0.55,RIG_BLACK,{turn:[0,0,-d*90]});
+      s.prism(10,d*1.40,1.66,0,0.36,0.065,0.36,MACHINE_DEEP,{turn:[0,0,-d*90],top:0.81});
+      s.prism(8,d*1.46,1.66,0,0.14,0.025,0.14,RIG_EYE,{turn:[0,0,-d*90],glow:true});
+      for (let i=-1;i<2;i++) s.box(x*0.94+i*0.13,1.58,-0.57,0.064,0.33,0.08,RIG_BLACK);
+      s.prism(8,x,0.98,0.04,0.39,0.56,0.41,MACHINE_DEEP);
+      s.prism(10,x,1.08,-0.14,0.61,0.70,0.61,RIG_BLACK,{turn:ahead});
       s.bind(RECOIL);
-      s.prism(6, x * 0.94, 1.86, -0.52, 0.52, 0.66, 0.52, RIG_ORANGE, { turn: [90, 0, 0], team: 0.14 });
-      s.prism(6, x * 0.94, 1.86, 0.1, 0.42, 0.4, 0.42, RIG_GREY, { turn: [90, 0, 0] });
-      s.prism(6, x * 0.94, 1.86, 0.46, 0.52, 0.2, 0.52, MACHINE_GOLD, { turn: [90, 0, 0] });
-      s.prism(6, x * 0.94, 1.86, 0.62, 0.34, 0.12, 0.34, RIG_EYE, { turn: [90, 0, 0], glow: true });
+      s.prism(10,x,1.08,0.26,0.72,0.67,0.72,RIG_ORANGE,{turn:ahead,top:0.84});
+      for (const z of [0.27,0.76]) s.prism(10,x,1.08,z,0.76,0.105,0.76,RIG_GREY,{turn:ahead});
+      s.prism(10,x,1.08,0.87,0.53,0.27,0.53,RIG_BLACK,{turn:ahead});
+      s.prism(10,x,1.08,1.13,0.34,0.066,0.34,RIG_EYE,{turn:ahead,glow:true});
+    }
+    for (const [z,w,c] of [[0.28,0.96,RIG_GREY],[0.44,0.85,RIG_BLACK],[0.58,0.68,MACHINE_DEEP],
+      [0.67,0.54,RIG_EYE],[0.72,0.36,0xd0fbff]]) {
+      s.prism(12,0,1.38,z,w,0.18,w,c,{turn:ahead,glow:z>=0.67,top:0.91});
     }
   },
 

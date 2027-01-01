@@ -12,7 +12,7 @@ import {
 } from './data.js';
 
 // data.js의 숫자는 그대로 두고 계산하는 방법(battle.js, match.js)만 바꿨으면 하나 올린다
-const RULES_EDITION = 21;
+const RULES_EDITION = 22;
 
 export const RULES_VERSION = Array.from(JSON.stringify([
   RULES_EDITION, PLAYABLE_RACES,

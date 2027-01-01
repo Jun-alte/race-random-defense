@@ -43,6 +43,7 @@ export const SLING = 32;
 export const SLING_STONE = 33;
 export const SPIT_JAW = 34;
 export const GUARDIAN_WING = 35; // 큰 날개를 천천히 펼친다.
+export const PENNANT = 37; // 기둥에서 멀수록 바람에 더 크게 휘날린다.
 export const GUARDIAN_LIMB = 36; // 팔이나 촉수의 뿌리에서 흔들린다.
 
 export const VERTEX_FLOATS = 14; // 위치 3, 법선 3, 색 3, 칠 1, 회전축 3, 관절 1

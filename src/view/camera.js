@@ -14,6 +14,7 @@ const ROOF = 4.2; // 건물의 키
 export class Camera {
   constructor() {
     this.view = 'battle';
+    this.deck = true;
     this.triangle = false;
     this.field = DUEL_FIELD;
     this.width = 1;
@@ -74,16 +75,19 @@ export class Camera {
       perspective(FIELD_OF_VIEW, this.width / this.height, distance / 4, distance * 3),
       lookAt(eye, [x, y, middle]),
     );
+    // 갑판 위쪽에는 행성의 지평선, 아래쪽에는 난간까지 담는다.
+    const orbit = !base && this.deck;
     if (!base && this.triangle) {
       // 위쪽 진영의 탑과 폭탄까지 화면 안에 넣는다. 줌한 뒤에는 좌우와 상하를 함께 이동한다.
-      const [, top] = projectPoint(matrix, 0, 12, TRI_BASES[0].y);
-      const [, bottom] = projectPoint(matrix, 0, 0, HALF_DEPTH + 1.5);
-      const [right] = projectPoint(matrix, TRI_X, 2, HALF_DEPTH);
+      const [, top] = orbit ? projectPoint(matrix, 0, 0, -HALF_DEPTH-14) : projectPoint(matrix, 0, 12, TRI_BASES[0].y);
+      const [, bottom] = projectPoint(matrix, 0, 0, HALF_DEPTH + (orbit ? 3.1 : 1.5));
+      const [right] = projectPoint(matrix, TRI_X+(orbit ? 2.6 : 0), 2, HALF_DEPTH);
       return { matrix, right, top, bottom };
     }
-    const front = base ? BASE_FRONT + 2 : this.field.halfDepth + 2.2;
+    const front = base ? BASE_FRONT + 2 : this.field.halfDepth + (orbit ? 3.1 : 2.2);
     const [, bottom] = projectPoint(matrix, x, y, front);
-    const [, top] = projectPoint(matrix, x, y + ROOF, base ? BASE_BACK - YARD_DEPTH : -this.field.halfDepth);
+    const [, top] = orbit ? projectPoint(matrix, x, 0, -this.field.halfDepth - 14*this.field.scale)
+      : projectPoint(matrix, x, y + ROOF, base ? BASE_BACK - YARD_DEPTH : -this.field.halfDepth);
     const [right] = projectPoint(matrix, x + (base ? (BASE_HALF - BASE_SPLIT) / 2 + 2 : 10), y + ROOF, front);
     return { matrix, right, top, bottom };
   }
