@@ -1,11 +1,16 @@
 // 색과 잔광 수명은 연출에만 쓰며, 모든 광선은 원래 공격 시점에 적중한다.
 export const RAY_STYLES = {
+  machineInterceptor: { color: [0.41, 0.92, 1.00], blast: [1.00, 0.88, 0.68], width: 0.135, bend: 0, life: 0.16 },
+  monsterWing: { color: [0.57, 0.35, 1.00], blast: [1.00, 0.93, 0.79], width: 0.23, bend: 0.45, life: 0.25 },
+  alienInterceptor: { color: [0.95, 0.58, 1.00], blast: [0.98, 0.85, 1.00], width: 0.135, bend: 0, life: 0.16 },
+  alienWing: { color: [0.75, 0.59, 1.00], blast: [0.98, 0.85, 1.00], width: 0.23, bend: 0, life: 0.25 },
+  dragonInterceptor: { color: [1.00, 0.90, 0.45], blast: [1.00, 0.92, 0.77], width: 0.135, bend: 0.45, life: 0.16 },
   machineCaster: { color: [0.11, 0.69, 1], blast: [0.86, 1, 1], width: 0.18, bend: 0.58, life: 0.2 },
   alienCaster: { color: [0.72, 0.13, 1], blast: [1, 0.62, 1], width: 0.34, bend: 0, life: 0.25 },
   dragonUnit6: { color:[0.15,0.91,1], width:0.2, bend:0.56, life:0.28 },
   tesla:      { color: [0.28, 0.72, 1], width: 0.15, bend: 0.52, life: 0.21 },
   titan:      { color: [0.08, 0.65, 1], blast: [0.5, 0.93, 1], width: 0.49, bend: 0, life: 0.38 },
-  alienUnit1: { color: [0.15, 1, 0.68], width: 0.14, bend: 0, life: 0.17 },
+  alienUnit1: { color: [0.15, 1, 0.68], width: 0.18, bend: 0, life: 0.22 },
   alienUnit8: { color: [0.84, 0.35, 1], width: 0.17, bend: 0.64, life: 0.28 },
   alienUnit9: { color: [0.84, 0.17, 1], blast: [0.94, 0.52, 1], width: 0.34, bend: 0, life: 0.43 },
 };
@@ -100,12 +105,11 @@ export function drawRay(scene, beam, age) {
     scene.renderer.cube(x1, y1, z1, age * 4, 0.78, flash, flash, flash, ...RAY_WHITE, 1);
     scene.renderer.light(x1, y1 - 0.25, z1, age, 1.1, 1.5, 1.1, ...color, core * 0.65);
   } else if (model === 'alienUnit1') {
-    // 광선병은 가느다란 잔광 위로 세 개의 짧은 펄스를 보낸다.
-    line(0, 0, 1, 0, w * 0.34, color);
-    for (let i = 0; i < 3; i++) {
-      const t = (i + age * 0.52) / 3;
-      line(t, 0, Math.min(1, t + 0.19), 0, w, i === 2 ? RAY_WHITE : color);
-    }
+    // 고리형 집광기에서 나온 파면을 따라 레이저가 꺼진다.
+    line(0,0,1,0,w*0.92,color);
+    line(0,0,1,0,w*0.37,RAY_WHITE,0.05,0.05);
+    rayWave(scene,beam,age,spread*(0.32+age*0.52),w*0.74,RAY_CYAN,age*3);
+    if (scene.detail && age>0.24) rayWave(scene,beam,age-0.24,spread*0.52,w*0.51,RAY_VIOLET,-age*3);
   } else if (model === 'alienUnit8') {
     // 집정관의 두 빛줄기가 보랏빛 마름모를 이루며 닫힌다.
     const s = bend * spread;

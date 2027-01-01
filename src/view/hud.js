@@ -1,20 +1,50 @@
 // 글자와 버튼. 판의 상태를 읽어서 보여 주기만 하고, 누른 것은 actions로 알린다.
 
+import { canPickRace } from '../rules/picks.js';
+import { buildingLane, footprintText, spanOf } from '../rules/board.js';
 import { PLAIN } from '../rules/battle.js';
 import { BOT_LEVELS } from '../rules/bot.js';
 import {
-  BUILD_COST, TIER_COST, requiredTier, CHEST_GOLD, CHEST_WAIT, COLS, CRUMBLE_FROM, FIRST_SPAWN, LEVEL_NAMES, LINK_BONUS, MINE, MINERS_PER_MINE,
-  MINER_COST, MINER_PERIOD, MINE_UPGRADES, MINE_YIELD, START_WORKERS, RACES, RISEN_TICKS, ROWS, UNIT_LIFETIME, SPAWN_EVERY, TEAM_TURN_TICKS, COLUMN_DELAY, BASE_INCOME, GOLD_PERIOD, TICK_RATE, TOWER_HP, UNITS, UNITS_PER_BUILDING,
+  BASE_ROWS, BASIC_SHOOTER_COUNT, BASIC_SHOOTER_ELITE_DAMAGE, BUILD_COST, CELLS, TIER_COST, requiredTier, CHEST_GOLD, CHEST_WAIT, COLS, CRUMBLE_FROM, FIRST_SPAWN, LEVEL_NAMES, LINK_BONUS, MINE, MINERS_PER_MINE,
+  MINER_COST, MINER_PERIOD, MINE_UPGRADES, MINE_YIELD, START_WORKERS, RACES, RISEN_TICKS, ROWS, UNIT_LIFETIME, SPAWN_EVERY, TEAM_TURN_TICKS, COLUMN_DELAY, BASE_INCOME, GOLD_PERIOD, TICK_RATE, TOWER_HP, GUARDIAN_HP, GUARDIAN_ATTACK, CRUMBLE_TIME, UNITS, UNITS_PER_BUILDING,
   UPGRADES, UPGRADE_COST, UPGRADE_POWER, WALL, WALL_HP, sellValue,
 } from '../rules/data.js';
 import { BASE_HEIGHT, HALL_X, YARD_Z } from './layout.js';
 import { FieldMap } from './map.js';
+import { GUARDIANS, guardianFor } from './guardian.js';
 import { Report, clockText } from './report.js';
+
+// 전투 수치 및 저장 버전과 독립적인 모델별 무기 설명
+const WEAPON_HINTS = {
+  skeleton: '사슬 끝에 매단 혼불 철퇴를 내려칩니다.',
+  archer: '뼈 활로 해골 모양의 혼불 화살을 쏩니다. 왼쪽에 두면 좋습니다.',
+  trooper: '팔에 달린 회전 드릴로 전열을 파고듭니다.',
+  gunner: '회전 총열로 볼트를 쏩니다. 한 번에 피해가 들어갑니다.',
+  plantUnit0: '가시 꼬투리를 낀 두 주먹으로 적을 칩니다.',
+  plantUnit1: '덩굴을 당겨 이끼 낀 돌을 높이 던집니다.',
+  monsterUnit0: '나무통으로 만든 망치를 내리칩니다.',
+  monsterUnit1: '두 볼에 모은 산성 침을 적 하나에게 뱉습니다.',
+  alienUnit0: '손목의 고리에서 충격파를 일으켜 적을 칩니다.',
+  alienUnit1: '렌즈에 빛을 모아 펄스 광선을 발사합니다.',
+  deepUnit1: '갈고리 달린 작살을 던져 비행 유닛도 노립니다.',
+  deepUnit2: '양쪽 지느러미 날로 다친 적을 마무리합니다.',
+  dragonUnit1: '입에서 불티가 튀는 불덩이를 뿜습니다.',
+  dragonUnit2: '불꽃 삼지창으로 앞줄 너머를 찌릅니다.',
+};
+const weaponHint = unit => WEAPON_HINTS[unit.model] ?? unit.hint;
+const basicShooterNote = `3티어·전설 상대 공격력 ${Math.round(BASIC_SHOOTER_ELITE_DAMAGE * 100)}%`;
+const bonusLabel = unit => unit.bonusPct ? `강함 : ${unit.bonusVs}` : '특화 없음';
+const matchupLabel = unit => `속성 ${unit.tags.join(' · ')} / ${bonusLabel(unit)}`;
+
+function matchupLine(unit) {
+  const [armor, ...traits] = unit.tags;
+  return `<span class="matchupLine" title="${matchupLabel(unit)}"><span class="armorTag" data-armor="${armor}">${armor}</span> ${traits.join(' · ')} <b class="${unit.bonusPct ? 'advantage' : 'neutral'}">${bonusLabel(unit)}</b></span>`;
+}
 
 // 건물 카드를 고르는 키. 자판의 자리(code)와 카드에 적는 글자다
 export const CARD_KEYS = {
   Digit1: '1', Digit2: '2', Digit3: '3', Digit4: '4', Digit5: '5', Digit6: '6',
-  Digit7: '7', Digit8: '8', Digit9: '9', Digit0: '0', Minus: '-', Equal: '=',
+  Digit7: '7', Digit8: '8', BracketLeft: '[', Digit9: '9', Digit0: '0', Minus: '-', BracketRight: ']', Equal: '=',
 };
 
 // 업그레이드의 자판 자리와 글자. UPGRADES의 차례대로다
@@ -29,7 +59,8 @@ const paperOf = (race) => PAPERS[Object.keys(RACES).indexOf(race) % PAPERS.lengt
 const paperFor = (kind) => (UNITS[kind]?.flying ? SKY_PAPER : paperOf(UNITS[kind]?.race)); // 광산은 종족이 없다
 const cssColor = (color) => `rgb(${color.map((c) => Math.round(c * 255)).join(' ')})`;
 
-const roleLabel = unit => unit.caster ? '광역 마법사' : unit.assassin ? '암살자' : unit.role;
+const roleLabel = unit => unit.airOnly ? '공중 전용' : unit.airWing ? '지상·공중' : unit.caster ? '광역 마법사' : unit.assassin ? '은신 암살자' : unit.role;
+const detectionNote = unit => unit.detection ? `반경 ${unit.detection} 안의 은신한 적을 아군에게 드러냅니다.` : '';
 const priceOf = (kind) => BUILD_COST[UNITS[kind].level];
 const readingTime = (text) => 1500 + 65 * text.length; // 글을 띄워 둘 시간 (ms)
 
@@ -49,7 +80,7 @@ const MENU_STARS = ['wraith', 'knight', 'tesla', 'titan', 'mage', 'paladin', 'pl
 
 // 종족을 처음 할 때 고유 규칙 아래에 덧붙이는 도움말. 이름은 RACES에서 그 규칙을 켜는 값이다
 const RULE_ADVICE = {
-  tide: '같은 가로줄에 탱커와 딜러를 하나씩 놓으세요. 청록색으로 빛나는 줄에 밀물 보호막이 적용됩니다.',
+  tide: '같은 길에 탱커와 딜러를 하나씩 놓으세요. 청록색으로 빛나는 두 행에 밀물 보호막이 적용됩니다.',
   raises: '적을 많이 쓰러뜨릴수록 우리 편이 늘어납니다.',
   links: '건물을 흩어 놓지 말고 위아래나 양옆으로 붙여 놓으세요.',
   pays: '유닛을 많이 살려 둘수록 골드가 빨리 모입니다.',
@@ -58,7 +89,13 @@ const RULE_ADVICE = {
 const BOMB_OPENS = '우리 성벽이 뚫리거나 탑의 체력이 절반 아래로 내려가면';
 // 도감의 규칙 칸. [제목, 자판, 그림에 세울 모델, 글]
 const RULE_NOTES = [
-  ['건물과 길', '', ['militia', 'bowman'], `개인전에서는 ${SPAWN_EVERY / TICK_RATE}초마다, 팀전에서는 내 차례마다 유닛이 건물이 있는 길로 들어서고, 나아가면서 한산한 쪽으로 퍼집니다. 오른쪽 맨 앞칸부터 한 칸마다 ${COLUMN_DELAY / TICK_RATE}초 간격으로 출전합니다. 출전 중 옮긴 건물은 다음 출전부터 새 위치를 따릅니다.`],
+  ['은신과 탐지', '', ['undeadAssassin', 'falcon'], '암살자는 은신한 채 출전합니다. 공격하면 드러나며 3초간 공격하지 않으면 다시 숨습니다. 보라색으로 보이는 아군은 은신 중입니다. 하늘색 표식이 달린 탐지 유닛은 반경 10 안의 은신한 적을 찾아 금색으로 표시합니다. 은신 중에도 범위 피해를 받습니다.'],
+  ['공중전', '[ ]', ['machineInterceptor', 'kingdomWing'], '70골드 요격기는 공중의 적만 공격합니다. 지상 병력이나 성벽, 탑은 공격하지 않습니다. 190골드 비행대는 지상과 공중의 적을 모두 공격하며 공성에도 참여합니다.'],
+  ['기본 사수', '', ['bowman', 'archer'], `20골드 원거리 딜러는 한 번에 ${BASIC_SHOOTER_COUNT}명이 출전합니다. 3티어 이상 유닛에게는 상성 효과를 포함한 공격력의 ${Math.round(BASIC_SHOOTER_ELITE_DAMAGE * 100)}%만 적용됩니다.`],
+  ['유닛 상성', '', ['swordsman', 'zombie'], '검사의 ‘강함 : 일반’은 일반 장갑인 좀비를 공격할 때 추가 피해를 준다는 뜻입니다. 장갑 분류는 방어력 수치와 별개입니다.'],
+  ['공격 보너스', '', ['monsterUnit1', 'militia'], '독침꾼은 생체에게 공격력 +6%를 받습니다. 상대 체력이 절반 이하면 맹독 쐐기 +20%와 합쳐 +26%입니다. 범위 공격은 맞은 적마다 따로 계산하며, 건물 피해와 치료량에는 보너스가 없습니다.'],
+  ['배치 크기', '', ['archer', 'guard', 'knight'], `배치판은 ${COLS}열 × ${BASE_ROWS}행입니다. 일반 유닛은 1×1, 탱커는 2×2, 전설은 3×3의 빈자리가 필요합니다. 초록색이면 배치할 수 있고 빨간색이면 다른 건물과 겹칩니다. 두 행이 한 길이며, 건물의 중심이 경계에 걸리면 위쪽 길로 출전합니다.`],
+  ['건물과 길', '', ['militia', 'bowman'], `개인전에서는 ${SPAWN_EVERY / TICK_RATE}초마다, 팀전에서는 내 차례마다 배치한 길로 출전합니다. 성문을 나서면 다섯 길에서 공격할 수 있는 적을 찾아 가까운 적부터 쫓습니다. 오른쪽 맨 앞칸부터 한 칸마다 ${COLUMN_DELAY / TICK_RATE}초 간격으로 출전합니다. 출전 중 옮긴 건물은 다음 출전부터 새 위치를 따릅니다.`],
   ['광역 마법사', '-', ['undeadCaster', 'deepCaster', 'dragonCaster'], '3티어를 열고 보라색 카드를 선택하세요. 190골드에 마법사 3명이 출전합니다. 탱커 뒤에 두면 몰려든 적을 한꺼번에 공격할 수 있습니다. 적 암살자가 접근하지 않게 지켜 주세요.'],
   ['대열 이동', 'A D', ['militia', 'bowman'], '건물 하나는 끌어서 옮깁니다. 내 배치에서 A 또는 왼쪽 방향키로 전체를 한 칸 뒤로, D 또는 오른쪽 방향키로 한 칸 앞으로 옮길 수 있습니다. 한 채라도 경계에 닿아 있으면 그쪽으로 이동할 수 없습니다. 이동에는 골드가 들지 않습니다.'],
   ['기지 시야', '', ['tower-kingdom-0'], '모든 모드에서 상대의 배치판은 보이지 않습니다. 2대2와 3대3에서는 내 배치판 옆에 아군 기지가 함께 보입니다. 건설과 이동, 판매는 내 기지에서만 할 수 있습니다.'],
@@ -70,10 +107,10 @@ const RULE_NOTES = [
   ['건물 판매', 'X Del', ['coin'], '내 배치에서 건물을 선택한 뒤 X 또는 Delete 키를 누르거나 판매 버튼을 누르세요. 건설 비용의 60%를 돌려받고, 이미 출전한 유닛은 계속 싸웁니다.'],
   ['티어 전당', 'T', ['hall-kingdom-0'], `광산 왼쪽 전당에서 ${TIER_COST.join(' · ')}골드를 차례로 내면 ${BUILD_COST.slice(1).join(' · ')}골드 유닛이 열립니다. 유닛 구매비는 별도입니다.`],
   ['광산', 'E · M', ['mine'], `기본 수입은 ${GOLD_PERIOD / TICK_RATE}초마다 ${BASE_INCOME}골드입니다. 광부는 ${START_WORKERS}명으로 시작해 E로 최대 ${MINERS_PER_MINE}명까지 고용합니다. M으로 강화하면 한 명이 ${MINER_PERIOD / TICK_RATE}초마다 가져오는 골드가 ${MINE_YIELD.join(' → ')}로 늘어납니다.`],
-  ['업그레이드', 'Q W', ['paladin'], `모든 유닛의 공격력과 체력을 ${UPGRADE_COST.length}단계까지 올립니다. 이미 전장에 나간 유닛도 바로 강해집니다.`],
+  ['업그레이드', 'Q W', ['paladin'], `모든 유닛의 공격력과 체력을 각각 ${UPGRADE_COST.length}단계까지 올립니다. 단계별 비용은 ${UPGRADE_COST.join(' · ')}골드입니다. 이미 전장에 나간 유닛도 바로 강해집니다.`],
   ['폭탄', 'B', ['bomb'], `${BOMB_OPENS} 한 번 쓸 수 있습니다. 3인전에서는 내 탑 주변의 적이, 그 외에는 전장 중앙을 넘어온 적이 쓰러집니다.`],
   ['골드 상자', '', ['chest'], `전장 한가운데에 나타나 ${CHEST_WAIT / TICK_RATE}초 뒤에 열립니다. 그때 가장 가까이 있는 쪽이 ${CHEST_GOLD}골드를 얻습니다. 3인전에서는 세 진영이 중앙 광장의 상자 하나를 두고 싸웁니다.`],
-  ['성벽과 탑', '', ['tower-kingdom-0'], `탑이 먼저 무너지는 쪽이 집니다. 성벽은 길마다 1초에 한 번 지상과 공중의 적을 공격합니다. 비행 유닛도 적 성벽을 부숴야 통과합니다. ${CRUMBLE_FROM / TICK_RATE / 60}분이 지나면 양쪽 탑이 저절로 조금씩 무너집니다.`],
+  ['성벽과 수호자', '', [GUARDIANS.kingdom.model, 'tower-kingdom-0'], `성벽을 돌파하고 뒤에서 탑을 지키는 수호자 한 마리(체력 ${GUARDIAN_HP.toLocaleString('ko-KR')})를 처치하세요. 수호자는 지상과 공중을 공격하며 부활하지 않습니다. 수호자가 쓰러진 탑만 피해를 받으며 ${CRUMBLE_FROM / TICK_RATE / 60}분부터 자연 붕괴가 시작됩니다. ${(CRUMBLE_FROM + CRUMBLE_TIME) / TICK_RATE / 60}분에 탑, 수호자, 성벽의 남은 체력과 병력 수 순으로 승패를 가립니다.`],
   ['전장 보기', 'A S D', ['banner'], '스페이스바로 배치와 전투를 전환합니다. 전장은 화면보다 넓고, 화면은 싸움을 따라갑니다. 전장을 끌거나 A와 D를 누르거나 아래의 작은 지도를 누르면 다른 곳을 봅니다. S를 누르면 싸움으로 돌아갑니다. 마우스 휠로 확대합니다.'],
   ['조작', '', ['minerKing'], '숫자 키와 - 키(광역 마법사), = 키(전설)로 건물을 고릅니다. 고른 것은 오른쪽 버튼이나 Esc로 내려놓고, 고른 것이 없을 때 Esc를 누르면 멈춥니다.'],
 ];
@@ -104,6 +141,7 @@ export class Hud {
   #dealt = ''; // 카드에 적힌 종족
   #peep = null; // 포인터나 초점이 있는 카드. 건물 종류는 카드를 나눠 준 뒤에야 적히므로 보여 줄 때 읽는다
   #rivals = [];
+  #sandbox = false;
   #pictures = new Map(); // 모델과 바탕색마다 한 번만 그린다
   #unpainted = new Map(); // 그래픽 카드를 잃은 동안 그리지 못한 그림 → #paintModels에 건넬 나머지 값
   #infoKey = '';
@@ -144,7 +182,7 @@ export class Hud {
     const letters = Object.values(CARD_KEYS);
     const most = Math.max(...Object.values(RACES).map(({ kinds }) => kinds.flat().length));
     for (let i = 0; i < most; i++) {
-      this.#cards.push(addButton(at.cards, 'card', `<img alt="" draggable="false"><b></b><em></em><kbd>${letters[i] ?? ''}</kbd>`));
+      this.#cards.push(addButton(at.cards, 'card', `<img alt="" draggable="false"><b></b><em></em><kbd>${letters[i] ?? ''}</kbd><span class="footprint" aria-hidden="true"></span>`));
     }
     for (const card of this.#cards) {
       const kind = () => Number(card.dataset.kind);
@@ -224,7 +262,8 @@ export class Hud {
     const many = Object.keys(RACES).length > 2; // 셋부터는 그림을 위에 얹은 좁은 카드로 만든다
     at.races.classList.toggle('many', many);
     for (const [race, { name, rule, kinds }] of Object.entries(RACES)) {
-      at.botRace.add(new Option(name, race));
+      const enabled = canPickRace(race);
+      if (enabled) at.botRace.add(new Option(name, race));
       const card = addButton(at.races, 'race', '<img alt=""><span><b><span></span><i></i></b><small></small><strong></strong></span>');
       card.dataset.race = race;
       const star = (rank) => rank.find((kind) => MENU_STARS.includes(UNITS[kind].model)) ?? rank[0];
@@ -234,12 +273,21 @@ export class Hud {
       card.querySelector('small').textContent = rule;
       const last = (name.charCodeAt(name.length - 1) - 0xac00) % 28; // 끝 글자의 받침. 0은 없음, 8은 ㄹ
       card.querySelector('strong').textContent = many ? '시작' : `${name}${last === 0 || last === 8 ? '로' : '으로'} 시작`;
-      card.addEventListener('click', () => actions.start(race));
+      if (enabled) {
+        card.addEventListener('click', () => actions.start(race));
+      } else {
+        card.disabled = true;
+        card.querySelector('strong').textContent = '선택 불가';
+        card.querySelector('small').textContent = '비행과 착지 방식을 조정하는 동안 잠시 쉬어 갑니다. 유닛 도감에서 확인할 수 있습니다.';
+      }
 
       const tab = addButton(at.codexTabs, '', name);
       tab.dataset.race = race;
       tab.addEventListener('click', () => this.#fillCodex(race));
     }
+    const guards = addButton(at.codexTabs, '', '수호자');
+    guards.dataset.page = 'guardians';
+    guards.addEventListener('click', () => this.#fillGuardians());
     addButton(at.codexTabs, '', '규칙').addEventListener('click', () => this.#fillRules());
     at.codex.addEventListener('click', (e) => {
       if (e.target === at.codex || e.target === at.codexClose) at.codex.close(); // 바깥의 어두운 곳을 눌러도 닫힌다
@@ -273,7 +321,10 @@ export class Hud {
   }
 
   // 온라인에서는 속도를 바꾸거나 멈출 수 없고, 나갈 수만 있다
-  setOnline(online) {
+  setSession(online, sandbox = false) {
+    this.#sandbox = sandbox;
+    this.#at.pauseTitle.textContent = sandbox ? '샌드박스 · 멈춤' : '멈춤';
+    this.#at.purse.setAttribute('aria-label', sandbox ? '샌드박스 · 골드 무제한' : '골드');
     document.body.toggleAttribute('data-online', online);
     this.#at.again.textContent = online ? '새 상대 찾기' : '다시 하기';
   }
@@ -360,7 +411,7 @@ export class Hud {
     at.seekRing.hidden = failed;
   }
 
-  showRivals({ chosen, ready, linked, here, waiting, records, direct, invited }) {
+  showRivals({ chosen, sandbox, ready, linked, here, waiting, records, direct, invited }) {
     const at = this.#at;
     for (const card of at.races.children) {
       const record = records[card.dataset.race];
@@ -381,7 +432,8 @@ export class Hud {
       ? '친구가 초대했습니다. 종족을 고르면 참여합니다.'
       : '종족을 고른 뒤 초대 링크를 친구에게 보내세요.';
     else if (chosen === BOT_LEVELS.length) note = '이 링크를 함께 연 사람과 붙습니다. 혼자 시험하려면 창을 두 개 여세요.';
-    if (chosen === 2) note = '어려움 · 광산을 빠르게 키우고 내 배치에 맞춰 사수와 암살자를 보냅니다.';
+    if (sandbox) note = 'AI와 1대1 연습 · 내 골드만 무제한입니다. 연습 판은 저장하거나 전적에 반영하지 않습니다.';
+    else if (chosen === 2) note = '어려움 · 광산을 빠르게 키우고 내 배치에 맞춰 사수와 암살자를 보냅니다.';
     else if (chosen === 1) note = '보통 · 병력을 늘리면서 채굴과 전투 강화에 투자합니다.';
     else if (chosen === 0) note = '쉬움 · 천천히 병력을 모으고 성벽을 방어합니다.';
     this.#put(at.rivalNote, note);
@@ -401,6 +453,7 @@ export class Hud {
       if (match.coopSeat != null) notes[0]='AI '+BOT_LEVELS[match.level].name;
       notes.unshift(size+'대'+size+(match.coopSeat != null?' 협동전':' 팀전'));
     }
+    if (this.#sandbox) notes.unshift('샌드박스');
     if (record) notes.push(`${RACES[match.sides[me].race].name} ${record.wins}승 ${record.losses}패`);
     if (record?.quickest) notes.push('가장 빠른 승리');
     else if (record?.fastest && record.fastest !== match.tick) notes.push(`최단 ${clockText(record.fastest / TICK_RATE)}`);
@@ -458,8 +511,8 @@ export class Hud {
     if (mode === 'over') return; // 결과 창 뒤에서는 지도만 다시 그린다. 창을 맞출 때마다 지워진다
 
     const me = match.sides[side];
-    this.#showBase(me, '우리', at.homeRace, at.homeBar, at.homeHp, at.homeWalls);
-    this.#showBase(match.sides[1 - side], '상대', at.foeRace, at.foeBar, at.foeHp, at.foeWalls);
+    this.#showBase(me, '우리', at.homeRace, at.homeBar, at.homeHp, at.homeWalls, at.homeGuardian, guardianFor(match, side));
+    this.#showBase(match.sides[1 - side], '상대', at.foeRace, at.foeBar, at.foeHp, at.foeWalls, at.foeGuardian, guardianFor(match, 1 - side));
     this.#showPerks(at.homePerks, match.canBomb(side), me.upgrades);
     this.#showPerks(at.foePerks, match.canBomb(1 - side));
     // 위 명단은 양 팀의 교대 시각, 아래 막대는 내가 배치를 마쳐야 하는 시각이다.
@@ -479,14 +532,14 @@ export class Hud {
     put(at.leave, sure ? '정말 나가기' : '나가기');
     at.leave.dataset.sure = sure;
 
-    put(at.gold, this.#comma.format(plan.gold));
-    put(at.spawnIncome, `기본 +${BASE_INCOME} / ${GOLD_PERIOD / TICK_RATE}초`);
-    const extra = match.musterBonus(side);
+    put(at.gold, this.#sandbox ? '∞' : this.#comma.format(plan.gold));
+    put(at.spawnIncome, this.#sandbox ? '샌드박스' : `기본 +${BASE_INCOME} / ${GOLD_PERIOD / TICK_RATE}초`);
+    const extra = this.#sandbox ? 0 : match.musterBonus(side);
     put(at.payIncome, extra ? `출전 보너스 +${extra}` : '');
     const { workers, mineLevel } = plan.soon;
     const yieldPerWorker = MINE_YIELD[mineLevel];
     const price = MINE_UPGRADES[mineLevel];
-    put(at.mineIncome, `광산 +${workers.length * yieldPerWorker} / ${MINER_PERIOD / TICK_RATE}초`);
+    put(at.mineIncome, this.#sandbox ? '골드 무제한' : `광산 +${workers.length * yieldPerWorker} / ${MINER_PERIOD / TICK_RATE}초`);
     put(at.mineTitle, `광산 Lv.${mineLevel + 1} · 광부 ${workers.length}/${MINERS_PER_MINE}`);
     put(at.mineRate, `1인당 ${MINER_PERIOD / TICK_RATE}초에 ${yieldPerWorker}골드`);
     put(at.hireLabel, workers.length === MINERS_PER_MINE ? '고용 완료' : `광부 고용 · ${MINER_COST}골드`);
@@ -521,6 +574,24 @@ export class Hud {
     put(at.tip, stalled ? '' : text);
     const tone = refused ? 'bad' : news?.tone ?? '';
     if (at.tip.dataset.tone !== tone) at.tip.dataset.tone = tone;
+  }
+
+  // 전장 정보는 마우스를 받지 않아 카메라 드래그나 확대를 가로막지 않는다.
+  showEnemy(kind, pointer) {
+    const panel = this.#at.enemyInfo;
+    if (kind < 0 || !pointer) {
+      if (!panel.hidden) panel.hidden = true;
+      return;
+    }
+    if (panel.dataset.kind !== String(kind)) {
+      const unit = UNITS[kind];
+      panel.dataset.kind = kind;
+      panel.innerHTML = `<strong>${unit.name}</strong>${matchupLine(unit)}`;
+    }
+    panel.hidden = false;
+    panel.style.left = (pointer.x + (pointer.x > innerWidth / 2 ? -16 : 16)) + 'px';
+    panel.style.top = Math.max(8, Math.min(innerHeight - 88, pointer.y - 26)) + 'px';
+    panel.style.transform = pointer.x > innerWidth / 2 ? 'translateX(-100%)' : '';
   }
 
   // 작은 지도에 지금 보이는 곳을 그리고, 싸움이 화면 밖에 있으면 그쪽 끝에 단추를 띄운다
@@ -562,8 +633,9 @@ export class Hud {
   // 종족의 칸을 고른 것으로 하고 펼칠 것을 바꾼다. race가 없으면 규칙이다
   #turnCodex(race, pages) {
     const at = this.#at;
-    for (const tab of at.codexTabs.children) tab.setAttribute('aria-pressed', tab.dataset.race === race);
+    for (const tab of at.codexTabs.children) tab.setAttribute('aria-pressed', (tab.dataset.page ?? tab.dataset.race) === race);
     at.codexList.classList.toggle('rules', !race);
+    at.codexList.classList.toggle('guardians', race === 'guardians');
     at.codexList.replaceChildren(...pages);
     at.codexList.scrollTop = 0;
   }
@@ -579,20 +651,33 @@ export class Hud {
     }));
   }
 
+  #fillGuardians() {
+    const { atk, range, period } = GUARDIAN_ATTACK;
+    this.#at.codexRule.textContent = `진영당 한 마리가 성벽 뒤에서 탑을 지킵니다. 팀전은 주장 종족을 따릅니다. 체력 ${GUARDIAN_HP.toLocaleString('ko-KR')} · 공격력 ${atk} · 사거리 ${range} · ${period / TICK_RATE}초마다 지상과 공중 공격`;
+    this.#turnCodex('guardians', Object.entries(RACES).map(([race, info]) => {
+      const guard = GUARDIANS[race];
+      const entry = document.createElement('article');
+      entry.innerHTML = `<img alt=""><div><small>${info.name}${canPickRace(race) ? '' : ' · 선택 불가'}</small><h4>${guard.name}</h4><strong>${guard.attack}</strong></div><p>${guard.text}</p>`;
+      this.#paintModels(entry.firstElementChild, [guard.model], false, paperOf(race));
+      return entry;
+    }));
+  }
+
   #fillCodex(race) {
     const at = this.#at;
-    at.codexRule.textContent = RACES[race].rule + ' 근접 공격은 지상에만, 원거리 공격은 지상과 공중 모두에 적중합니다.';
+    at.codexRule.textContent = RACES[race].rule + (race === 'undead' ? ' 일어난 해골병은 일반·사령이며 공격 특화가 없습니다.' : '')
+      + ' 근접은 지상만, 요격기는 공중만 공격합니다. 초록색으로 표시한 속성의 적에게 추가 피해를 줍니다.';
     this.#turnCodex(race, RACES[race].kinds.map((kinds, level) => {
       const rank = document.createElement('section');
-      rank.innerHTML = `<h3><em data-level="${level}">${LEVEL_NAMES[level]}</em>한 번에 ${UNITS_PER_BUILDING[level]}명</h3>`;
+      rank.innerHTML = `<h3><em data-level="${level}">${LEVEL_NAMES[level]}</em>한 번에 ${level ? UNITS_PER_BUILDING[level] : `${BASIC_SHOOTER_COUNT}~${UNITS_PER_BUILDING[0]}`}명</h3>`;
       for (const kind of kinds) {
         const unit = UNITS[kind];
-        const flies = unit.landing ? '<em class="flies">비행 후 착지</em> ' : unit.flying ? '<em class="flies">비행 유닛</em> ' : '';
+        const flies = unit.detection ? '<em class="flies">은신 탐지</em> ' : unit.landing ? '<em class="flies">비행 후 착지</em> ' : '';
         const trait = unit.trait;
         const move = trait?.dash ? `적과의 거리가 ${trait.dash} 이내면 돌진합니다.`
           : trait?.retreat ? `적이 사거리의 ${Math.round(trait.retreat * 100)}% 안으로 접근하면 후퇴합니다.` : '';
         const entry = document.createElement('article');
-        entry.innerHTML = `<img alt=""><div><h4>${unit.name} · ${roleLabel(unit)}</h4><p>${unit.building} <span><i class="coin"></i>${BUILD_COST[level]}</span></p><dl>${this.#stats(unit, { ...PLAIN, ...RACES[race].bonus })}</dl></div><p>${flies}${unit.hint}</p>`;
+        entry.innerHTML = `<img alt=""><div><h4>${unit.name} · ${roleLabel(unit)} · ${footprintText(kind)}</h4><p>${unit.building} · ${unit.squadSize}명 <span><i class="coin"></i>${BUILD_COST[level]}</span></p><dl>${this.#stats(unit, { ...PLAIN, ...RACES[race].bonus })}</dl></div><p>${unit.basicShooter ? basicShooterNote + ' · ' : ''}${flies}${unit.detection ? detectionNote(unit) : unit.airWing ? '공격 대상 · ' + (unit.airOnly ? '비행 유닛' : '지상·비행·건물') : weaponHint(unit)}</p>${matchupLine(unit)}`;
         if (trait) {
           const skill = document.createElement('p');
           skill.className = 'codexSkill';
@@ -644,7 +729,8 @@ export class Hud {
         this.#unpainted.set(img, [models, theirs, paper]);
         return;
       }
-      this.#pictures.set(key, this.#renderer.portrait(models, theirs ? 1 : 0, 200, 200, paper));
+      const large = models.length === 1 && models[0].startsWith('guardian-');
+      this.#pictures.set(key, this.#renderer.portrait(models, theirs ? 1 : 0, large ? 448 : 200, large ? 288 : 200, paper));
     }
     this.#paint(img, paper, this.#pictures.get(key));
   }
@@ -674,7 +760,16 @@ export class Hud {
   }
 
   // 아래 막대의 한쪽: 탑의 체력과, 길마다 한 토막씩인 성벽
-  #showBase(base, whose, name, bar, hp, walls) {
+  #showBase(base, whose, name, bar, hp, walls, guardian, guard) {
+    const protectedNow = base.guardianHp > 0 && base.hp > 0;
+    const state = protectedNow ? this.#percent(base.guardianHp / GUARDIAN_HP) : '처치됨';
+    const label = protectedNow ? `${whose} 수호자 ${guard.name} ${state} · 탑 보호 중` : `${whose} 수호자 ${guard.name} 처치됨 · 탑 보호 해제`;
+    if (guardian && guardian.title !== label) {
+      guardian.title = label;
+      guardian.setAttribute('aria-label', label);
+      guardian.classList.toggle('fallen', !protectedNow);
+      this.#put(guardian, state);
+    }
     const rest = base.hp / TOWER_HP;
     this.#put(name, RACES[base.race].name);
     this.#put(hp, this.#percent(rest));
@@ -719,7 +814,7 @@ export class Hud {
       if (next) parts.push(`다음 단계는 ${next}, ${cost}골드`);
       if (poor) parts.push('골드가 모자랍니다');
       button.setAttribute('aria-label', parts.join(', '));
-      button.title = `모든 유닛의 ${UPGRADES[i]}이 바로 오릅니다. 이미 전장에 나간 유닛도 함께 강해집니다.`;
+      button.setAttribute('aria-description', '이미 출전한 병력을 포함한 모든 아군 유닛에 즉시 적용됩니다.');
     });
   }
 
@@ -808,8 +903,8 @@ export class Hud {
     }
     if (late > before.late) {
       const text = late === 1
-        ? `${CRUMBLE_NOTICE / TICK_RATE / 60}분 뒤부터 양쪽 탑이 저절로 조금씩 무너집니다. 탑의 체력이 적은 쪽이 집니다.`
-        : `${CRUMBLE_FROM / TICK_RATE / 60}분이 지나 양쪽 탑이 조금씩 무너집니다.`;
+        ? `${CRUMBLE_NOTICE / TICK_RATE / 60}분 뒤부터 수호자가 쓰러진 탑이 조금씩 무너집니다.`
+        : `${CRUMBLE_FROM / TICK_RATE / 60}분이 지나 수호자가 쓰러진 탑이 조금씩 무너집니다.`;
       this.#tell('warn', text);
     }
   }
@@ -879,13 +974,18 @@ export class Hud {
       Object.assign(card.dataset, { kind: kinds[i], level: unit.level, state: '' });
       card.classList.toggle('assassin', !!unit.assassin);
       card.classList.toggle('caster', !!unit.caster);
+      card.classList.toggle('detector', !!unit.detection);
+      card.classList.toggle('airWing', !!unit.airWing);
+      card.dataset.special = unit.detection ? '탐지' : unit.airOnly ? '대공' : unit.airWing ? '겸용' : '';
       image.removeAttribute('src');
       image.style.background = cssColor(paperFor(kinds[i]));
       price.dataset.level = unit.level;
-      price.innerHTML = `<small>${unit.caster ? '광역' : roleLabel(unit)}</small><i class="coin"></i>${BUILD_COST[unit.level]}`;
+      price.innerHTML = `<small>${unit.caster ? '광역' : unit.assassin ? '암살' : card.dataset.special || roleLabel(unit)}</small><i class="coin"></i>${BUILD_COST[unit.level]}`;
       name.textContent = unit.name;
+      card.querySelector('.footprint').textContent = footprintText(kinds[i]);
+      card.dataset.span = unit.footprint;
       const amount = document.createElement('span');
-      amount.textContent = ' ×' + UNITS_PER_BUILDING[unit.level];
+      amount.textContent = ' ×' + unit.squadSize;
       name.append(amount);
     });
   }
@@ -906,10 +1006,13 @@ export class Hud {
     card.setAttribute('aria-pressed', picked);
     const unit = UNITS[card.dataset.kind];
     if (!unit) return;
-    const parts = [unit.building, unit.name, LEVEL_NAMES[unit.level], UNITS_PER_BUILDING[unit.level] + '명 출전', `${BUILD_COST[unit.level]}골드`];
-    parts.push(roleLabel(unit));
+    const parts = [unit.building, unit.name, LEVEL_NAMES[unit.level], unit.squadSize + '명 출전', `${BUILD_COST[unit.level]}골드`];
+    parts.push(roleLabel(unit), footprintText(Number(card.dataset.kind)) + ' 배치', matchupLabel(unit));
+    if (unit.basicShooter) parts.push(basicShooterNote);
     if (unit.rangedReduction) parts.push(`원거리 유닛에게 받는 피해 ${Math.round(unit.rangedReduction * 100)}% 감소`);
+    if (WEAPON_HINTS[unit.model]) parts.push(weaponHint(unit));
     if (unit.trait) parts.push(unit.trait.name, unit.trait.text);
+    if (unit.detection) parts.push('은신 탐지', detectionNote(unit));
     if (unit.flying) parts.push(unit.landing ? '비행 후 착지' : '비행 유닛');
     if (copies) parts.push(`기지에 ${copies}채`);
     if (locked) parts.push(card.title);
@@ -933,8 +1036,9 @@ export class Hud {
     if (kind === undefined) return;
 
     const links = placed && kind !== MINE && RACES[race].links ? match.neighbors(side, cell) : 0;
-    const note = placed && kind !== MINE ? LANE_NAMES[Math.floor(cell / COLS)] + '로 나옵니다' : '';
-    const key = [kind, placed, own, note, links, upgrades].join();
+    const note = placed && kind !== MINE ? LANE_NAMES[buildingLane(cell, kind)] + '로 나옵니다' : '';
+    const power = placed ? match.power(side, cell) : { ...PLAIN, ...RACES[race].bonus };
+    const key = [kind, placed, own, note, links, power.tide, upgrades].join();
     if (key === this.#infoKey) return;
     this.#infoKey = key;
 
@@ -946,19 +1050,22 @@ export class Hud {
       at.sellPrice.textContent = `판매 +${gold}G`;
       at.sellBuilding.setAttribute('aria-label', `${unit.building} 판매, ${gold}골드 환급, 단축키 X 또는 Delete`);
     }
-    const power = placed ? match.power(side, cell) : { ...PLAIN, ...RACES[race].bonus };
     const [atk, hp] = UPGRADES.map((_, i) => match.upgraded(side, i)); // 업그레이드는 모든 유닛에 듣는다
     let more = '';
     if (links) more = `연결 ${links}채: 체력·공격력 +${Math.round(links * LINK_BONUS * 100)}%`;
     at.infoName.textContent = unit.name;
     at.infoLevel.dataset.level = unit.level;
-    at.infoLevel.textContent = LEVEL_NAMES[unit.level];
+    at.infoLevel.textContent = LEVEL_NAMES[unit.level] + ' · ' + footprintText(kind);
     at.infoElement.textContent = roleLabel(unit);
-    at.infoFrom.innerHTML = `${unit.building} · ${power.tide ? '<b>밀물</b> · ' : ''}${unit.landing ? '<b>비행 후 착지</b>' : unit.flying ? '<b>비행 유닛</b>' : '한 번에'} ${UNITS_PER_BUILDING[unit.level]}명`;
-    if (own) at.infoFrom.append(' · ' + LANE_NAMES[Math.floor(cell / COLS)]);
+    at.infoFrom.innerHTML = `${unit.building} · ${power.tide ? '<b>밀물</b> · ' : ''}${unit.landing ? '<b>비행 후 착지</b>' : unit.flying ? '<b>비행 유닛</b>' : '한 번에'} ${unit.squadSize}명`;
+    if (own) at.infoFrom.append(' · ' + LANE_NAMES[buildingLane(cell, kind)]);
     const trait = unit.trait;
-    at.infoHint.innerHTML = trait ? `<strong>${trait.name}</strong> ${trait.text}` : unit.hint;
-    at.infoHint.title = trait ? `${trait.name} · ${trait.text} ${unit.hint}` : unit.hint;
+    const hint = weaponHint(unit);
+    const penalty = unit.basicShooter ? basicShooterNote + ' · ' : '';
+    const details = trait ? `<strong>${trait.name}</strong> ${trait.text}` : hint;
+    at.infoHint.innerHTML = matchupLine(unit) + penalty + (unit.detection ? `<strong>은신 탐지</strong> 반경 ${unit.detection} · ` : '') + details;
+    at.infoHint.title = matchupLabel(unit) + ' ' + penalty + detectionNote(unit) + '\n' + (trait ? `${trait.name} · ${trait.text} ${hint}` : hint);
+    at.infoHint.scrollTop = 0;
     at.infoPower.textContent = more;
     at.infoStats.innerHTML = this.#stats(unit, { hp: power.hp * hp, atk: power.atk * atk });
   }
@@ -967,32 +1074,38 @@ export class Hud {
   #advice(match, side, plan, ui, refused) {
     const me = match.sides[side];
     const army = me.cells.filter((b) => b && b.kind !== MINE);
+    const free = CELLS - army.reduce((total, b) => total + spanOf(b.kind) ** 2, 0);
     const empty = ui.placing === null; // 지으려고 든 것이 없는지
-    const upgrade = this.#upgradeAdvice(plan, army.reduce((sum, { kind }) => sum + priceOf(kind), 0));
+    const upgrade = this.#sandbox ? '' : this.#upgradeAdvice(plan, army.reduce((sum, { kind }) => sum + priceOf(kind), 0));
     const urgent = upgrade !== ''; // 그러면 카드를 들고 있어도 그것부터 알려 준다
     const early = match.tick < HIRE_UNTIL; // 광산과 광부를 권할 때인지
     if (match.winner >= 0) return '';
     if (ui.lifted >= 0) {
-      return '옮길 칸에 놓으세요. 건물이 있는 칸이면 자리를 맞바꿉니다.';
+      return '초록색 자리에 놓으세요. 두 건물이 모두 들어가면 자리를 맞바꿉니다.';
     }
     if (!refused && plan.can('bomb') && (match.frontReach?.(side, -WALL) ?? match.battle.reach(side, -WALL)) >= BOMB_ADVICE) {
       return '적이 성벽을 넘어 몰려옵니다. B를 누르면 우리 쪽에 들어온 적이 모두 쓰러집니다. 한 판에 한 번뿐입니다.';
     }
     if (!empty) {
       const short = priceOf(ui.placing) - plan.gold;
-      if (!me.cells.includes(null)) return '빈칸이 없습니다. 공격력과 체력을 강화하세요.';
+      if (free < spanOf(ui.placing) ** 2) return `${footprintText(ui.placing)} 공간이 부족합니다. 건물을 옮기거나 판매하세요.`;
       if (short > 0 && (refused || !urgent)) {
         // 전설 카드를 든 채 골드가 모일 때까지 기다리면 그사이에 성벽이 뚫린다. 다음에 버는 골드로 살 수 있을 때만 기다리라고 한다
         const soon = short <= BASE_INCOME;
         return `골드가 ${this.#comma.format(short)} 모자랍니다. ${soon ? '카드를 고른 채로 기다려도 됩니다.' : '그동안 싼 건물부터 지으세요.'}`;
       }
+      if (!urgent && spanOf(ui.placing) > 1 && !refused) return `${footprintText(ui.placing)} 빈자리를 고르세요. 두 행이 한 길이며 밝게 표시된 길로 출전합니다.`;
       if (!urgent && army.length < 3) {
         return [
           '내 기지의 빈칸을 누르면 지어집니다. 이어서 여러 채를 지을 수 있습니다.',
-          '위 줄의 유닛은 위쪽 길로, 아래 줄의 유닛은 아래쪽 길로 나갑니다.',
+          '두 행씩 한 길로 출전합니다. 성문을 나서면 다른 길의 적과도 싸웁니다.',
           '오른쪽에 가까운 칸의 유닛이 먼저 나가 앞장섭니다.',
         ][army.length];
       }
+    }
+    if (this.#sandbox) {
+      if (!empty) return '';
+      return plan.can('tier') ? '골드가 무제한입니다. T를 눌러 다음 티어를 열 수 있습니다.' : '모든 티어가 열렸습니다. 원하는 유닛을 배치해 보세요.';
     }
     if (early && army.length >= 3 && plan.soon.workers.length < 4 && plan.can('hire')) {
       return 'E로 광부를 고용하면 7초마다 광산 수입이 늘어납니다.';
@@ -1002,11 +1115,11 @@ export class Hud {
     }
     if (upgrade) return upgrade;
     const held = empty ? 0 : priceOf(ui.placing);
-    if (me.built && plan.gold >= SPARE_GOLD && me.cells.includes(null) && BUILD_COST.some((cost, level) => level <= plan.soon.tier && cost > held && cost <= plan.gold)) {
+    if (me.built && plan.gold >= SPARE_GOLD && free > 0 && BUILD_COST.some((cost, level) => level <= plan.soon.tier && cost > held && cost <= plan.gold)) {
       return '골드가 쌓여 있습니다. 더 비싼 건물을 지으면 강한 유닛이 나옵니다.';
     }
     if (!empty) return '';
-    if (!me.built) return '위에서 지을 건물을 고르세요. 가격 순으로 건물당 ' + UNITS_PER_BUILDING.join('명, ') + '명이 출전합니다.';
+    if (!me.built) return `위에서 카드를 고르세요. 20골드 원거리 딜러는 ${BASIC_SHOOTER_COUNT}명, 나머지 1티어는 ${UNITS_PER_BUILDING[0]}명이 출전합니다.`;
     if (army.length < 3 && plan.gold >= BUILD_COST[0]) {
       const period = match.rosters ? match.rosters[0].length * match.turnTicks : SPAWN_EVERY;
       return `건물을 더 지으세요. ${period / TICK_RATE}초마다 오른쪽 앞열부터 차례로 출전합니다.`;

@@ -1,4 +1,4 @@
-import { RACES } from './data.js';
+import { PLAYABLE_RACES, canPickRace } from './picks.js';
 import { Random } from './random.js';
 import { Match } from './match.js';
 import { TeamMatch } from './team.js';
@@ -13,7 +13,10 @@ function coopRosters(seed, players, coop) {
   if (coop.size === 3) allies.push(coop.ally ?? '');
   const enemies = Array.from({ length: coop.size }, (_, i) => coop.enemies?.[i] ?? '');
   const fixed = new Set([...allies, ...enemies]);
-  const pool = Object.keys(RACES).filter(race => !fixed.has(race));
+  for (const race of fixed) {
+    if (race !== '' && !canPickRace(race)) throw new RangeError('현재 선택할 수 없는 종족입니다.');
+  }
+  const pool = PLAYABLE_RACES.filter(race => !fixed.has(race));
   const random = new Random(seed);
   return [allies, enemies].map(team => team.map(race =>
     race === '' ? pool.splice(random.int(pool.length), 1)[0] : race));

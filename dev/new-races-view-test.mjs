@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {RACES,UNITS} from '../src/rules/data.js';
+import {COLS,RACES,UNITS} from '../src/rules/data.js';
 import {Match} from '../src/rules/match.js';
 import {TriangleArena} from '../src/rules/triangle-match.js';
 import {Scene} from '../src/view/scene.js';
@@ -14,9 +14,9 @@ import {RAY_STYLES} from '../src/view/rays.js';
 import {shotHeight} from '../src/view/ranged.js';
 import {contactTicks} from '../src/view/melee.js';
 
-test('96종의 사격, 근접 동작, 공격음과 모델이 존재한다',()=>{
+test('112종의 사격, 근접 동작, 공격음과 모델이 존재한다',()=>{
   const roster=UNITS.filter(u=>u.building);
-  assert.equal(roster.length,96);
+  assert.equal(roster.length,112);
   for(const u of roster){
     const name=u.model;
     assert.ok(FOLEY[name]?.data.length>1500 || UNIT_ATTACKS[name]?.length,name);
@@ -57,7 +57,7 @@ for(const count of [2,3]){
         assert.ok(match.command(side,'tier'));
         assert.ok(match.command(side,'deepen'));
       }
-      RACES[race].kinds.flat().forEach((kind,i)=>assert.ok(match.command(side,'build',kind,13*(i%5)+Math.floor(i/5))));
+      RACES[race].kinds.flat().forEach((kind,i)=>assert.ok(match.command(side,'build',kind,3*COLS*Math.floor(i/5)+3*(i%5))));
     }
     let t=0;
     function draw(where){

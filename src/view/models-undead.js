@@ -99,7 +99,7 @@ function graveMask(s, y, z, size, light) {
 }
 
 export const UNDEAD_MODELS = {
-  // 해골병사: 머리띠를 두르고 칼을 들었다
+  // 해골병사: 뼈 손잡이와 쇠사슬 끝에 매단 혼불 철퇴
   skeleton(s) {
     person(s, { skin: BONE_LIGHT, cloth: GRAVE_DYE, head: 0 });
     graveMask(s, 1.32, 0.06, 1.06, 0xffd641);
@@ -113,9 +113,16 @@ export const UNDEAD_MODELS = {
     s.gem(0, 0.99, 0.29, 0.27, 0.39, 0.21, GRAVE_GOLD);
     grip(s, { arms: BONE_LIGHT });
     s.box(0.52, 1.14, 0, 0.46, 0.28, 0.6, GRAVE_DYE, { top: 0.7, team: 1, turn: UNDEAD_CLOSED });
-    s.cut(0.54, 0.8, 0.18, 0.17, 1.04, 0.31, GRAVE_STEEL, { top: 1.26, turn: [42, 0, 0] });
-    s.prism(4, 0.54, 1.54, 0.85, 0.22, 0.42, 0.39, BONE_LIGHT, { top: 0, turn: [30, 0, 0] });
-    s.box(0.54, 0.86, 0.24, 0.34, 0.12, 0.42, GRAVE_GOLD, { turn: [42, 0, 0] });
+    s.prism(6, 0.56, 0.64, 0.01, 0.18, 0.91, 0.18, BONE_SHADE, { turn: [41, 0, 0] });
+    for (let k = 0; k < 4; k++) {
+      s.cut(0.56, 1.26 + k * 0.05, 0.58 + 0.14 * k, 0.16, 0.14, 0.24, k % 2 ? GRAVE_HAIR : GRAVE_GOLD, { turn: [0, 0, k * 90] });
+    }
+    s.gem(0.56, 1.16, 1.29, 0.77, 0.71, 0.72, BONE_HOLLOW, { sides: 8 });
+    s.prism(7, 0.56, 1.43, 1.29, 0.76, 0.13, 0.75, GRAVE_GOLD);
+    for (const d of [-1, 1]) {
+      s.prism(5, 0.56 + d * 0.23, 1.52, 1.29, 0.22, 0.36, 0.21, BONE_LIGHT, { turn: [0, 0, -d * 78], top: 0 });
+    }
+    s.gem(0.56, 1.66, 1.29, 0.46, 0.56, 0.42, 0x54ffb3, { top: 0, glow: true, turn: [-30, 0, 0] });
   },
 
   // 해골궁수: 진영 색 두건과 큰 활
@@ -133,7 +140,7 @@ export const UNDEAD_MODELS = {
     s.prism(5, 0.14, 0.62, -0.44, 0.34, 0.76, 0.32, GRAVE_WOOD, { turn: [-6, 0, 18] });
     s.box(-0.1, 1.32, -0.52, 0.24, 0.24, 0.2, BONE_LIGHT, { turn: [-6, 0, 18] }); // 화살 깃
     drawnBow(s, {
-      span: 0.93, arm: BONE_LIGHT, hand: BONE_SHADE, wood: GRAVE_WOOD,
+      span: 0.93, arm: BONE_LIGHT, hand: BONE_SHADE, wood: BONE_SHADE, spirit: true,
       trim: 0x79ffbd, shaft: BONE_LIGHT, feather: GRAVE_VIOLET,
     });
   },

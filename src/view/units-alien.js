@@ -1,5 +1,5 @@
 // 외계인족. 뒤로 길게 뻗은 투구와 얇은 관절, 흰 분기포를 공통으로 쓴다.
-import { ARM, LEG_L, LEG_R, RECOIL, SPIN, STILL } from './shape.js';
+import { ARM, LEG_L, LEG_R, RECOIL, SPIN, STILL, TWIN_PISTON } from './shape.js';
 
 const ORBIT_INK = 0x201831;
 const ORBIT_BODY = 0x49297a;
@@ -33,6 +33,17 @@ function orbitFork(s, x, y, long) {
   }
   s.prism(5, x, y, 1.12, 0.15, long * 0.57, 0.15, ORBIT_BEAM, { top: 2, turn: [90, 0, 0], glow: true });
   s.prism(5, x, y, 1.12 + long * 0.57, 0.3, long * 0.96, 0.3, ORBIT_BEAM, { top: 0, turn: [90, 0, 0], glow: true });
+}
+
+// 앞에서 보이는 빈 팔각 고리. 중심의 렌즈는 고리와 같은 관절을 따른다.
+function orbitLens(s, x, y, z, radius) {
+  for (let k = 0; k < 8; k++) {
+    const a = k * Math.PI / 4;
+    s.box(x+radius*Math.cos(a), y+radius*Math.sin(a), z,
+      radius*0.34, radius*0.86, 0.26, k%2 ? ORBIT_IVORY : ORBIT_BEAM,
+      { turn: [0,0,k*45], base: false, glow: k%2===0 });
+  }
+  s.gem(x,y-radius*0.53,z,radius*1.06,radius*1.06,0.55,ORBIT_BEAM,{glow:true});
 }
 
 function orbitVessel(s, i) {
@@ -86,7 +97,8 @@ export function alienFighter(s, i) {
     s.prism(4, x, 1.33, -0.06, 0.47, tank ? 0.84 : 0.58, 0.38, ORBIT_RIDGE, { top: 0.04, turn: [-54, 0, -d * 21] });
     if (i === 7 || i === 8) s.prism(5, x, 1.06, -0.28, 0.27, 1.47, 0.49, i === 7 ? ORBIT_IVORY : ORBIT_BEAM,
       { top: 0, glow: i === 8, turn: [-17, 0, -d * 22] });
-    if (!armed && d > 0) s.bind(ARM, x, 1.34, 0);
+    if (i === 0) s.bind(TWIN_PISTON, x, 1.34, 0);
+    else if (!armed && d > 0) s.bind(ARM, x, 1.34, 0);
     s.gem(x, 0.85, 0.04, 0.26 * width, 0.53, 0.32, ORBIT_BODY);
     s.gem(x, 0.82, 0.3, 0.34 * width, 0.31, 0.67, ORBIT_PLATE, { turn: [0, -d * 23, 0] });
     s.gem(x * 0.64, 0.86, 0.54, 0.3, 0.32, 0.29, ORBIT_BODY);
@@ -94,11 +106,18 @@ export function alienFighter(s, i) {
       s.gem(x, 0.22, 0.69, 1.21, 1.52, 0.38, ORBIT_RIDGE, { top: 0.72 });
       s.gem(x, 0.36, 0.81, 0.89, 1.21, 0.4, ORBIT_BODY);
       s.gem(x, 0.62, 1.01, 0.29, 0.69, 0.11, ORBIT_BEAM, { glow: true, top: 0.1 });
-    } else if (!armed && (d > 0 || i === 0)) {
+    } else if (i === 0) {
+      s.cut(d*0.54,0.77,0.58,0.54,0.43,0.47,ORBIT_INK);
+      orbitLens(s, d*0.59, 1.01, 0.87, 0.4);
+    } else if (!armed && d > 0) {
       s.prism(4, x * 0.66, 1, 0.58, 0.24 * width, i === 4 ? 1.49 : 0.77, 0.32, ORBIT_BEAM, { turn: [51, d * 13, 0], top: 0, glow: true });
     }
   }
-  if (i === 1) orbitFork(s, 0, 1.17, 0.55);
+  if (i === 1) {
+    s.bind(RECOIL).prism(7,0,1.11,0.47,0.78,0.49,0.78,ORBIT_INK,{turn:[90,0,0]});
+    orbitLens(s, 0, 1.11, 1.02, 0.61);
+    orbitLens(s, 0, 1.11, 1.44, 0.39);
+  }
   if (i === 8) {
     for (const d of [-1, 1]) orbitFork(s, d * 0.44, 1.17, 0.36);
   }

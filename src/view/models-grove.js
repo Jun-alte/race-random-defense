@@ -139,7 +139,11 @@ export const GROVE_MODELS = {
         { turn: [d * 10, 0, d < 0 ? 72 : -59], top: 0.04, sides: 5 });
       s.bind(d < 0 ? STILL : ARM, 0.39, 1.07, 0.02);
       s.prism(5, d * 0.3, 1.06, 0, 0.25, 0.48, 0.26, dark, { turn: [31, 0, -119 * d] });
-      s.gem(d * 0.69, d < 0 ? 0.6 : 0.74, 0.37, 0.51, 0.52, 0.52, bark, { top: 0.58 });
+      const palm = d < 0 ? 0.6 : 0.74;
+      s.gem(d * 0.69, palm, 0.37, 0.77, 0.67, 0.88, bark, { top: 0.58 });
+      for (const a of [-1,0,1]) {
+        s.gem(d*0.69+a*0.18, palm+0.24, 0.62, 0.25, a ? 0.42 : 0.55, 0.3, a ? 0x93c712 : 0xffcc19, { top: 0, turn: [66, a*24, 0] });
+      }
       s.bind(STILL);
     }
   },

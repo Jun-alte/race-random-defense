@@ -140,7 +140,7 @@ for (const rosters of [duos, trios]) {
 test('자기 차례 전의 배치 변경은 즉시 반영하고 출전 도중에는 대열을 유지한다', () => {
   const match = new TeamMatch(1, trios, 0);
   match.bots = [];
-  const pair = match.partners[0], base = pair.sides[0], last = COLS - 1;
+  const pair = match.partners[0], base = pair.sides[0], last = COLS - UNITS[kind(base)].footprint;
   assert.ok(pair.command(0, 'build', kind(base), 0));
   advance(match, FIRST_SPAWN);
   assert.ok(pair.command(0, 'move', 0, last));
@@ -192,6 +192,7 @@ test('기본 수입·광산은 독립, 상자 보상은 획득 팀 전체, 전�
   advance(match, GOLD_PERIOD);
   const income = START_GOLD + BASE_INCOME + START_WORKERS * MINE_YIELD[0];
   for (const base of match.bases.flat()) assert.equal(base.gold, income);
+  match.sides[0].gold = match.partners[0].sides[1].gold = 200;
   assert.ok(match.command(0, 'upgrade', 0));
   assert.ok(match.partners[0].command(1, 'upgrade', 1));
   match.chest = 2;
@@ -216,6 +217,7 @@ test('팀당 주장만 폭탄 한 번, 성벽·탑 피해 한 번, 경기 종료
   match.step();
   for (const base of match.bases[0]) assert.equal(base.bombed, true);
   assert.equal(match.command(0, 'bomb'), false);
+  match.sides[0].guardianHp = 0;
   match.battle.towerHurt[0] = match.sides[0].hp;
   match.step();
   assert.equal(match.winner, 1);

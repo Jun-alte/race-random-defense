@@ -34,6 +34,17 @@ export const TWIN_EDGE = 25; // 양손 날을 위아래로 엇갈리며 벤다.
 export const TWIN_PISTON = 26; // 기계족의 전완에서 날이 튀어나온다.
 export const TWIN_CLAW = 27; // 몸 바깥으로 할퀸다.
 
+export const ROTARY_BARREL = 28; // z축 회전과 발사 반동을 함께 받는 총열
+export const AUGER = 29; // 접촉할 때 앞으로 파고드는 드릴
+
+export const THROW_ARM = 30;
+export const THROW_SPEAR = 31;
+export const SLING = 32;
+export const SLING_STONE = 33;
+export const SPIT_JAW = 34;
+export const GUARDIAN_WING = 35; // 큰 날개를 천천히 펼친다.
+export const GUARDIAN_LIMB = 36; // 팔이나 촉수의 뿌리에서 흔들린다.
+
 export const VERTEX_FLOATS = 14; // 위치 3, 법선 3, 색 3, 칠 1, 회전축 3, 관절 1
 
 // 늘 같은 순서로 0~1을 내놓는 난수. 지형과 장식과 잔해가 볼 때마다 같은 모양이 되게 한다.
@@ -227,7 +238,7 @@ export function eyes(s, y, z, color, { gap = 0.14, size = 0.13, glow = false } =
 }
 
 // 활과 시위의 접점은 같은 높이와 깊이를 쓴다. joint.z에 활 반쪽의 높이를 넘긴다.
-export function drawnBow(s, { span, wood, arm, hand, trim, shaft, feather }) {
+export function drawnBow(s, { span, wood, arm, hand, trim, shaft, feather, spirit = false }) {
   const x = -0.4, y = 1.16;
   s.bind(STILL).box(x, 0.94, 0.57, 0.21, 0.21, 1.13, arm, { base: true });
   s.box(x, 0.94, 1.12, 0.25, 0.24, 0.24, hand);
@@ -243,10 +254,24 @@ export function drawnBow(s, { span, wood, arm, hand, trim, shaft, feather }) {
     link(span * 0.6, 0.09, 1.2, 0, 0.15);
     link(span * 0.4, 0.22, 1.11, span * 0.6, 0.12);
     s.box(x, y + d * span - 0.07, 0.89, 0.15, 0.14, 0.16, trim, { base: true });
+    if (spirit) {
+      // 뿔 끝은 활과 함께 휘고 두개골은 발사할 때 화살과 함께 사라진다.
+      s.prism(5, x, y + d * span * 0.61, 1.11, 0.32, 0.49, 0.3, shaft,
+        { top: 0, turn: [d > 0 ? 51 : 129, 0, 0] });
+    }
     s.bind(BOW_STRING, x, y, span).box(x, d < 0 ? y - span : y, 0.89, 0.045, span, 0.045, 0xffefd4);
   }
   s.bind(BOW_ARROW, x, y, 0.89).box(x, y - 0.035, 1.46, 0.07, 0.07, 1.14, shaft, { base: true });
   s.box(x, y - 0.035, 1.03, 0.21, 0.07, 0.21, feather);
-  s.prism(4, x, y, 1.98, 0.19, 0.24, 0.16, trim, { top: 0, turn: [90, 0, 0], glow: true });
+  if (spirit) {
+    s.gem(x, y - 0.24, 1.94, 0.61, 0.55, 0.57, shaft);
+    s.box(x, y - 0.29, 2.08, 0.32, 0.19, 0.25, shaft);
+    for (const d of [-1, 1]) {
+      s.box(x + d * 0.12, y - 0.05, 2.18, 0.16, 0.15, 0.09, trim, { glow: true });
+      s.gem(x + d * 0.16, y + 0.05, 1.91, 0.19, 0.49, 0.18, trim, { top: 0, glow: true, turn: [-56, 0, -d * 22] });
+    }
+  } else {
+    s.prism(4, x, y, 1.98, 0.19, 0.24, 0.16, trim, { top: 0, turn: [90, 0, 0], glow: true });
+  }
   s.bind(STILL);
 }

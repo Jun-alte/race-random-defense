@@ -37,6 +37,8 @@ async function scenario() {
   const [first, second] = arms();
   check('업그레이드 단추 둘', arms().length === UPGRADES.length && flat(first).startsWith('공격력') && flat(second).startsWith('체력'), arms().map(flat).join(' / '));
   checkLayout('판 시작');
+  me().gold = 2 * UPGRADE_COST[0];
+  await frames();
   let { gold } = me();
   key('KeyQ'); await frames();
   check('Q로 공격력을 올린다', me().upgrades.join() === '1,0' && me().gold === gold - UPGRADE_COST[0] && heard() === 'upgrade', `${me().upgrades} ${flat(first)}`);
@@ -51,7 +53,7 @@ async function scenario() {
   checkLayout('모자란 골드');
 
   tapCell(at(2, 0)); await frames();
-  me().gold = 2000; await frames();
+  me().gold = 2 * (UPGRADE_COST[1] + UPGRADE_COST[2]) + 20; await frames();
   key('Digit1'); await frames();
   check('카드를 고르면 정보가 뜬다', shown($('info')) && !shown(first));
   tapCell(at(2, 0)); move(innerWidth / 2, innerHeight * 0.8); await frames();
@@ -79,7 +81,7 @@ async function scenario() {
     check('체력을 올린 만큼 덜 다친다', Math.abs(lost[0] - 35 / most) < 0.01 && Math.abs(lost[1] - 35) < 0.01, lost.map((v) => v.toFixed(2)).join());
     clear();
   }
-  foe().gold = 100; d.match().command(1, 'upgrade', 0);
+  foe().gold = UPGRADE_COST[0]; d.match().command(1, 'upgrade', 0);
   check('상대가 올리면 알려 준다', await news('상대가 공격력을 1단계로 올렸습니다'), tip());
   check('아래 막대에 양쪽의 단계가 보인다', flat($('homePerks')) === '공3 체3' && flat($('foePerks')) === '공1', `${flat($('homePerks'))} / ${flat($('foePerks'))}`);
   await quiet();
@@ -209,7 +211,7 @@ async function scenario() {
   {
     const lose = async (name, start, setup) => { // 사정을 꾸미고 진 것으로 한다
       calm();
-      me().gold = 100; me().walls.fill(0);
+      me().gold = 100; me().walls.fill(0); me().guardianHp = 0;
       setup();
       d.match().winner = 1 - side();
       await until(() => d.mode() === 'over'); await frames();
@@ -256,18 +258,18 @@ async function scenario() {
     foe().upgrades = [2, 1]; await frames(); await quiet();
     const early = await says(50);
     army([...mids, ...mids]);
-    const behind = await says(40);
+    const behind = await says(UPGRADE_COST[0]);
     const saving = await says(5, one); checkLayout('뒤진 업그레이드');
-    me().upgrades = [1, 0]; const next = await says(50);
+    me().upgrades = [1, 0]; const next = await says(UPGRADE_COST[0]);
     me().upgrades = [2, 1]; const even = await says(100);
     const both = 'Q로 공격력이나 W로 체력을 올리면 모든 유닛이 강해집니다.';
-    check('상대보다 덜 올렸으면 값과 함께 알려 준다', behind === `상대는 업그레이드를 3번 했고 우리는 0번 했습니다. ${both} 40골드입니다.` && next === '상대는 업그레이드를 3번 했고 우리는 1번 했습니다. W로 체력을 올리면 모든 유닛이 강해집니다. 40골드입니다.', `${behind} / ${next}`);
-    check('싼 카드를 들고 있어도 업그레이드할 골드를 모으라고 한다', saving === `상대는 업그레이드를 3번 했고 우리는 0번 했습니다. 40골드를 모아 ${both}`, saving);
+    check('상대보다 덜 올렸으면 값과 함께 알려 준다', behind === `상대는 업그레이드를 3번 했고 우리는 0번 했습니다. ${both} 200골드입니다.` && next === '상대는 업그레이드를 3번 했고 우리는 1번 했습니다. W로 체력을 올리면 모든 유닛이 강해집니다. 200골드입니다.', `${behind} / ${next}`);
+    check('싼 카드를 들고 있어도 업그레이드할 골드를 모으라고 한다', saving === `상대는 업그레이드를 3번 했고 우리는 0번 했습니다. 200골드를 모아 ${both}`, saving);
     check('군대가 작거나 뒤지지 않았으면 권하지 않는다', [early, even].every((text) => !text.includes('업그레이드')), `${early} / ${even}`);
     army([...mids, ...mids, ...highs]);
-    me().upgrades = [1, 1]; foe().upgrades = [0, 0]; const grown = await says(70);
+    me().upgrades = [1, 1]; foe().upgrades = [0, 0]; const grown = await says(UPGRADE_COST[1]);
     me().upgrades = [3, 3]; const done = await says(120);
-    check('군대가 커지면 다음 단계도 권한다', grown === `군대가 커져서 업그레이드할 때가 되었습니다. ${both} 70골드입니다.` && !done.includes('업그레이드'), `${grown} / ${done}`);
+    check('군대가 커지면 다음 단계도 권한다', grown === `군대가 커져서 업그레이드할 때가 되었습니다. ${both} 400골드입니다.` && !done.includes('업그레이드'), `${grown} / ${done}`);
 
     stand(me(), [[at(2, 1), one], [at(1, 1), two], [at(3, 1), three], [at(4, 9), MINE]]);
     const hire = [await says(MINER_COST - 1), await says(MINER_COST)];

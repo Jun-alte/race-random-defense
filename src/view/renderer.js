@@ -109,10 +109,12 @@ void main() {
     vec3 lit = shade(aColor, n, uTeam[int(iReaction.w + 0.5)]) * (1.0 - 0.3 * fall);
     // 추우면 푸르스름해진다. 진영 색을 입힌 곳은 조금만 물들여야 어느 편인지 알 수 있다.
     float keep = aColor.a > 1.5 ? 0.6 : aColor.a;
-    lit = mix(lit, vec3(0.45, 0.80, 1.0), iReaction.x * (0.62 - 0.42 * keep));
+    bool cloaked = iReaction.x < 0.0;
+    if (cloaked) lit = mix(lit, vec3(0.6, 0.36, 0.94), 0.56);
+    lit = mix(lit, vec3(0.45, 0.80, 1.0), (cloaked ? -iReaction.x-1.0 : iReaction.x) * (0.62 - 0.42 * keep));
     float flash = max(-iState.w, 0.0); // 1까지는 하얗게, 1을 넘으면 넘은 만큼 붉게 번쩍인다
     lit = flash > 1.0 ? mix(lit, vec3(1.0, 0.15, 0.08), flash - 1.0) : mix(lit, vec3(1.0), flash);
-    vColor = vec4(quiet(lit, p.xz), 1.0);
+    vColor = vec4(quiet(lit, p.xz), cloaked ? -1.0 : 1.0);
   }
   gl_Position = onScreen(p, hill);
 }`;
@@ -121,7 +123,10 @@ const PLAIN_FRAGMENT = `#version 300 es
 precision mediump float;
 in vec4 vColor;
 out vec4 outColor;
-void main() { outColor = vColor; }`;
+void main() {
+  if (vColor.a < 0.0 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 3.0) < 1.0) discard;
+  outColor = vec4(vColor.rgb, abs(vColor.a));
+}`;
 
 const CUBE_VERTEX = `#version 300 es
 layout(location = 0) in vec3 aPos;
@@ -692,7 +697,7 @@ export class Renderer {
   }
 
   // cold는 0~1. 추위에 느려진 유닛이 푸르스름해지는 정도
-  model(name, x, y, z, angle, scale, side, walk = 0, hit = 1, fall = 0, cold = 0, tiltX = 0, tiltZ = 0) {
+  model(name, x, y, z, angle, scale, side, walk = 0, hit = 1, fall = 0, cold = 0, tiltX = 0, tiltZ = 0, cloaked = false) {
     if (!this.visible(x, z)) return;
     const { mirrored } = this;
     const { list } = this.mesh(name);
@@ -706,7 +711,7 @@ export class Renderer {
     data[o + 5] = walk;
     data[o + 6] = hit;
     data[o + 7] = fall;
-    data[o + 8] = cold;
+    data[o + 8] = cloaked ? -1 - cold : cold;
     data[o + 9] = mirrored ? -tiltX : tiltX;
     data[o + 10] = tiltZ;
     data[o + 11] = side === 2 ? 2 : Number((side === 1) !== mirrored);
@@ -857,6 +862,12 @@ export class Renderer {
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
     this.drawMarks(this.glows);
     if (this.flares.length) {
+      // 화면에 겹쳐서 그리는 섬광이 많아지면 밝기만 낮춰 무기와 몸동작이 보이게 한다.
+      const count = this.flares.length / 12;
+      if (count > 32) {
+        const power = Math.max(0.24, Math.sqrt(32 / count));
+        for (let i = 11; i < this.flares.length; i += 12) this.flares.data[i] *= power;
+      }
       // 가산광과 반투명 연기를 미리 곱한 알파로 섞는다.
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       this.use(this.flareProgram);

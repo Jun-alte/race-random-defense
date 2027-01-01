@@ -338,13 +338,14 @@ async function scenario() {
     check('무너진 성벽은 비어 있다', marks('homeWalls').split(',').map((mark) => (mark === 'x' ? 'x' : 'o')).join('') === 'xooox', marks('homeWalls')); // 나머지는 적이 조금 깎았을 수 있다
     d.match().chest = -1; d.match().chestAt = CRUMBLE_FROM + 600;
     await frames(3); await until(() => $('tip').dataset.tone === '', 15000); // 상자 소식이 떠 있으면 지나갈 때까지
+    me().guardianHp = foe().guardianHp = 0;
     d.match().tick = CRUMBLE_FROM - 60 * LAYOUT.TICK_RATE - 30; d.match().spawnAt = CRUMBLE_FROM + 300;
     await until(() => $('tip').dataset.tone === 'warn', 5000);
-    check('탑이 저절로 무너지기 1분 전에 알려 준다', $('tip').textContent.startsWith('1분 뒤부터 양쪽 탑이 저절로 조금씩 무너집니다.'), $('tip').textContent);
+    check('탑이 저절로 무너지기 1분 전에 알려 준다', $('tip').textContent.startsWith('1분 뒤부터 수호자가 쓰러진 탑이 조금씩 무너집니다.'), $('tip').textContent);
     await until(() => $('tip').dataset.tone !== 'warn', 8000);
     d.match().tick = CRUMBLE_FROM - 30;
     await until(() => $('tip').dataset.tone === 'warn', 5000);
-    check('탑이 저절로 무너지기 시작하면 알려 준다', $('tip').textContent === `${CRUMBLE_FROM / LAYOUT.TICK_RATE / 60}분이 지나 양쪽 탑이 조금씩 무너집니다.`, $('tip').textContent);
+    check('탑이 저절로 무너지기 시작하면 알려 준다', $('tip').textContent === `${CRUMBLE_FROM / LAYOUT.TICK_RATE / 60}분이 지나 수호자가 쓰러진 탑이 조금씩 무너집니다.`, $('tip').textContent);
     checkLayout('탑이 무너지기 시작하는 소식');
     await wait(1500);
     check('그 뒤로 두 탑의 체력이 줄어든다', me().hp < TOWER_HP && foe().hp < TOWER_HP, `${$('homeHp').textContent}/${$('foeHp').textContent}`);
@@ -372,7 +373,7 @@ async function scenario() {
   // ---- 승리 ----
   press($('speed')); press($('speed')); await frames();
   heard();
-  d.match().tick = CRUMBLE_FROM + 5; d.match().spawnAt = CRUMBLE_FROM + 300; foe().hp = 40; // 저절로 무너지게 한다
+  d.match().tick = CRUMBLE_FROM + 5; d.match().spawnAt = CRUMBLE_FROM + 300; foe().guardianHp = 0; foe().hp = 40; // 저절로 무너지게 한다
   localStorage.setItem('defense-record', JSON.stringify({ 'spirit 2': { wins: 3, losses: 1, fastest: 9000 } })); // 그사이에 다른 창에서 쌓은 전적
   let endAt = 0;
   let early = ''; // 탑이 무너지는 동안의 전적

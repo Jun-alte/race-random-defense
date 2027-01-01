@@ -14,9 +14,9 @@ for (const size of [2, 3]) {
   test(size + '대' + size + '의 모든 길에서 팀원별 출전 위치가 다르고 성문 안에 들어간다', () => {
     const match = create(size), { battle } = match, { field } = battle;
     const coop = new CoopArena(55, [{race:'kingdom'}, {race:'plant'}],
-      {size, level: 1, ally:'deep', enemies:['undead','machine','dragon']});
+      {size, level: 1, ally:'deep', enemies:['undead','machine','alien']});
     assert.equal(field, coop.match.battle.field);
-    assert.equal(field.halfDepth * 2, size === 2 ? 93 : 124);
+    assert.equal(field.halfDepth, HALF_DEPTH * (size === 2 ? 1.5 : 2));
     assert.equal(field.gateHalf, 2.9 * field.scale);
     assert.equal(match.save().edge, EDGE);
     for (let row = 0; row < ROWS; row++) {

@@ -1,10 +1,15 @@
 import { drawLegendSkill } from './legend-skills.js';
-// 전설의 크기는 그릴 때만 변경한다. 이동, 공성, 사거리 판정은 원래 반경을 유지한다.
 import { UNITS } from '../rules/data.js';
+import { FIELD_MODEL_SIZE } from '../rules/field-size.js';
 import { shotHeight } from './ranged.js';
 import { drawLegendMelee } from './legend-melee.js';
 
-export const FIELD_UNITS = UNITS.map(unit => unit.level === 3 ? {...unit, size: unit.size * 1.32} : unit);
+// 일어난 해골병은 해골병사와 모델을 공유하므로 원래 소환 크기를 유지한다.
+export const FIELD_UNITS = UNITS.map(unit => {
+  const size = unit.building ? FIELD_MODEL_SIZE[unit.model] : undefined;
+  return size === undefined ? unit : { ...unit, size };
+});
+
 const LEGEND_FX = {
   deepUnit9: [[0.09,0.89,1],[0.8,0.4,1]],
   dragonUnit9: [[1,0.26,0.04],[1,0.87,0.29]],

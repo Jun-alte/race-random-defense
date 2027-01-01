@@ -120,6 +120,10 @@ function wyrmBody(s,i) {
       s.prism(6,0.62,0.09,0.11,0.13,2.17,0.13,wyrmInk,{turn:[17,0,0]});
       s.cut(0.62,2.03,0.72,0.53,0.14,0.22,wyrmGold);
       wyrmHorn(s,0.62,2.13,0.73,0.31,0.79,0xff6130,17,0,true);
+      for (const d of wyrmPair) {
+        wyrmHorn(s,0.62+d*0.21,2.07,0.73,0.27,0.68,wyrmGold,17,-d*23);
+        wyrmHorn(s,0.62+d*0.34,2.39,0.82,0.19,0.38,eye,23,d*15,true);
+      }
     } else {
       wyrmWings(s,i,1.31,1.21);
       s.cut(0,1.24,0.06,1.04,0.24,0.89,shade);

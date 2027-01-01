@@ -28,17 +28,20 @@ for (const race of Object.keys(RACES)) {
       if (m.tick === FIRST_SPAWN) assert.ok(side.built >= 2);
       if (m.tick === FIRST_SPAWN+SPAWN_EVERY) assert.equal(side.workers.length,MINERS_PER_MINE);
     }
-    assert.ok(side.mineLevel >= 2 && side.upgrades.every(level=>level>=1));
+    assert.ok(side.mineLevel >= 2);
     assert.deepEqual(copy.save(),m.save());
     const restored = Match.restore(m.save());
     const resumed = new Bot(restored,1,BOT_LEVELS[2]);
-    for(let n=0;n<500;n++) {
+    // 1단계 두 종류에 400골드가 필요하다. 재개한 뒤에도 같은 비용으로 두 강화를 마쳐야 한다.
+    while (m.tick < 240*TICK_RATE && m.winner < 0) {
       bot.step();
       resumed.step();
       m.step();
       copy.step();
       restored.step();
     }
+    assert.ok(side.upgrades.every(level => level >= 1));
+    assert.deepEqual(copy.save(),m.save());
     assert.deepEqual(restored.save(),m.save());
   });
 }

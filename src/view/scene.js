@@ -1,11 +1,12 @@
 // 판의 상태를 그림으로 바꾼다. 유닛, 건물, 효과를 렌더러에 넘기기만 하고 규칙의 상태는 고치지 않는다.
 // 좌표는 규칙의 것을 그대로 쓴다(규칙의 y가 화면의 z). 1번 진영에서 볼 때 좌우를 뒤집는 일은 렌더러가 맡는다.
 
+import { adjacentBuildings, buildingLane, fitsAt, moveTargets, occupants, spanOf } from '../rules/board.js';
 import { MAX_UNITS } from '../rules/battle.js';
 import { TRI_X, TRI_BASES, TRI_BOMB_RADIUS, triPoint, triWall } from '../rules/triangle-map.js';
 import {
   BOMB_PAST, DUEL_FIELD, CELLS, CHEST_GOLD, CHEST_WAIT, CHILL_SPEED, COLS, COLUMN_DELAY, EDGE, HALF_DEPTH, HEAL_RANGE, LANE_WIDTH, MINE, RACES,
-  RISEN, ROWS, MINER_PERIOD, TICK_RATE, TOWER, TOWER_HP, TOWER_X, UNIT_LIFETIME, UNITS, WALL, WALL_HP, laneY,
+  RISEN, ROWS, ROWS_PER_LANE, MINER_PERIOD, TICK_RATE, TOWER, TOWER_HP, GUARDIAN_HP, TOWER_X, UNIT_LIFETIME, UNITS, WALL, WALL_HP, laneY,
 } from '../rules/data.js';
 import { drawMineUpgrade } from './mine-upgrades.js';
 import { FIELD_UNITS, LegendEffects, drawLegendUnit } from './legends.js';
@@ -20,10 +21,12 @@ import { ORBS, drawOrb } from './orbs.js';
 import { RAY_STYLES, drawRay } from './rays.js';
 import { FORT_BACK } from './fort.js';
 import {
-  BASE_BACK, BASE_HALF, BASE_HEIGHT, BASE_SPLIT, CELL_DEPTH, CELL_WIDTH, CLIFF, FIELD_HALF, HALL_X, YARD_X, YARD_Z, YARD_DEPTH, cellX, cellY,
+  BASE_BACK, BASE_HALF, BASE_HEIGHT, BASE_SPLIT, CELL_DEPTH, CELL_WIDTH, CLIFF, FIELD_HALF, HALL_X, YARD_X, YARD_Z, YARD_DEPTH, baseLaneY, cellX, cellY,
 } from './layout.js';
 import { TEAM_COLORS } from './look.js';
 import { PLINTH } from './models.js';
+import { guardianFor } from './guardian.js';
+import { drawGuardianShot, guardianScale } from './guardian-fx.js';
 import { LOW } from './scenery.js';
 import { seededRandom } from './shape.js';
 
@@ -117,13 +120,12 @@ const TOWER_FRONT = 1.8; // 탑 꼭대기에서 카메라 쪽으로 이만큼 �
 // 결과 창이 뜨는 2초 안에 탑이 땅에 쓰러지고 기지가 불탄다.
 const TIP_AT = 0.7;
 const TIP_TIME = 1.7;
-const buildingBurnsAt = (cell) => 0.4 + (cell % COLS) * 0.12 + Math.floor(cell / COLS) * 0.06;
+const buildingBurnsAt = (cell) => 0.4 + (cell % COLS) * 0.09 + Math.floor(cell / COLS) * 0.03;
 
 // 성벽과 탑의 부서진 정도. 남은 체력의 비율에 따라 온전하고(0), 여기저기 깨졌고(1), 무너지기 직전이다(2).
 const wornLevel = (left) => (left > 0.66 ? 0 : left > 0.33 ? 1 : 2);
 
 const PLINTH_SCALE = 0.79; // 받침대 모델(4.3칸)을 칸보다 작게 놓아 이웃과 떨어져 보이게 한다
-const LINK_ASIDE = 1.45; // 위아래로 붙은 건물의 연결선은 가운데에서 이만큼 옆에 긋는다
 
 // 새로 놓인 건물의 높이. 위에서 떨어져 한 번 톡 튄다.
 function landingHeight(age) {
@@ -137,15 +139,23 @@ function focusRow({ hover, selected, placing, lifted }, cells) {
   const choosing = placing !== null || lifted >= 0;
   const cell = choosing ? hover : selected;
   const kind = placing ?? cells[lifted >= 0 ? lifted : selected]?.kind;
-  return cell < 0 || kind === MINE ? -1 : Math.floor(cell / COLS);
+  return cell < 0 || kind == null || kind === MINE ? -1 : buildingLane(cell, kind);
 }
 
-// 가리킨 칸에 그대로 놓았을 때의 건물들. 놓기 전에 연결을 미리 보여 줄 때 쓴다
-function arranged(cells, { hover, placing, lifted }) {
+// 미리보기, 연결선, 밀물은 실제 건설·이동과 같은 배치를 사용한다.
+function arranged(cells, at, { hover, placing, lifted, blocked }) {
   if (hover < 0 || (placing === null && lifted < 0)) return cells;
-  const after = [...cells];
-  if (lifted >= 0) [after[hover], after[lifted]] = [cells[lifted], cells[hover]];
-  else after[hover] ??= { kind: placing };
+  if (lifted >= 0) {
+    const move = moveTargets(cells, at, lifted, hover, blocked);
+    if (!move) return cells;
+    const after = cells.slice();
+    after[move.from] = cells[move.to];
+    after[move.to] = cells[move.from];
+    return after;
+  }
+  if (!fitsAt(at, placing, hover, blocked)) return cells;
+  const after = cells.slice();
+  after[hover] = { kind: placing, ghost: true };
   return after;
 }
 
@@ -193,6 +203,8 @@ export class Scene {
     this.wallHitAt = new Float32Array(3 * ROWS).fill(LONG_AGO); // 성벽 토막이 마지막으로 맞은 때
     this.wallDownAt = new Float32Array(3 * ROWS).fill(Infinity); // 토막이 무너진 때. 서 있으면 Infinity
     this.towerHitAt = [LONG_AGO, LONG_AGO, LONG_AGO]; // 탑이 마지막으로 맞은 때
+    this.guardianShotAt = [LONG_AGO, LONG_AGO, LONG_AGO];
+    this.guardianAim = [0, 0, 0];
     this.towerShotAt = [LONG_AGO, LONG_AGO, LONG_AGO]; // 마지막으로 쏜 때
     this.trioDown = [Infinity, Infinity, Infinity];
     this.towerShots = []; // 탑이 쏘아 아직 날아가고 있는 것
@@ -220,17 +232,32 @@ export class Scene {
         if(this.tentacles.length < 72) this.tentacles.push({ ...event, at:this.clock });
         this.impacts.push(this.clock,event.tx,0.6,event.ty,[0.12,0.82,1],2.1,'blast');
       }
+      else if (event.kind === 'guardianDown') {
+        const { x, y, radius } = event;
+        const tint = guardianFor(match, event.side).color;
+        this.addRing(x, y, radius * 3.6, GOLD_COLOR, 0.65);
+        this.scatter(26, x, radius, y, tint, { speed: 5, up: 6, size: 0.53, life: 0.87, glow: 1 });
+      }
       else if (event.kind === 'die') this.addCorpse(event);
       else if (event.kind === 'burst') this.addBlast(event);
       else if (event.kind === 'castHit') addCasterHit(this, event, SHOT_LOOK[UNITS[event.type].model]);
       else if (event.kind === 'impact') {
-        const style = SHOT_LOOK[UNITS[event.type].model];
+        const source = FIELD_UNITS[event.type];
+        const style = SHOT_LOOK[source.model];
         const target = FIELD_UNITS[event.victim];
         const height = (target.landing ? 0 : hoverHeight(target, event.id)) + 0.8 * target.size;
-        this.impacts.push(this.clock,event.x,height,event.y,style.blast ?? style.color,1.24*FIELD_UNITS[event.type].size);
-        this.scatter(3, event.x, height, event.y, style.blast ?? style.color, {
-          speed: 2.6, up: 1.7, size: 0.16, life: 0.23, glow: 1, gravity: 5,
-        });
+        const stone = source.model === 'plantUnit1', acid = source.model === 'monsterUnit1';
+        this.impacts.push(this.clock,event.x,height,event.y,style.blast ?? style.color,1.24*source.size);
+        if (stone || acid) {
+          this.scatter(6,event.x,height,event.y,stone ? DUST_COLOR : style.color,{
+            speed: stone ? 4.3 : 3.2, up: 3.6, size: stone ? 0.28 : 0.2, life: 0.36, glow: stone ? 0 : 1, gravity: 18,
+          });
+          if (acid) this.addRing(event.x,event.y,1.36,style.color,0.23);
+        } else {
+          this.scatter(3, event.x, height, event.y, style.blast ?? style.color, {
+            speed: 2.6, up: 1.7, size: 0.16, life: 0.23, glow: 1, gravity: 5,
+          });
+        }
       }
       else if (event.kind === 'rise') this.addRise(event);
       else if (event.kind === 'wall') this.addWallHit(event);
@@ -271,7 +298,10 @@ export class Scene {
     });
     for (const shot of battle.shots) {
       if (shot.born !== tick || shot.caster) continue;
-      if (shot.type === TOWER && !shot.fromWall) {
+      if (shot.guardianShot) {
+        this.guardianShotAt[shot.side] = this.clock;
+        this.guardianAim[shot.side] = Math.atan2(shot.x1-shot.x0, shot.y1-shot.y0);
+      } else if (shot.type === TOWER && !shot.fromWall) {
         this.towerShotAt[shot.side] = this.clock;
         this.towerShots.push(shot);
       } else if (UNITS[shot.type].shot === 'beam') this.addBeam(shot, battle); // 한 틱 만에 닿으므로 잠깐 남겨 둔다
@@ -345,7 +375,7 @@ export class Scene {
     for (let k = 0; k < count; k++) {
       const c = homes[Math.floor(Math.random() * homes.length)];
       this.coins.push({
-        side, base: true, x: cellX(side, c) + (Math.random() - 0.5) * 2, z: cellY(c) + (Math.random() - 0.5) * 2,
+        side, base: true, x: cellX(side, c, spanOf(cells[c].kind)) + (Math.random() - 0.5) * 2, z: cellY(c, spanOf(cells[c].kind)) + (Math.random() - 0.5) * 2,
         at: this.clock + 0.1 + k * 0.05,
       });
     }
@@ -566,8 +596,8 @@ export class Scene {
       if (!building || this.built.has(building)) return;
       this.built.set(building, first ? LONG_AGO : this.clock);
       if (first) return;
-      const x = cellX(side, c);
-      const z = cellY(c);
+      const x = cellX(side, c, spanOf(building.kind));
+      const z = cellY(c, spanOf(building.kind));
       this.scatter(14, x, 0.2, z, DUST_COLOR, { speed: 6, up: 2.4, size: 0.38, life: 0.5, wide: 2.6, delay: DROP_TIME, base: true });
       if (UNITS[building.kind]?.level === 3) this.addLegend(x, z, DROP_TIME);
     });
@@ -583,6 +613,7 @@ export class Scene {
     this.field = match.battle?.field ?? camera.field ?? DUEL_FIELD;
     const first = this.owner == null;
     this.owner = match.triangle ? match.player : me;
+    this.hoveredEnemy = -1;
     const ended = match.winner >= 0;
     // 판이 끝나면 틱이 더 흐르지 않으므로, 결말은 화면의 시간으로 이어 간다
     const passed = ended ? Math.min(0.1, Math.max(0, time - this.time)) : ticks / TICK_RATE;
@@ -604,8 +635,9 @@ export class Scene {
       this.drawTrio(match, camera, passed, part, ticks, look, mineSound, first);
       return;
     }
-    if (ended && this.loser < 0) this.startEnding(match);
-    this.over = ended ? this.clock - this.endedAt : 0;
+    // 시간 판정으로 패배한 진영의 성은 무너지지 않는다.
+    if (ended && this.loser < 0 && match.sides[1 - match.winner]?.hp <= 0) this.startEnding(match);
+    this.over = ended && this.loser >= 0 ? this.clock - this.endedAt : 0;
     const now = match.tick + part + this.over * TICK_RATE;
     const left = match.sides[me].race;
     renderer.begin(camera, time, me === 1);
@@ -622,11 +654,12 @@ export class Scene {
         this.drawLanes(match, side, focus, MY_PICK);
         this.drawWalls(match, side, passed);
         this.drawTower(match, side, me, passed);
+        this.drawGuardian(match, side, side === me ? 0 : 1);
         if (this.loser < 0 && match.canBomb(side)) this.drawBomb(side);
       }
       this.drawChest(match, now);
       if (look.aiming && this.loser < 0) this.drawAim(look.side);
-      this.drawUnits(match, now, part, passed, camera, me === 1);
+      this.drawUnits(match, now, part, passed, camera, me === 1, look.inspect);
       this.drawCorpses();
       this.drawShots(match, now, passed);
       this.drawBlinks(camera, me === 1);
@@ -650,6 +683,7 @@ export class Scene {
       this.drawTrioBorder(trio);
       for (let side = 0; side < 3; side++) {
         this.drawTrioFort(trio, side, player, enemy, passed, first);
+        this.drawGuardian(trio, side, side);
       }
       this.drawChest(trio, now);
       if (look.aiming && trio.alive[player]) {
@@ -658,7 +692,7 @@ export class Scene {
         renderer.mark('ring', x, y, size, size, ...FIRE_COLOR, 0.64 + 0.13 * Math.sin(time * 6));
         renderer.mark('glow', x, y, size, size, 1, 0.14, 0.05, 0.55);
       }
-      this.drawUnits(trio, now, part, passed, camera, false);
+      this.drawUnits(trio, now, part, passed, camera, false, look.inspect);
       this.drawCorpses();
       this.drawShots(trio, now, passed);
       this.drawBlinks(camera, false);
@@ -770,7 +804,8 @@ export class Scene {
     }
   }
 
-  drawUnits(match, now, part, passed, camera, mirrored) {
+  drawUnits(match, now, part, passed, camera, mirrored, pointer) {
+    let closest = Infinity;
     const { battle: b } = match;
     const { renderer, facing, walk, seen, bornAt, flashAt, clock, time, loser, over } = this;
     const turn = 1 - Math.exp(-14 * passed);
@@ -782,6 +817,8 @@ export class Scene {
       const unit = FIELD_UNITS[type];
       const side = b.side[i];
       const cheering = loser >= 0 && side !== loser;
+      const cloaked = unit.assassin && match.winner < 0 && b.stealthAt[i] <= b.tick;
+      if (cloaked && b.isHidden(i, this.owner)) continue;
       const ahead = b.faceX ? Math.atan2(b.faceX[i], b.faceY[i]) : side === 0 ? Math.PI / 2 : -Math.PI / 2;
       if (seen[i] !== id) {
         seen[i] = id;
@@ -923,6 +960,20 @@ export class Scene {
       }
       // 화면 밖에서도 걸음·반동·공격은 이어 간다. 마지막에 모델 등록만 생략한다.
       if (camera.view === 'battle' && camera.unitVisible(mirrored ? -x : x, z)) {
+        // 실제 그릴 적만 검사한다. 비행 높이와 피격 반동, 화면 반전과 확대를 모두 적용한 위치다.
+        if (pointer && side !== this.owner && match.winner < 0) {
+          const screenX = mirrored ? -x : x;
+          const size = renderer.size(unit.model);
+          const center = camera.toScreen(screenX, z, y + unit.size * size.height * 0.48);
+          const edge = camera.toScreen(screenX + unit.size, z, y + unit.size * size.height * 0.48);
+          const scale = Math.abs(edge.x - center.x);
+          const radius = Math.max(8, scale * Math.max(0.85, Math.min(1.6, (size.width + size.depth) / 4)));
+          const d = (pointer.x - center.x) ** 2 + (pointer.y - center.y) ** 2;
+          if (d <= radius * radius && d < closest) {
+            closest = d;
+            this.hoveredEnemy = type;
+          }
+        }
         if (b.tide[i] && loser < 0) {
           const wide = 1.68*unit.size;
           renderer.mark('ring',x,z,wide,wide,0.28,1,0.96,0.71);
@@ -943,7 +994,21 @@ export class Scene {
           renderer.flare?.(x,y+unit.size*0.96,z,r,r*0.74,id*1.51,HOLY_COLOR,
             (0.72-hurt)*(this.fxMode===0?0.21:0.81));
         }
-        renderer.model(unit.model, x, y, z, angle, unit.size, side, walk[i], hit, fall, cold, tiltX, tiltZ);
+        // 탐지기의 청록색 마름모와 발각된 암살자의 금색 표식을 구분한다.
+        const height = y + unit.size * 2.45 + 0.15;
+        if (unit.detection && match.winner < 0) {
+          renderer.cube(x, height, z, time, 0.785, 0.18, 0.22, 0.22, 0.14, 0.97, 1, 1);
+        }
+        if (cloaked) {
+          const spotted = b.concealedFrom[i] !== (((1 << b.counts.length) - 1) ^ (1 << side));
+          const tint = spotted ? GOLD_COLOR : [0.79, 0.47, 1];
+          renderer.mark('ring', x, z, unit.size*1.86, unit.size*1.86, ...tint, 0.86);
+          if (spotted) {
+            renderer.cube(x, height, z, 0, 0, 0.17, 0.45, 0.17, ...GOLD_COLOR, 1);
+            renderer.cube(x, height-0.41, z, 0, 0, 0.17, 0.17, 0.17, ...GOLD_COLOR, 1);
+          }
+        }
+        renderer.model(unit.model, x, y, z, angle, unit.size, side, walk[i], hit, fall, cold, tiltX, tiltZ, cloaked && side === this.owner);
       }
     }
   }
@@ -987,10 +1052,18 @@ export class Scene {
       if (!style || p < 0 || p >= 1) continue;
       const alive = shot.target >= 0 && battle.id[shot.target] === shot.targetId;
       const struck = alive ? FIELD_UNITS[battle.type[shot.target]] : null;
+      const y1 = shot.guardianTarget != null ? guardianFor(match, shot.guardianTarget).height * guardianScale(battle)
+        : struck ? (struck.landing && !battle.airborne[shot.target] ? 0 : hoverHeight(struck, shot.targetId)) + 0.8 * struck.size
+        : shot.target < 0 ? 1.8 : 0.9;
+      if (shot.guardianShot) {
+        if (this.fxVisible(shot.x0, shot.y0) || this.fxVisible(shot.x1, shot.y1)) {
+          drawGuardianShot(this, guardianFor(match, shot.side), shot, p, y1, guardianScale(battle), this.guardianAngle(match, shot.side));
+        }
+        continue;
+      }
       const y0 = shot.fromWall ? 5.4 * (battle.faceX ? TRI_GATE_SCALE : 1)
         : tower ? TOWER_TOP * (battle.faceX ? TRI_TOWER_SCALE : 1) : hoverHeight(unit) + shotHeight(unit);
       const z0 = tower && !shot.fromWall && !battle.faceX ? shot.y0 + TOWER_FRONT : shot.y0;
-      const y1 = struck ? (struck.landing && !battle.airborne[shot.target] ? 0 : hoverHeight(struck, shot.targetId)) + 0.8 * struck.size : shot.target < 0 ? 1.8 : 0.9;
       if (shot.caster) {
         if (!this.fxVisible(shot.x0, z0) && !this.fxVisible(shot.x1, shot.y1)) continue;
         // 대규모 난전에서는 부가 입자만 줄이고 각 기술의 궤적과 범위는 유지한다.
@@ -999,26 +1072,31 @@ export class Scene {
         drawCasterShot(this, shot, p, y0, y1, style, detail);
         continue;
       }
-      const dx = shot.x1 - shot.x0;
-      const dz = shot.y1 - z0;
-      const far = Math.sqrt(dx * dx + dz * dz) || 0.01;
+      // 발사점만 손이나 총구로 옮긴다. 가까운 표적을 지나쳐 시작하지 않게 한다.
+      const range = Math.hypot(shot.x1 - shot.x0, shot.y1 - z0);
+      const offset = style.muzzle ? Math.min(0.45, style.muzzle * unit.size / (range || 1)) : 0;
+      const x0 = shot.x0 + (shot.x1 - shot.x0) * offset;
+      const startZ = z0 + (shot.y1 - z0) * offset;
+      const dx = shot.x1 - x0;
+      const dz = shot.y1 - startZ;
+      const far = range * (1 - offset) || 0.01;
       const arc = far * style.arc;
-      const x = shot.x0 + dx * p;
+      const x = x0 + dx * p;
       const y = y0 + (y1 - y0) * p + 4 * arc * p * (1 - p);
-      const z = z0 + dz * p;
+      const z = startZ + dz * p;
       if (!this.fxVisible(x,z) && !this.fxVisible(shot.x0,z0)) continue;
       const climb = y1 - y0 + 4 * arc * (1 - 2 * p);
       const grow = tower ? 1 : 0.8 + 0.2 * unit.size;
       const color = tower ? RACE_LOOK[match.sides[shot.side].race].light : style.color;
       const yaw = Math.atan2(dx, dz);
       const pitch = -Math.atan2(climb, far);
-      const lightSize = tower ? 1.43 : unit.level===3 ? 2.64 : 0.94*grow;
+      const lightSize = tower ? 1.43 : unit.level===3 ? 2.64 : unit.model === 'plantUnit1' ? 0.29 : 0.94*grow;
       this.renderer.flare?.(x,y,z,lightSize*1.49,lightSize,0,color,this.fxMode===0?0.26:0.78);
       if(p<0.44 && this.fxMode) {
         const s=1.9*lightSize*(1-p);
-        this.renderer.flare?.(shot.x0,y0,z0,s*1.62,s,0,color,(1-p*2.27)*0.95);
+        this.renderer.flare?.(x0,y0,startZ,s*1.62,s,0,color,(1-p*2.27)*0.95);
       }
-      if(!tower && unit.level!==3) drawVolleyFx(this,unit,shot,style,color,p,y0,z0,y1,x,y,z,this.detail);
+      if(!tower && unit.level!==3) drawVolleyFx(this,unit,shot,style,color,p,y0,startZ,y1,x,y,z,this.detail,x0);
       if (tower) {
         this.renderer.cube(x, y, z, yaw, pitch, style.w, style.w, style.d, ...color, style.glow);
         this.drawLine(shot.x0, y0, z0, x, y, z, shot.fromWall ? 0.14 : TOWER_LINE, color, 1);
@@ -1026,11 +1104,11 @@ export class Scene {
         // 포물선의 접선에 맞춰 화살촉, 날개, 마법 구체 등의 각 부분을 함께 회전한다.
         const sx = Math.sin(yaw), cz = Math.cos(yaw);
         const rise = -Math.sin(pitch), flat = Math.cos(pitch);
-        const part = (forward, right, up, w, h, d, tint, glow = 0) => {
+        const part = (forward, right, up, w, h, d, tint, glow = 0, roll = 0) => {
           const along = forward * flat - up * rise;
           this.renderer.cube(
             x + (along * sx + right * cz) * grow, y + (forward * rise + up * flat) * grow,
-            z + (along * cz - right * sx) * grow, yaw, pitch, w * grow, h * grow, d * grow, ...tint, glow,
+            z + (along * cz - right * sx) * grow, yaw, pitch + roll, w * grow, h * grow, d * grow, ...tint, glow,
           );
         };
         const draw = MISSILES[unit.model] ? drawMissile : drawOrb;
@@ -1231,7 +1309,7 @@ export class Scene {
     if (match.chest < 0) return;
     const { renderer, time } = this;
     // 두 기지 사이에도 같은 금화를 띄워서, 어느 줄의 유닛이 상자로 가는지 알려 준다
-    const row = cellY(match.chest * COLS);
+    const row = baseLaneY(match.chest);
     renderer.mark('glow', 0, row, 9, 7, ...GOLD_COLOR, 0.6 + 0.15 * Math.sin(time * 3));
     renderer.model('coin', 0, BASE_HEIGHT + 1.4 + 0.25 * Math.sin(time * 3), row, time * 2.4, 2.3, 0);
   }
@@ -1282,6 +1360,43 @@ export class Scene {
     for (const way of [-1, 1]) {
       renderer.model(`post-${race}`, x - outward(side) * FORT_BACK, 0, way * this.field.halfDepth, way > 0 ? 0 : Math.PI, 1, side);
     }
+  }
+
+  guardianAngle(match, side) {
+    const tri = match.battle.faceX ? TRI_BASES[side] : null;
+    const idle = tri ? Math.atan2(tri.dx, tri.dy) : outward(side) * 0.68;
+    const age = this.clock - this.guardianShotAt[side];
+    if (age >= 1.15) return idle;
+    const delta = this.guardianAim[side] - idle;
+    const weight = Math.min(1, age / 0.08, (1.15 - age) / 0.63);
+    return idle + Math.atan2(Math.sin(delta), Math.cos(delta)) * weight;
+  }
+
+  drawGuardian(match, side, colorSide) {
+    const { renderer, clock } = this;
+    const { guardianHp, hp } = match.sides[side];
+    if (!(guardianHp > 0) || hp <= 0) return;
+    const { x, y: z, radius } = match.battle.guardianPosts[side];
+    const guard = guardianFor(match, side);
+    const angle = this.guardianAngle(match, side);
+    const scale = guardianScale(match.battle);
+    const hit = Math.min(1, (clock - this.guardianShotAt[side]) / 0.54);
+    const pulse = Math.sin(clock * 3 + side) * 0.5 + 0.5;
+    const wide = radius * 2.6;
+    renderer.mark('disc', x, z, wide, wide, 0.13, 0.11, 0.21, 0.6);
+    renderer.mark('ring', x, z, wide, wide, ...GOLD_COLOR, 0.66 + pulse * 0.29);
+    renderer.mark('ring', x, z, wide * 0.82, wide * 0.82, ...TEAM_COLORS[colorSide], 0.91);
+    const rise = (guard.float ?? 0) * scale * (0.5 + pulse);
+    renderer.model(guard.model, x, rise, z, angle, scale, side, side * 1.7, hit, 0, 0,
+      0.016 * (pulse - 0.5) - 0.058 * Math.sin(Math.PI * hit));
+    if (this.fxMode && hit < 0.55) {
+      renderer.flare?.(x, rise + guard.height * scale, z, 2.6 * scale, 2.1 * scale, 0, guard.color, 1.2 - 2 * hit);
+    }
+    const width = 4.05 * scale, filled = width * guardianHp / GUARDIAN_HP;
+    const height = 6.65 * scale;
+    renderer.cube(x, height, z, 0, 0, width + 0.22 * scale, 0.29 * scale, 0.39 * scale, 0.11, 0.09, 0.17);
+    renderer.cube(x + (filled - width) / 2, height + 0.04 * scale, z + 0.05 * scale, 0, 0,
+      filled, 0.24 * scale, 0.34 * scale, 1, 0.79, 0.17, 1);
   }
 
   drawTower(match, side, me, passed) {
@@ -1362,85 +1477,73 @@ export class Scene {
     const { hover, selected, placing, lifted } = look;
     const choosing = placing !== null || lifted >= 0; // 놓을 자리를 고르는 중
     const bob = Math.sin(time * 5) * 0.12;
-    const [w, d] = [CELL_WIDTH - 0.35, CELL_DEPTH - 0.35];
+    const at = occupants(cells);
+    const preview = arranged(cells, at, look);
+    const valid = preview !== cells;
+    const whole = COLS * CELL_WIDTH;
+    const middle = -outward(side) * (BASE_SPLIT + whole / 2);
+    const laneDepth = ROWS_PER_LANE * CELL_DEPTH;
+    const target = valid && lifted >= 0 ? preview.indexOf(cells[lifted]) : hover;
+    if (choosing && target >= 0) focus = buildingLane(target, placing ?? cells[lifted]?.kind);
 
-    // 선택 표시 아래에 배치 칸을 먼저 깐다.
+    // 두 행씩 같은 색으로 묶고 길 사이의 간격을 넓힌다.
     for (let c = 0; c < CELLS; c++) {
-      const tint = (c % 2 ? 0.025 : -0.025) + ((c * 19) % 11 - 5) * 0.004;
-      renderer.mark('slab', cellX(side, c), cellY(c), CELL_WIDTH - 0.08, CELL_DEPTH - 0.08,
-        0.73 + tint, 0.71 + tint, 0.57 + tint, 0.82);
+      const row = Math.floor(c / COLS);
+      const tint = (buildingLane(c) % 2 ? -0.035 : 0.035) + ((c + row) % 2 ? 0.012 : -0.012);
+      const z = cellY(c) + (row % ROWS_PER_LANE ? -0.065 : 0.065);
+      renderer.mark('slab', cellX(side, c), z, CELL_WIDTH - 0.07, CELL_DEPTH - 0.20,
+        0.73 + tint, 0.71 + tint, 0.57 + tint, 0.85);
     }
     if (RACES[race].tide && side !== this.loser) {
-      const preview = arranged(cells, look);
-      for (let row=0;row<ROWS;row++) {
-        const start = row*COLS;
-        let role;
-        for (let c=start;c<start+COLS;c++) {
-          const next = UNITS[preview[c]?.kind]?.role;
-          if (!next) continue;
-          if (role && role !== next) {
-            const middle = (cellX(side,start)+cellX(side,start+COLS-1))/2;
-            const lane = cellY(start);
-            renderer.mark('cell',middle,lane,COLS*CELL_WIDTH,d,0.01,0.78,0.78,0.42);
-            for (const dir of [-1,1]) renderer.mark('cell',middle,lane+dir*d*0.47,
-              COLS*CELL_WIDTH,0.14,0.38,1,0.95,0.86);
-            break;
-          }
-          role=next;
-        }
-      }
+      const roles = Array.from({ length: ROWS }, () => new Set());
+      preview.forEach((b, c) => {
+        if (b && b.kind !== MINE) roles[buildingLane(c, b.kind)].add(UNITS[b.kind].role);
+      });
+      roles.forEach((set, row) => {
+        if (set.size < 2) return;
+        const lane = baseLaneY(row);
+        renderer.mark('cell', middle, lane, whole, laneDepth, 0.01, 0.78, 0.78, 0.42);
+        for (const dir of [-1, 1]) renderer.mark('cell', middle, lane + dir * laneDepth * 0.47,
+          whole, 0.14, 0.38, 1, 0.95, 0.86);
+      });
     }
-    // 유닛이 같은 길로 나가는 한 줄
-    if (focus >= 0) {
-      const long = COLS * CELL_WIDTH;
-      const middle = -outward(side) * (BASE_SPLIT + long / 2);
-      renderer.mark('cell', middle, cellY(focus * COLS), long + 0.5, CELL_DEPTH + 0.1, ...pick.guide, 0.6);
-    }
+    if (focus >= 0) renderer.mark('cell', middle, baseLaneY(focus), whole + 0.4, laneDepth, ...pick.guide, 0.55);
 
+    const outline = (c, n, tint, alpha) => renderer.mark('cell', cellX(side, c, n), cellY(c, n),
+      CELL_WIDTH * n - 0.13, CELL_DEPTH * n - 0.15, ...tint, alpha);
     for (let c = 0; c < CELLS; c++) {
-      const building = cells[c];
-      const x = cellX(side, c);
-      const z = cellY(c);
-      if (choosing && (!building || c === hover)) {
-        renderer.mark('cell', x, z, w, d, 1, 1, 1, c === hover ? 1 : 0.6 + 0.08 * Math.sin(time * 5));
-      } else if (!building && c === hover) {
-        renderer.mark('cell', x, z, w, d, 1, 0.85, 0.38, 0.8);
-      } else if (c === hover) {
-        renderer.mark('cell', x, z, w, d, 1, 0.97, 0.8, 0.7);
-      }
-      if (c === selected) renderer.mark('ring', x, z, 5.2, 5.2, ...pick.ring, 1);
+      const building = preview[c];
       if (!building) continue;
-
-      // 건물을 끌고 있으면 놓았을 때의 자리에 미리 보여 준다. 그 칸에 있던 건물과는 자리를 맞바꾼다.
-      let at = c;
-      if (lifted >= 0 && hover >= 0) at = c === lifted ? hover : c === hover ? lifted : c;
-      const bx = cellX(side, at);
-      const bz = cellY(at);
-      const burnt = side === this.loser ? this.over - buildingBurnsAt(c) : 0; // 0보다 크면 불타는 중
+      const n = spanOf(building.kind);
+      const bx = cellX(side, c, n), bz = cellY(c, n);
+      const held = building.ghost || building === cells[lifted];
+      if (n > 1) outline(c, n, n === 3 ? [1, 0.69, 0.14] : [0.22, 0.38, 0.43], 0.86);
+      if (c === selected || (!choosing && c === hover)) {
+        outline(c, n, c === selected ? pick.ring : [1, 0.97, 0.8], 1);
+      }
+      const burnt = side === this.loser ? this.over - buildingBurnsAt(c) : 0;
       const age = this.clock - (this.built.get(building) ?? LONG_AGO);
-      let y = 0;
+      const y = held ? 0.52 + bob : landingHeight(age);
       let grow = 1;
-      if (c === lifted) y = 1.3 + bob;
-      else y = landingHeight(age);
       const launchAge = waveAge - (building.launchCell % COLS) * COLUMN_DELAY;
       if (launchAge >= 0 && (building.queue || launchAge < 9) && building.kind !== MINE && this.loser < 0) {
-        grow += 0.06 * Math.abs(Math.sin(time * 14 + c)); // 유닛을 내보내는 동안 들썩인다
+        grow += 0.06 * Math.abs(Math.sin(time * 14 + c));
       }
       this.drawBuilding(building.kind, race, side, bx, y, bz, grow, Math.min(0.5, Math.max(0, burnt)));
       if (burnt > 0) this.burn(bx, bz, passed);
     }
-
-    // 새로 놓을 건물을 가리키는 빈칸에 미리 보여 준다
-    if (placing !== null && hover >= 0 && !cells[hover]) {
-      this.drawBuilding(placing, race, side, cellX(side, hover), 0.5 + bob, cellY(hover), 1);
+    if (choosing && target >= 0) {
+      const span = spanOf(placing ?? cells[lifted]?.kind);
+      outline(target, span, valid ? [0.22, 1, 0.54] : [1, 0.16, 0.10], 1);
     }
-    if (RACES[race].links && side !== this.loser) this.drawLinks(arranged(cells, look), side);
+    if (RACES[race].links && side !== this.loser) this.drawLinks(preview, side);
   }
 
   // 낮은 받침대 위에 그 건물이 내보내는 유닛을 동상처럼 세운다. 건물은 늘 카메라를 마주 본다. y는 언덕에서 잰 높이다.
   drawBuilding(kind, race, side, x, y, z, grow, fall = 0) {
     const { renderer } = this;
-    const scale = PLINTH_SCALE * grow;
+    const span = spanOf(kind);
+    const scale = PLINTH_SCALE * grow * (span === 3 ? 2.27 : span === 2 ? 1.54 : 0.76);
     if (kind === MINE) {
       renderer.model('mine', x, BASE_HEIGHT + y, z, 0, scale, side);
       return;
@@ -1450,7 +1553,10 @@ export class Scene {
     // 동상은 되도록 크게 세운다. 한쪽으로만 긴 무기나 날개는 받침대 밖으로 조금 나와도 된다.
     const { width, height, depth } = renderer.size(model);
     const reach = 0.6 * Math.max(width, depth) + 0.4 * Math.min(width, depth);
-    const fit = Math.min((3.4 + level * 0.3) / reach, (2.8 + level * 0.2) / height);
+    const small = !level && UNITS[kind].role === '딜러';
+    const widthLimit = span === 3 ? 8.1 : span === 2 ? 5.4 : small ? 2.3 : 2.65;
+    const heightLimit = span === 3 ? 5.8 : span === 2 ? 3.85 : small ? 2.05 : 2.4;
+    const fit = Math.min(widthLimit / reach, heightLimit / height);
     const float = flying && !fall ? 0.35 + Math.sin(this.time * 2 + x + z) * 0.12 : 0;
     const top = BASE_HEIGHT + y + PLINTH[level] * LOW * scale + float;
     renderer.model(model, x, top, z, outward(side) * 0.75, fit * grow, side, 0, 1, fall); // 가운데 쪽으로 비스듬히 선다
@@ -1528,20 +1634,20 @@ export class Scene {
     });
   }
 
-  // 붙어 있는 기계 건물 사이에 빛나는 선을 잇는다. 위아래로 붙은 건물의 가운데는 앞 건물이 가리므로 양옆에 한 줄씩 긋는다
+  // 한 변을 공유하는 두 건물 사이에 연결선을 하나만 그린다.
   drawLinks(cells, side) {
+    const at = occupants(cells);
     const pulse = 0.15 + 0.04 * Math.sin(this.time * 5);
-    const y = BASE_HEIGHT + 0.4;
-    const linked = (c) => cells[c] && cells[c].kind !== MINE;
-    for (let c = 0; c < CELLS; c++) {
-      if (!linked(c)) continue;
-      const x = cellX(side, c);
-      const z = cellY(c);
-      if (c % COLS < COLS - 1 && linked(c + 1)) this.drawLine(x, y, z, cellX(side, c + 1), y, z, pulse, SPARK_COLOR, 1);
-      if (c + COLS < CELLS && linked(c + COLS)) {
-        for (const aside of [-LINK_ASIDE, LINK_ASIDE]) this.drawLine(x + aside, y, z, x + aside, y, cellY(c + COLS), pulse, SPARK_COLOR, 1);
+    const y = BASE_HEIGHT + 0.45;
+    cells.forEach((b, c) => {
+      if (!b || b.kind === MINE) return;
+      const n = spanOf(b.kind);
+      for (const other of adjacentBuildings(cells, at, c, b.kind)) {
+        if (other <= c) continue;
+        const m = spanOf(cells[other].kind);
+        this.drawLine(cellX(side, c, n), y, cellY(c, n), cellX(side, other, m), y, cellY(other, m), pulse, SPARK_COLOR, 1);
       }
-    }
+    });
   }
 
   // ── 장식 ────────────────────────────────────

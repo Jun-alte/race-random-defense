@@ -1,5 +1,5 @@
 // 나무 요정과 야수 전용 전투 모형. 앞은 +z, 발의 높이는 0이다.
-import { ARM, LEG_L, LEG_R, RECOIL, STILL, WING_L, WING_R } from './shape.js';
+import { ARM, LEG_L, LEG_R, RECOIL, SLING, SLING_STONE, SPIT_JAW, STILL, WING_L, WING_R } from './shape.js';
 
 const wildUnitDark = 0x28202c;
 const wildUnitBone = 0xffebbe;
@@ -27,6 +27,16 @@ function wildBloomHead(s, x, y, z, length, color, n, tilt) {
 export function forestFighter(s, i) {
   const tank = i === 2 || i === 6;
   const healer = i === 3 || i === 7;
+  if (i === 3) {
+    for (const d of [-1, 1]) {
+      s.bind(d < 0 ? WING_L : WING_R, d * 0.32, 1.31, -0.18);
+      for (const k of [0, 1]) {
+        s.gem(d * (0.91 + k * 0.13), 1.19 + k * 0.31, -0.34, 1.31, 0.22, 0.59,
+          k ? 0xffe886 : 0xbaf3bb, {turn:[0, d * 22, d * (9 + k * 23)]});
+      }
+    }
+    s.bind(STILL);
+  }
   const wide = tank ? 1.26 : 0.91;
   const wood = tank ? 0x844c2b : i === 5 ? 0xe5be82 : 0x549628;
   const face = tank ? 0xa76937 : i === 5 ? 0xffe1a4 : i === 7 ? 0x8ed98e : 0xb0d94a;
@@ -36,7 +46,7 @@ export function forestFighter(s, i) {
   for (const d of [-1, 1]) {
     s.gem(d * 0.38, 1.27, -0.17, 0.52, tank ? 0.91 : 0.68, 0.32, tank ? 0x539330 : 0x287038,
       { turn: [-131, 0, -d * 48], top: 0.07 });
-    s.bind(d < 0 ? STILL : i === 1 || healer || i === 5 ? RECOIL : ARM, 0.5 * wide, 1.24, 0);
+    s.bind(d < 0 || i === 1 ? STILL : healer || i === 5 ? RECOIL : ARM, 0.5 * wide, 1.24, 0);
     s.gem(d * 0.53 * wide, 0.69, 0.04, 0.38 * wide, 0.69, 0.47, wood);
     s.gem(d * 0.59 * wide, 0.63, 0.31, 0.44 * wide, 0.45, 0.49, face);
     s.bind(STILL);
@@ -59,11 +69,21 @@ export function forestFighter(s, i) {
     s.gem(x, 1.47, 0.58, 0.16, 0.19, 0.08, healer ? 0x6dffcc : 0xffcd1b, { glow: true });
     if (tank) s.prism(5, x * 0.38, 1.69, 0.51, 0.18, 0.52, 0.22, wildUnitWood, { turn: [0, 0, -63 * d] });
   }
-  if (i === 1) { // 가시꽃의 선홍색 꽃잎과 발사관
-    wildBloomHead(s, 0, 1.88, 0, 0.83, 0xe23150, 7, 67);
-    s.bind(RECOIL);
-    s.prism(6, 0.54, 0.94, 0.28, 0.53, 0.72, 0.53, 0x236b32, { turn: [82, 0, 0] });
-    s.prism(5, 0.54, 1.02, 0.94, 0.28, 0.54, 0.27, 0xf75162, { top: 0, turn: [82, 0, 0] });
+  if (i === 1) { // 두 덩굴을 뒤로 당겼다가 이끼 낀 돌을 날린다.
+    wildBloomHead(s, 0, 1.84, 0.06, 0.68, 0xea2850, 7, 85);
+    s.bind(SLING, 0, 1.22, -0.39);
+    for (const d of [-1, 1]) {
+      s.prism(6, d*0.46, 1.22, -0.39, 0.23, 1.37, 0.24, 0x276e23, { turn: [-11, 0, d*8] });
+      for (let j=0; j<3; j++) {
+        s.prism(4, d*(0.43-j*0.05), 1.52+0.38*j, -0.48-0.07*j, 0.17, 0.35, 0.19, 0xffdf75,
+          { top: 0, turn: [-28, 0, -d*64] });
+      }
+      s.gem(d*0.23, 2.32, -0.61, 0.44, 0.66, 0.55, 0x76ae17, { top: 0, turn: [-7,0,-d*46] });
+    }
+    s.prism(8, 0, 2.35, -0.64, 0.69, 0.21, 0.65, 0x654328, { top: 1.35 });
+    s.bind(SLING_STONE, 0, 1.22, -0.39);
+    s.gem(0, 2.49, -0.62, 1.02, 0.86, 0.95, 0x897975, { sides: 7, top: 0.68 });
+    s.gem(-0.08, 3.06, -0.64, 0.84, 0.34, 0.73, 0x8bd12a);
   } else if (tank) { // 껍질목은 통나무 방패, 떡갈수호자는 가지뿔과 도토리 철퇴
     s.prism(7, 0, 1.85, 0, 1.39, 0.3, 1.06, 0x407229, { top: 0.69 });
     if (i === 2) {
@@ -119,8 +139,22 @@ export function monsterFighter(s, i) {
   s.gem(0, 0.67, 0.52, 0.39, 0.32, 0.21, 0xd7cfc6, { team: 0.62 });
   const jaw = i === 6 ? 0.76 : 0.57;
   s.gem(0, 1.34, 0.18, heavy ? 1.25 : 1.02, 0.93, 0.99, skin, { top: 0.63 });
-  s.cut(0, 1.31, jaw, heavy ? 0.87 : 0.66, 0.35, 0.51, skin);
-  s.box(0, 1.58, jaw + 0.23, 0.55, 0.082, 0.09, 0x481523);
+  if (i === 1) {
+    // 양 볼의 독주머니와 벌어지는 아래턱
+    for (const d of [-1, 1]) {
+      s.gem(d*0.52, 1.12, 0.41, 0.56, 0.61, 0.59, 0x5b2583);
+      s.gem(d*0.57, 1.23, 0.52, 0.44, 0.44, 0.51, 0xbdfc17, { glow: true });
+    }
+    s.cut(0, 1.39, 0.7, 0.82, 0.34, 0.49, 0x29162c);
+    s.bind(SPIT_JAW, 0, 1.41, 0.34);
+    s.gem(0, 1.19, 0.74, 0.97, 0.36, 0.89, 0x714078);
+    s.gem(0, 1.39, 0.91, 0.64, 0.19, 0.66, 0xb4ff1c, { glow: true });
+    for (const d of [-1,1]) s.gem(0.2*d, 1.13, 1.04, 0.14, 0.33, 0.14, 0x78eb21, { glow: true });
+    s.bind(STILL);
+  } else {
+    s.cut(0, 1.31, jaw, heavy ? 0.87 : 0.66, 0.35, 0.51, skin);
+    s.box(0, 1.58, jaw + 0.23, 0.55, 0.082, 0.09, 0x481523);
+  }
   s.gem(0, 1.65, jaw + 0.09, 0.37, 0.23, 0.34, i === 6 ? wildUnitDark : skin);
   if (i === 7) {
     s.cut(0, 1.77, 0.64, 0.71, 0.41, 0.18, wildUnitDark);
@@ -141,7 +175,7 @@ export function monsterFighter(s, i) {
       s.bind(STILL);
       s.prism(6, d * 0.32, 2, 0, 0.34, i === 9 ? 0.96 : 0.52, 0.31, i === 9 ? 0xe3a232 : wildUnitBone, { top: 0.07, turn: [-24, 0, -d * 25] });
     }
-    if (d > 0) s.bind([1, 5, 8].includes(i) ? RECOIL : ARM, d * hand, 1.33, 0);
+    if (d > 0 && i !== 1) s.bind([5, 8].includes(i) ? RECOIL : ARM, d * hand, 1.33, 0);
     s.gem(d * hand, 0.84, 0, wide * 0.51, 0.83, 0.68, skin, { turn: [7, 0, d * 13] });
     s.gem(d * hand, 0.63, 0.28, wide * 0.52, 0.7, 0.77, skin);
     s.gem(d * hand, 0.55, 0.53, wide * 0.46, 0.55, 0.53, skin);
@@ -168,12 +202,9 @@ export function monsterFighter(s, i) {
   else if (i === 1) s.gem(0, 1.98, -0.07, 1.1, 0.53, 1.13, 0x576e23);
   else if (i === 4) s.gem(0, 2.02, 0, 1.14, 0.44, 1.01, 0x144643);
 
-  if (i === 3 || i === 6) return;
-  s.bind([1, 5, 8].includes(i) ? RECOIL : ARM, hand, 1.33, 0);
-  if (i === 1) { // 독침 발사관
-    s.prism(6, hand, 0.9, 0.28, 0.45, 0.96, 0.45, 0x4a3d23, { turn: [78, 0, 0] });
-    s.prism(5, hand, 1.08, 1.14, 0.26, 0.45, 0.28, 0xb1ee23, { top: 0, turn: [78, 0, 0], glow: true });
-  } else if (i === 8) {
+  if (i === 1 || i === 3 || i === 6) return;
+  s.bind([5, 8].includes(i) ? RECOIL : ARM, hand, 1.33, 0);
+  if (i === 8) {
     s.gem(hand, 0.95, 0.67, 0.66, 0.71, 0.62, 0x3566ff);
     s.gem(hand, 1.21, 0.76, 0.46, 0.78, 0.48, 0x60e8ff, { glow: true, top: 0.01 });
   } else {
@@ -184,7 +215,12 @@ export function monsterFighter(s, i) {
       s.prism(5, hand, 2.24, 0.88, 0.36, 0.44, 0.32, wildUnitBone, { top: 0 });
       for (const d of [-1, 1]) s.prism(5, hand, 1.79, 0.84, 0.32, 0.62, 0.34, wildUnitBone, { top: 0, turn: [d * 40, 0, d * 78] });
     } else if (i === 0) {
-      s.cut(hand, 1.15, 0.7, 0.29, 0.68, 0.57, 0xb4b7c3, { top: 0.21, turn: [34, 0, 0] });
+      // 고블린의 화약통 망치. 도화선의 불씨가 위에서도 보인다.
+      s.prism(8, hand, 1.54, 0.24, 0.87, 1.08, 0.87, 0xc23e14, { turn: [90,0,0] });
+      for (const z of [0.3, 1.06]) s.prism(8, hand, 1.54, z, 0.97, 0.19, 0.97, armor, { turn: [90,0,0] });
+      s.prism(7, hand, 1.54, 1.31, 0.63, 0.08, 0.63, 0xffbf42, { turn: [90,0,0] });
+      s.box(hand, 1.91, 0.73, 0.12, 0.29, 0.12, 0x412c27, { turn: [-24,0,0] });
+      s.gem(hand, 2.08, 0.64, 0.33, 0.54, 0.36, 0xff991a, { top: 0, glow: true, turn: [-28,0,0] });
     } else if (i === 4 || i === 7) {
       s.cut(hand, 1.37, 0.74, 0.71, i === 4 ? 0.59 : 0.95, 1.45, i === 4 ? 0x8f5333 : 0x767185, { turn: [8, 0, 0] });
       s.cut(hand, 1.32, 0.76, 0.78, i === 4 ? 0.68 : 1.06, 0.28, armor);

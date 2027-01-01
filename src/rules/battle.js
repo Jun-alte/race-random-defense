@@ -2,21 +2,26 @@
 // 같은 틱에 같은 명령을 넣으면 어느 컴퓨터에서나 똑같은 결과가 나와야 한다.
 // 그래서 rules 폴더에서는 Math.random, 시계, 삼각함수를 쓰지 않는다.
 
+import { matchupBonus } from './matchups.js';
 import { beginCast, copyShot, landCast } from './casters.js';
 import { brawlerAttack, BRAWLERS } from './brawlers.js';
 import { shooterAttack, SHOOTERS } from './shooters.js';
 import { supportGuard, supportHeal } from './support.js';
 import {
-  BOMB_PAST, CHEST_REACH, CHILL_SPEED, CHILL_TICKS, EDGE, FLYER_SIEGE, DUEL_FIELD, HALF_DEPTH, HEAL_EVERY, HEAL_RANGE,
+  BASIC_SHOOTER_ELITE_DAMAGE, BOMB_PAST, CELLS, CHEST_REACH, CHILL_SPEED, CHILL_TICKS, EDGE, FLYER_SIEGE, GUARDIAN_ATTACK, DUEL_FIELD, HALF_DEPTH, HEAL_EVERY, HEAL_RANGE,
   RISEN, RISEN_TICKS, RISE_EVERY, ROWS, SHOT_SPEED, SIEGE_RANGE, SIEGE_SHARE, TICK_RATE, TOWER, TOWER_RADIUS,
-  TOWER_X, UNIT_LIFETIME, UNITS, UNITS_PER_BUILDING, WALK, WALL, WALL_ATTACK, WALL_THICK,
+  TEAM_TURN_TICKS, TOWER_X, UNIT_LIFETIME, UNITS, WALK, WALL, WALL_ATTACK, WALL_THICK,
 } from './data.js';
 
-export const MAX_UNITS = 6000; // 동시에 살아 있을 수 있는 유닛 수
+// 팀전에서 양쪽 기지가 매 차례 가득 차도 이전 대열의 후열까지 살아 있을 수 있다.
+const overlappingWaves = Math.ceil(UNIT_LIFETIME / TEAM_TURN_TICKS) + 1;
+export const MAX_UNITS = 2 * CELLS * Math.max(...UNITS.map(u => u.squadSize)) * overlappingWaves;
 // 유닛이 건물에서 더 받는 힘: 체력, 공격력, 빠르기에 곱하는 값과 맞은 적을 느리게 하는지
 export const PLAIN = { hp: 1, atk: 1, haste: 1, chill: false };
-const SIGHT = 11; // 적을 알아보는 거리
-const ROW_WEIGHT = 2.5; // 적을 고를 때 앞뒤로 떨어진 거리를 이만큼 무겁게 봐서, 자기 줄 앞의 적부터 노린다
+const RANK_WIDTH = 1.35; // 같은 편은 무기와 날개를 펼칠 여유를 둔다.
+const RANK_DEPTH = 1.85; // 비스듬히 내려다보는 화면에서 뒷줄의 동작까지 보이게 한다.
+const FORMATION_DISTANCE = 22; // 교전 직전부터 무기를 휘두를 간격을 확보한다.
+const LOCAL_SIGHT = 11; // 먼저 가까운 적부터 찾고, 야전에서는 다섯 길 전체로 탐색을 넓힌다.
 export const SPLASH_SHARE = 0.6; // 범위 공격에 휘말린 적이 받는 피해 비율
 const MIN_DAMAGE = 0.25; // 방어력이 아무리 높아도 이 비율만큼은 다친다
 const SPREAD = 0.25; // 나아가는 동안 한산한 쪽으로 비켜 가는 정도. 크면 줄을 고르는 뜻이 흐려진다
@@ -35,12 +40,14 @@ export const boxY = (y) => Math.min(BOXES_Y - 1, Math.max(0, Math.floor((y + HAL
 export const RADIUS = Float32Array.from(UNITS, (unit) => unit.radius);
 export const FLYING = Uint8Array.from(UNITS, (unit) => (unit.flying ? 1 : 0));
 export const MAX_RADIUS = Math.max(...RADIUS);
+const COMBAT_RADIUS = Float32Array.from(UNITS, unit => unit.combatRadius);
+const MAX_COMBAT_RADIUS = Math.max(...COMBAT_RADIUS);
 export const BLINK_OFFSETS = [[1, 0], [0.71, 0.71], [0, 1], [0, -1], [0.71, -0.71], [-1, 0]];
 
 const unitLifetime = type => type === RISEN ? RISEN_TICKS : UNIT_LIFETIME;
 
 // 저장할 유닛의 값. 지난 위치와 공격한 때처럼 화면에만 쓰는 값은 뺀다.
-const TACTICS = ['hitNo', 'moveUntil', 'moveReady', 'airborne', 'landUntil', 'tide'];
+const TACTICS = ['stealthAt', 'hitNo', 'moveUntil', 'moveReady', 'airborne', 'landUntil', 'tide'];
 const SAVED = [
   ...TACTICS,
   'id', 'type', 'side', 'x', 'y', 'hp', 'maxHp', 'boost', 'haste', 'chills', 'coldUntil', 'healedUntil', 'cool', 'target',
@@ -64,6 +71,9 @@ export class Battle {
     this.id = ints(); // 0이면 빈 자리
     this.type = new Uint8Array(MAX_UNITS);
     this.side = new Uint8Array(MAX_UNITS);
+    this.stealthAt = ints(); // 암살자가 다시 숨는 틱
+    this.concealedFrom = new Uint8Array(MAX_UNITS); // 보이지 않는 진영마다 1비트
+    this.scouts = [[], [], []];
     this.airborne = new Uint8Array(MAX_UNITS); // 지금 공중에 떠 있는지
     this.landUntil = ints(); // 교전이 끝난 뒤 이 틱에 다시 이륙한다
     this.tide = new Uint8Array(MAX_UNITS); // 첫 피해를 줄이는 밀물 보호막
@@ -98,6 +108,9 @@ export class Battle {
 
     this.shots = []; // 날아가고 있는 공격
     this.wallHurt = [0, 1].map(() => new Array(ROWS).fill(0)); // 이번 틱에 성벽 토막마다 받은 피해
+    this.forts = null; // 실제 대전에서만 진영당 한 마리의 수호자를 둔다.
+    this.guardianPosts = [-1, 1].map(sign => ({ x: sign * (TOWER_X - 24), y: 0, radius: 3.4 }));
+    this.guardianHurt = [0, 0];
     this.towerHurt = [0, 0]; // 이번 틱에 탑이 받은 피해
     this.guarded = true; // 성벽과 탑이 쏘는지. 싸움만 따로 시험할 때 끈다.
     this.raises = [false, false]; // 쓰러진 적을 해골병으로 일으키는 진영인지
@@ -120,6 +133,8 @@ export class Battle {
     const i = this.free.length ? this.free.pop() : this.top++;
     this.id[i] = this.nextId++;
     this.type[i] = type;
+    this.stealthAt[i] = 0;
+    this.concealedFrom[i] = UNITS[type].assassin ? ((1 << this.counts.length) - 1) ^ (1 << side) : 0;
     this.airborne[i] = FLYING[type];
     this.landUntil[i] = 0;
     this.tide[i] = power.tide ? 1 : 0;
@@ -160,7 +175,7 @@ export class Battle {
   // 한 건물의 병력은 길 가운데에서 좌우로 번갈아 퍼지며 입장한다.
   enter(type, side, row, remaining, power, seat = 0) {
     const r = RADIUS[type];
-    const total = UNITS_PER_BUILDING[UNITS[type].level];
+    const total = UNITS[type].squadSize;
     const order = total - remaining;
     const x = EDGE - r - 0.1;
     const { members, laneWidth, gateHalf, laneY } = this.field;
@@ -182,6 +197,7 @@ export class Battle {
 
   remove(i) {
     this.id[i] = 0;
+    this.concealedFrom[i] = 0;
     this.counts[this.side[i]]--;
     this.free.push(i);
   }
@@ -222,6 +238,7 @@ export class Battle {
     if (this.guarded) {
       this.guardWalls(tick);
       this.guardTowers(tick);
+      this.guardGates(tick);
     }
     this.landShots(tick);
     [this.oldX, this.x, this.newX] = [this.x, this.newX, this.oldX];
@@ -266,6 +283,35 @@ export class Battle {
         if (id[i] && side[i] === s) items[s][cursor[this.boxY(y[i]) * BOXES_X + boxX(x[i])]++] = i;
       }
     }
+    this.updateStealth();
+  }
+
+  // 같은 틱에는 모두 같은 시야를 사용한다. 팀끼리는 시야를 공유하고 삼각 전장은 따로 계산한다.
+  updateStealth() {
+    const { id, side, type, x, y, scouts, top, concealedFrom, airborne } = this;
+    for (const list of scouts) list.length = 0;
+    for (let i = 0; i < top; i++) {
+      if (id[i] && airborne[i] && UNITS[type[i]].detection) scouts[side[i]].push(i);
+    }
+    for (let i = 0; i < top; i++) {
+      if (!id[i] || !UNITS[type[i]].assassin) continue;
+      concealedFrom[i] = 0;
+      if (this.tick < this.stealthAt[i]) continue;
+      for (let s = 0; s < this.counts.length; s++) {
+        if (s === side[i]) continue;
+        concealedFrom[i] |= 1 << s;
+        for (const j of scouts[s]) {
+          if ((x[j] - x[i]) ** 2 + (y[j] - y[i]) ** 2 <= UNITS[type[j]].detection ** 2) {
+            concealedFrom[i] &= ~(1 << s);
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  isHidden(i, viewer) {
+    return (this.concealedFrom[i] & (1 << viewer)) !== 0;
   }
 
   // 두 유닛 몸 사이의 빈 거리
@@ -275,6 +321,13 @@ export class Battle {
     return Math.sqrt(dx * dx + dy * dy) - RADIUS[this.type[i]] - RADIUS[this.type[j]];
   }
 
+  // 근접전은 두 모델의 가장자리에서 타격한다. 사격과 스킬은 원래의 사거리를 유지한다.
+  attackGap(i, j) {
+    if (UNITS[this.type[i]].shot) return this.gap(i, j);
+    const dx = this.x[j] - this.x[i], dy = this.y[j] - this.y[i];
+    return Math.sqrt(dx * dx + dy * dy) - COMBAT_RADIUS[this.type[i]] - COMBAT_RADIUS[this.type[j]];
+  }
+
   // 상대의 탑까지 빈 거리
   towerGap(i) {
     const dx = (this.side[i] === 0 ? TOWER_X : -TOWER_X) - this.x[i];
@@ -282,7 +335,7 @@ export class Battle {
   }
 
   // (px, py)에서 가까운 칸부터 고리 모양으로 넓혀 가며 가장 가까운 적을 찾는다. 없으면 -1
-  nearestEnemy(side, px, py, sight, canHitAir = true, except = -1, ambush = false) {
+  nearestEnemy(side, px, py, sight, canHitAir = true, except = -1, ambush = false, airOnly = false) {
     const { x, y } = this;
     const foe = 1 - side;
     const ahead = foe === 1 ? this.edge[1] - px : px - this.edge[0];
@@ -305,12 +358,12 @@ export class Battle {
           const box = by * BOXES_X + bx;
           for (let k = start[box]; k < start[box + 1]; k++) {
             const j = items[k];
-            if (j === except || (!canHitAir && this.airborne[j])) continue;
+            if (j === except || this.isHidden(j, side) || (airOnly ? !this.airborne[j] : !canHitAir && this.airborne[j])) continue;
             const dx = x[j] - px;
             const dy = y[j] - py;
             if (ambush && !UNITS[this.type[j]].shot) continue;
-            const d = dx * dx + (ambush ? 1 : ROW_WEIGHT) * dy * dy;
-            if (d < bestD || (ambush && best < 0 && d === bestD)) {
+            const d = dx * dx + dy * dy;
+            if (d < bestD || (d === bestD && (best < 0 || j < best))) {
               if (ambush && !this.blinkClear(px, py, x[j], y[j], 0)) continue;
               bestD = d;
               best = j;
@@ -391,11 +444,10 @@ export class Battle {
   }
 
   // 같은 편이 덜 붐비는 쪽. 1에 가까우면 y가 커지는 쪽이, -1에 가까우면 작아지는 쪽이 한산하다.
-  openSide(i) {
+  openSide(i, local = this.field.scale > 1) {
     const start = this.start[this.side[i]];
     const row = this.boxY(this.y[i]);
-    // 팀전에서는 자기 주변과 진행 방향의 아군 밀집도를 본다.
-    const local = this.field.scale > 1;
+    // 팀전이나 교전 중에는 자기 주변과 진행 방향의 아군 밀집도를 본다.
     if (local && Math.abs(this.y[i]) >= this.field.halfDepth - BOX) return this.y[i] < 0 ? 1 : -1;
     const col = local ? boxX(this.x[i]) : 0;
     const left = local ? Math.max(0, col - (this.side[i] ? 3 : 1)) : 0;
@@ -411,6 +463,38 @@ export class Battle {
     return low === high ? 0 : (low - high) / (low + high);
   }
 
+  // 공격 사거리와 추격할 적을 찾는 범위는 다르다. 가까운 교전은 기존 모눈만 살핀다.
+  pursuitTarget(i) {
+    const side = this.side[i], foe = 1 - side, unit = UNITS[this.type[i]];
+    const px = this.x[i], py = this.y[i], dir = side ? -1 : 1;
+    const near = this.nearestEnemy(side, px, py, unit.airOnly ? 18 : Math.max(LOCAL_SIGHT, unit.range + 1),
+      Boolean(unit.shot), -1, false, unit.airOnly);
+    if (near >= 0 || !this.counts[foe]) return near;
+
+    // 성문을 빠져나오면 두 성벽 사이의 적을 어느 길에서든 쫓는다.
+    // 아군 기지 안에서는 침입자에게만 합류하고, 적진 깊숙이 들어가면 공성을 이어 간다.
+    const front = dir * px;
+    if (front > WALL) return -1;
+    const defending = front < -WALL;
+    if (!defending && front < -WALL + WALL_THICK + NARROWS) return -1;
+    if (dir * this.edge[foe] > (defending ? -WALL : WALL)) return -1;
+    const left = defending ? (side ? WALL : -EDGE) : -WALL;
+    const right = defending ? (side ? EDGE : -WALL) : WALL;
+    const depth = this.field.halfDepth;
+    let best = -1, bestD = Infinity;
+    this.scanEnemies(side, left, -depth, right, depth, j => {
+      const x = this.x[j];
+      if (x < left || x > right || this.isHidden(j, side)) return;
+      if (unit.airOnly ? !this.airborne[j] : !unit.shot && this.airborne[j]) return;
+      const d = (x - px) ** 2 + (this.y[j] - py) ** 2;
+      if (d < bestD || (d === bestD && j < best)) {
+        best = j;
+        bestD = d;
+      }
+    });
+    return best;
+  }
+
   act(i, tick) {
     const { x, y, id, type, target, cool } = this;
     const side = this.side[i];
@@ -420,27 +504,28 @@ export class Battle {
     const ahead = side === 0 ? 1 : -1; // 상대의 기지가 있는 방향
     const front = ahead * px; // 상대의 기지에 가까울수록 크다
     const past = front > WALL; // 상대의 성벽을 지났는지
-    const fly = this.airborne[i];
+    const post = past && this.hasGuardian(1 - side) ? this.guardianPosts[1 - side] : null;
     const cold = this.coldUntil[i] > tick;
     let speed = unit.speed * this.haste[i] * (cold ? CHILL_SPEED : 1);
 
     // 누구를 때릴지 정한다. 닿는 적이 없을 때만 8틱에 한 번씩 새로 찾는다.
     let t = target[i];
     let lost = false;
-    if (t >= 0 && (id[t] !== this.targetId[i] || (!unit.shot && this.airborne[t]))) {
+    if (t >= 0 && (id[t] !== this.targetId[i] || this.isHidden(t, side) ||
+        (unit.airOnly ? !this.airborne[t] : !unit.shot && this.airborne[t]))) {
       t = -1;
       lost = true;
     }
-    let gap = t >= 0 ? this.gap(i, t) : Infinity;
+    let gap = t >= 0 ? this.attackGap(i, t) : Infinity;
     if (gap > unit.range && (lost || (i + tick) % 8 === 0)) {
-      t = this.nearestEnemy(side, px, py, Math.max(SIGHT, unit.range + 1), Boolean(unit.shot));
-      gap = t >= 0 ? this.gap(i, t) : Infinity;
+      t = this.pursuitTarget(i);
+      gap = t >= 0 ? this.attackGap(i, t) : Infinity;
     }
     // 원거리 딜러는 기존 목표를 쏘는 중에도 근처에 파고든 적을 살핀다.
     const tactic = unit.trait;
     const safe = tactic?.retreat ? unit.range * tactic.retreat : 0;
     if (safe && gap > safe && (tick + i) % 4 === 0) {
-      const threat = this.nearestEnemy(side, px, py, safe + unit.radius + MAX_RADIUS);
+      const threat = this.nearestEnemy(side, px, py, safe + unit.radius + MAX_RADIUS, true, -1, false, unit.airOnly);
       if (threat >= 0 && this.gap(i, threat) < safe) {
         t = threat;
         gap = this.gap(i, t);
@@ -471,17 +556,24 @@ export class Battle {
           speed *= 0.76;
         }
       }
-    } else if (past && this.towerGap(i) <= unit.range) {
+    } else if (unit.airOnly && t < 0 && front >= WALL - unit.range) {
+      // 적 성벽 앞에서 공중 증원 병력을 기다린다.
+      mx = 0;
+    } else if (post && this.guardianGap(i, 1 - side) <= unit.range) {
+      if (!cool[i]) this.strikeGuardian(i, 1 - side, tick);
+    } else if (!post && past && this.towerGap(i) <= unit.range) {
       if (cool[i] === 0) this.strikeTower(i, tick);
-    } else if (!past && WALL - WALL_THICK - front - unit.radius <= unit.range && this.walls[1 - side][this.field.rowAt(py)] > 0) {
+    } else if (!past && !unit.airOnly && (t < 0 || ahead * x[t] >= WALL) &&
+        WALL - WALL_THICK - front - unit.radius <= unit.range && this.walls[1 - side][this.field.rowAt(py)] > 0) {
       if (cool[i] === 0) this.strikeWall(i, tick);
     } else if (t >= 0 || past) {
-      // 상대의 성벽을 지났으면 탑으로 간다
-      const dx = (t >= 0 ? x[t] : ahead * TOWER_X) - px;
+      // 상대 성벽을 지나면 수호자부터 쓰러뜨리고 탑으로 간다
+      const dx = (t >= 0 ? x[t] : post?.x ?? ahead * TOWER_X) - px;
       const dy = (t >= 0 ? y[t] : 0) - py;
       const far = Math.sqrt(dx * dx + dy * dy);
       mx = dx / (far || 1);
       my = dy / (far || 1);
+      if (t >= 0 && !unit.shot) speed = Math.min(speed, gap);
       if (t >= 0 && tactic?.dash && !cool[i]) {
         if (gap <= tactic.dash && tick >= this.moveReady[i]) {
           this.moveUntil[i] = tick + TICK_RATE / 2;
@@ -496,17 +588,39 @@ export class Battle {
       my = marching ? 0 : SPREAD * this.openSide(i);
     }
 
-    // 겹친 유닛끼리 밀어낸다. 큰 유닛일수록 덜 밀린다.
+    const fighting = gap <= FORMATION_DISTANCE || past || (front > WALL - SIEGE_RANGE && this.walls[1 - side][this.field.rowAt(py)] > 0);
+    const approach = this.field.scale > 1 && gap > unit.range + 2 * BOX &&
+      (past ? this.towerGap(i) > unit.range + 2 * BOX
+        : front < WALL - SIEGE_RANGE || !this.walls[1 - side][this.field.rowAt(py)]);
+    this.steer(i, mx, my, speed, fighting, marching, approach);
     const r = unit.radius;
-    const x0 = boxX(px - r - MAX_RADIUS);
-    const x1 = boxX(px + r + MAX_RADIUS);
-    const y0 = this.boxY(py - r - MAX_RADIUS);
-    const y1 = this.boxY(py + r + MAX_RADIUS);
+    const endX = EDGE - r;
+    const endY = this.field.halfDepth - r;
+    this.newX[i] = Math.min(endX, Math.max(-endX, this.newX[i]));
+    this.newY[i] = Math.min(endY, Math.max(-endY, this.newY[i]));
+    if (Math.abs(this.newX[i]) > WALL - NARROWS) this.keepOut(i, r);
+  }
+
+  // 전투 중에는 몸집에 맞게 벌어지고, 막힌 후열은 전열을 밀지 않고 측면을 돌아간다.
+  steer(i, mx, my, speed, fighting, marching, approach) {
+    const { x, y, type, id } = this;
+    const px = x[i], py = y[i], side = this.side[i], fly = this.airborne[i];
+    const radii = fighting ? COMBAT_RADIUS : RADIUS;
+    const r = radii[type[i]];
+    const margin = r + (fighting ? MAX_COMBAT_RADIUS : MAX_RADIUS);
+    const width = fighting ? margin * RANK_WIDTH : margin;
+    const x0 = boxX(px - width), x1 = boxX(px + width);
+    const depth = fighting ? margin * RANK_DEPTH : margin;
+    const y0 = this.boxY(py - depth), y1 = this.boxY(py + depth);
     let sx = 0;
     let sy = 0;
+    const planted = fighting && !mx && !my;
     let jammed = false; // 바로 앞이 같은 편에게 막혔는지
-    for (let s = 0; s < 2; s++) {
+    for (let s = 0; s < this.counts.length; s++) {
       if (marching && s === side) continue;
+      // 같은 편끼리 타원형으로 여유를 둔다. 적과 맞닿는 거리와 무기 사거리는 그대로 둔다.
+      const widthScale = fighting && s === side ? 1 / RANK_WIDTH : 1;
+      const depthScale = fighting && s === side ? 1 / RANK_DEPTH : 1;
       const start = this.start[s];
       const items = this.items[s];
       for (let by = y0; by <= y1; by++) {
@@ -517,47 +631,55 @@ export class Battle {
           if (j === i || this.airborne[j] !== fly) continue;
           const dx = px - x[j];
           const dy = py - y[j];
-          const reach = r + RADIUS[other];
-          const d2 = dx * dx + dy * dy;
+          const reach = r + radii[other];
+          const d2 = (dx * widthScale) ** 2 + (dy * depthScale) ** 2;
           if (d2 >= reach * reach) continue;
           if (d2 < 1e-6) {
-            sx += i < j ? -0.05 : 0.05;
+            if ((i + j) % 2) sx += i < j ? -0.12 : 0.12;
+            else sy += i < j ? -0.12 : 0.12;
             continue;
           }
           const d = Math.sqrt(d2);
-          if (s === side && -(dx * mx + dy * my) > 0.7 * d) jammed = true;
-          const push = ((reach - d) / d) * (RADIUS[other] / reach);
+          const ahead = -(dx * mx + dy * my);
+          if (s === side && ahead > 0 && ahead * ahead > 0.49 * (dx * dx + dy * dy)) jammed = true;
+          // 사격·타격 중인 전열은 후열의 압력에 밀려 적과 포개지지 않는다.
+          const weight = planted && s === side ? 0.28 : 1;
+          const push = ((reach - d) / d) * (radii[other] / reach) * weight;
           sx += dx * push;
           sy += dy * push;
         }
       }
     }
     if (jammed) {
-      const open = this.openSide(i) || (id[i] % 2 ? 1 : -1);
-      // 팀전은 장애물이 없는 구간에서만 비스듬히 전진해 같은 편의 대열을 비운다.
-      // 적과 맞붙거나 성벽을 공격 중인 앞줄은 밀어붙이지 않는다.
-      const approach = this.field.scale > 1 && gap > unit.range + 2 * BOX &&
-        (past ? this.towerGap(i) > unit.range + 2 * BOX
-          : front < WALL - SIEGE_RANGE || !this.walls[1 - side][this.field.rowAt(py)]);
-      if (approach) {
-        const turn = (open > 0 ? 0.6 : -0.6) * (mx < 0 ? -1 : 1);
+      // 목표를 향하는 축에 수직인 양쪽 중 비어 있는 쪽으로 돌아간다.
+      // 정확히 일렬로 선 경우에는 유닛 번호에 따라 양쪽으로 나눈다.
+      if (fighting) {
+        const lateral = mx * sy - my * sx;
+        const open = Math.abs(mx) > Math.abs(my) ? mx * this.openSide(i, true) : 0;
+        const turn = Math.sign(open || lateral) || (id[i] % 2 ? 1 : -1);
+        const forward = approach ? 0.8 : 0.56;
+        const across = turn * (approach ? 0.6 : 0.82);
         const along = mx;
-        mx = 0.8 * along - turn * my;
-        my = 0.8 * my + turn * along;
+        mx = forward * along - across * my;
+        my = forward * my + across * along;
       } else {
-        mx = 0;
-        my = open > 0 ? 0.8 : -0.8;
+        const open = this.openSide(i) || (id[i] % 2 ? 1 : -1);
+        if (approach) {
+          const turn = (open > 0 ? 0.6 : -0.6) * (mx < 0 ? -1 : 1);
+          const along = mx;
+          mx = 0.8 * along - turn * my;
+          my = 0.8 * my + turn * along;
+        } else {
+          mx = 0;
+          my = open > 0 ? 0.8 : -0.8;
+        }
       }
     }
     const shove = Math.sqrt(sx * sx + sy * sy);
-    const ease = shove > 0.3 ? (0.6 * 0.3) / shove : 0.6;
-    const nx = px + mx * speed + sx * ease;
-    const ny = py + my * speed + sy * ease;
-    const endX = EDGE - r;
-    const endY = this.field.halfDepth - r;
-    this.newX[i] = nx > endX ? endX : nx < -endX ? -endX : nx;
-    this.newY[i] = ny > endY ? endY : ny < -endY ? -endY : ny;
-    if (Math.abs(this.newX[i]) > WALL - NARROWS) this.keepOut(i, r);
+    const cap = fighting ? 0.75 : 0.30;
+    const ease = 0.6 * cap / Math.max(cap, shove);
+    this.newX[i] = px + mx * speed + sx * ease;
+    this.newY[i] = py + my * speed + sy * ease;
   }
 
   // 아군은 자기 성의 중앙 통로를 직진한다. 적의 성벽과 탑은 그대로 막힌다.
@@ -597,6 +719,7 @@ export class Battle {
   }
 
   strike(i, t, tick) {
+    if (this.isHidden(t, this.side[i]) || (UNITS[this.type[i]].airOnly && !this.airborne[t])) return;
     if (UNITS[this.type[i]].landing) this.land(i, tick);
     const unit = UNITS[this.type[i]];
     const side = this.side[i];
@@ -617,16 +740,18 @@ export class Battle {
     // 성벽이나 탑 가까이에서 싸우면 함께 무너뜨린다
     const front = side === 0 ? this.x[i] : -this.x[i];
     if (front > WALL) {
-      if (this.towerGap(i) <= SIEGE_RANGE) this.hitStructure(1 - side, -1, this.type[i], atk * SIEGE_SHARE * (this.airborne[i] ? FLYER_SIEGE : 1), side);
+      if (this.hasGuardian(1 - side)) {
+        if (this.guardianGap(i, 1 - side) <= SIEGE_RANGE) this.hitGuardian(1 - side, this.type[i], atk * SIEGE_SHARE);
+      } else if (this.towerGap(i) <= SIEGE_RANGE) this.hitStructure(1 - side, -1, this.type[i], atk * SIEGE_SHARE * (this.airborne[i] ? FLYER_SIEGE : 1), side);
     } else if (front > WALL - SIEGE_RANGE) this.hitStructure(1 - side, this.field.rowAt(this.y[i]), this.type[i], atk * SIEGE_SHARE, side);
     if (unit.shot) {
-      this.shoot(this.type[i], side, this.x[i], this.y[i], t, this.x[t], this.y[t], atk, tick, chill);
+      this.shoot(this.type[i], side, this.x[i], this.y[i], t, this.x[t], this.y[t], atk, tick, chill, false, base);
       return;
     }
-    const dealt = this.hit(t, this.type[i], atk, chill, this.x[i], this.y[i], side);
-    if (unit.splash) this.burst(1 - side, this.x[t], this.y[t], this.type[i], atk, t, chill, side);
+    const dealt = this.hit(t, this.type[i], atk, chill, this.x[i], this.y[i], side, base);
+    if (unit.splash) this.burst(1 - side, this.x[t], this.y[t], this.type[i], atk, t, chill, side, base);
     if (effect?.tentacles) this.lashTentacles(i, t, atk, effect.tentacles);
-    const drain = unit.lifesteal + (effect?.drain ?? 0) + (unit.model === 'zombie' ? 0.5 : 0);
+    const drain = unit.lifesteal + (effect?.drain ?? 0);
     if (drain && this.hp[i] < this.maxHp[i]) {
       this.hp[i] = Math.min(this.maxHp[i], this.hp[i] + dealt * drain);
       this.events?.push({ kind: 'drain', x: this.x[i], y: this.y[i], type: this.type[i] });
@@ -635,7 +760,8 @@ export class Battle {
 
   // 공격을 한 번 하고 다음 공격까지 쉰다. 치료하는 유닛은 공격할 때마다 둘레의 아군을 치료한다.
   swing(i, tick) {
-    const { period, heal } = UNITS[this.type[i]];
+    const { period, heal, stealthDelay } = UNITS[this.type[i]];
+    if (stealthDelay) this.stealthAt[i] = tick + stealthDelay;
     this.cool[i] = Math.round(period / this.haste[i]);
     this.struckAt[i] = tick;
     if (heal) this.healAround(i, heal, tick);
@@ -676,6 +802,26 @@ export class Battle {
     this.batter(i, this.side[i] === 0 ? wallX : -wallX, this.y[i], 1, tick);
   }
 
+  hasGuardian(side) {
+    return this.forts?.[side]?.guardianHp > 0 && this.forts[side].hp > 0;
+  }
+
+  guardianGap(i, side) {
+    const post = this.guardianPosts[side];
+    return Math.hypot(post.x - this.x[i], post.y - this.y[i]) - RADIUS[this.type[i]] - post.radius;
+  }
+
+  hitGuardian(side, type, atk) {
+    if (this.hasGuardian(side) && !UNITS[type].airOnly) this.guardianHurt[side] += atk;
+  }
+
+  strikeGuardian(i, side, tick) {
+    if (!this.hasGuardian(side) || UNITS[this.type[i]].airOnly) return;
+    if (UNITS[this.type[i]].landing) this.land(i, tick);
+    const post = this.guardianPosts[side];
+    this.batter(i, post.x, post.y, 1, tick, side);
+  }
+
   strikeTower(i, tick) {
     if (UNITS[this.type[i]].landing) this.land(i, tick);
     const towerX = this.side[i] === 0 ? TOWER_X : -TOWER_X;
@@ -686,17 +832,20 @@ export class Battle {
   }
 
   // 성벽이나 탑의 (x, y)를 때린다
-  batter(i, x, y, share, tick) {
-    const { atk, shot } = UNITS[this.type[i]];
+  batter(i, x, y, share, tick, guardianTarget = null) {
+    const { atk, shot, airOnly } = UNITS[this.type[i]];
+    if (airOnly) return;
     if (UNITS[this.type[i]].heal) this.hitNo[i]++;
     const power = atk * this.boost[i] * this.arms[this.side[i]] * share;
     this.swing(i, tick);
-    if (shot) this.shoot(this.type[i], this.side[i], this.x[i], this.y[i], -1, x, y, power, tick);
+    if (shot) this.shoot(this.type[i], this.side[i], this.x[i], this.y[i], -1, x, y, power, tick, 0, false, power, guardianTarget);
+    else if (guardianTarget !== null) this.hitGuardian(guardianTarget, this.type[i], power);
     else this.crack(1 - this.side[i], x, y, power, this.type[i], this.side[i]);
   }
 
   // 직접 공격과 근처에서 싸울 때 생기는 공성 피해를 함께 기록한다. -1은 탑이다.
   hitStructure(side, row, type, atk, attackerSide = 1 - side) {
+    if (UNITS[type]?.airOnly || (row < 0 && this.hasGuardian(side))) return;
     if (row < 0) this.towerHurt[side] += atk;
     else this.wallHurt[side][row] += atk;
     if (type !== undefined && type !== TOWER) this.damageLog?.structures[side].push(row, type, atk, attackerSide);
@@ -730,6 +879,19 @@ export class Battle {
   }
 
   // 탑은 사거리 안에서 가장 가까운 적을 쏜다
+  guardGates(tick) {
+    const { period, range, atk } = GUARDIAN_ATTACK;
+    if (!this.forts || tick % period) return;
+    for (let side = 0; side < this.guardianPosts.length; side++) {
+      if (!this.hasGuardian(side)) continue;
+      const { x, y } = this.guardianPosts[side];
+      const t = this.nearestEnemy(side, x, y, range);
+      if (t < 0) continue;
+      this.shoot(TOWER, side, x, y, t, this.x[t], this.y[t], atk, tick);
+      this.shots[this.shots.length - 1].guardianShot = true;
+    }
+  }
+
   guardTowers(tick) {
     const { atk, period, range } = UNITS[TOWER];
     if (tick % period) return;
@@ -741,13 +903,14 @@ export class Battle {
   }
 
   // (x0, y0)에서 (x1, y1)로 날아가는 공격을 만든다. t는 맞을 유닛이고, 성벽이나 탑을 쏠 때는 -1이다.
-  shoot(type, side, x0, y0, t, x1, y1, atk, tick, chill = 0, fromWall = false) {
+  shoot(type, side, x0, y0, t, x1, y1, atk, tick, chill = 0, fromWall = false, baseAtk = atk, guardianTarget = null) {
     const far = Math.sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
     const time = Math.max(1, Math.round((far / SHOT_SPEED[UNITS[type].shot]) * TICK_RATE));
     const shot = {
-      type, side, x0, y0, x1, y1, fromWall, target: t, targetId: t >= 0 ? this.id[t] : 0, atk, chill, born: tick, lands: tick + time,
+      type, side, x0, y0, x1, y1, fromWall, target: t, targetId: t >= 0 ? this.id[t] : 0, atk, baseAtk, chill, born: tick, lands: tick + time,
     };
-    if (UNITS[type].caster) beginCast(this, shot, UNITS[type].caster, far);
+    if (guardianTarget !== null) shot.guardianTarget = guardianTarget;
+    else if (UNITS[type].caster) beginCast(this, shot, UNITS[type].caster, far);
     this.shots.push(shot);
   }
 
@@ -768,27 +931,35 @@ export class Battle {
         continue;
       }
       const unit = UNITS[shot.type];
+      if (shot.guardianTarget != null) {
+        this.hitGuardian(shot.guardianTarget, shot.type, shot.atk);
+        continue;
+      }
       if (shot.target < 0) {
         this.crack(1 - shot.side, shot.x1, shot.y1, shot.atk, shot.type, shot.side);
         continue;
       }
       if (alive) {
-        this.hit(shot.target, shot.type, shot.atk, shot.chill, shot.x0, shot.y0, shot.side);
+        this.hit(shot.target, shot.type, shot.atk, shot.chill, shot.x0, shot.y0, shot.side, shot.baseAtk);
         if (!unit.splash && shot.type !== TOWER) {
           this.events?.push({ kind: 'impact', type: shot.type, victim: this.type[shot.target], id: shot.targetId, x: shot.x1, y: shot.y1 });
         }
       }
-      if (unit.splash) this.burst(1 - shot.side, shot.x1, shot.y1, shot.type, shot.atk, alive ? shot.target : -1, shot.chill, shot.side);
+      if (unit.splash) this.burst(1 - shot.side, shot.x1, shot.y1, shot.type, shot.atk, alive ? shot.target : -1, shot.chill, shot.side, shot.baseAtk);
     }
     this.shots.length = kept;
   }
 
   // type은 때린 유닛의 종류
-  hit(t, type, atk, chill, sourceX = this.x[t], sourceY = this.y[t], attackerSide = 1 - this.side[t]) {
+  hit(t, type, atk, chill, sourceX = this.x[t], sourceY = this.y[t], attackerSide = 1 - this.side[t], baseAtk = atk) {
     // 근접 범위 공격에 휘말려도 공중 유닛은 피해와 둔화를 받지 않는다.
     const attacker = UNITS[type], target = UNITS[this.type[t]];
     const ranged = Boolean(attacker.shot);
-    if (!ranged && this.airborne[t]) return 0;
+    if (attacker.airOnly ? !this.airborne[t] : !ranged && this.airborne[t]) return 0;
+    // 기존 공격 특성과 합산한다. 범위 공격의 각 대상도 자기 몫의 기본 공격력으로 한 번만 판정한다.
+    const bonus = matchupBonus(attacker, target, this.airborne[t]);
+    if (bonus) atk += baseAtk * bonus / 100;
+    if (attacker.basicShooter && target.level >= 2) atk *= BASIC_SHOOTER_ELITE_DAMAGE;
     const armor = attacker.pierce ? 0 : target.armor;
     let guard = supportGuard(target.model, this.hp[t] / this.maxHp[t], ranged);
     // 성벽과 탑은 모두 TOWER로 사격한다. 탱커의 추가 방어는 유닛의 사격에만 적용한다.
@@ -830,7 +1001,7 @@ export class Battle {
         const end = start[row * BOXES_X + x1 + 1];
         for (let k = start[row * BOXES_X + x0]; k < end; k++) {
           const j = items[k];
-          if (j === main || !this.id[j] || this.airborne[j]) continue;
+          if (j === main || !this.id[j] || this.airborne[j] || this.isHidden(j, side)) continue;
           const d = (this.x[j] - cx) ** 2 + (this.y[j] - cy) ** 2;
           if (d > radius * radius) continue;
           let at = selected.length;
@@ -854,7 +1025,7 @@ export class Battle {
   }
 
   // main은 이미 온전한 피해를 받은 유닛이라 건너뛴다
-  burst(foe, x, y, type, atk, main, chill, attackerSide = 1 - foe) {
+  burst(foe, x, y, type, atk, main, chill, attackerSide = 1 - foe, baseAtk = atk) {
     const { splash } = UNITS[type];
     const start = this.start[foe];
     const items = this.items[foe];
@@ -867,7 +1038,7 @@ export class Battle {
         const j = items[k];
         const dx = this.x[j] - x;
         const dy = this.y[j] - y;
-        if (j !== main && dx * dx + dy * dy <= splash * splash) this.hit(j, type, atk * SPLASH_SHARE, chill, x, y, attackerSide);
+        if (j !== main && dx * dx + dy * dy <= splash * splash) this.hit(j, type, atk * SPLASH_SHARE, chill, x, y, attackerSide, baseAtk * SPLASH_SHARE);
       }
     }
     this.events?.push({ kind: 'burst', type, x, y });
@@ -898,6 +1069,7 @@ export class Battle {
         this.mend[i] = 0;
         this.healedUntil[i] = tick + HEAL_EVERY;
       }
+      if (this.stealthAt[i] > tick) this.concealedFrom[i] = 0;
       if (this.hp[i] <= 0) this.die(i, tick);
     }
   }
@@ -996,8 +1168,11 @@ export class Battle {
     this.nextId = nextId;
     this.counts = [...counts];
     this.fallen = [...fallen];
+    this.concealedFrom.fill(0);
+    this.updateStealth();
+    // 구버전 투사체는 발사 때 이미 대공·갑옷 파쇄가 적용됐을 수 있어 그 위력을 유지한다.
     this.shots = shots.map((shot) => ({
-      ...copyShot(shot), type: renew(shot.type), x0: shot.x0 * long, y0: shot.y0 * wide, x1: shot.x1 * long, y1: shot.y1 * wide,
+      ...copyShot(shot), baseAtk: shot.baseAtk ?? 0, type: renew(shot.type), x0: shot.x0 * long, y0: shot.y0 * wide, x1: shot.x1 * long, y1: shot.y1 * wide,
     }));
   }
 }

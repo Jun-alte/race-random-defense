@@ -1,6 +1,6 @@
 // 기계족 모델과 모든 종족이 함께 쓰는 광산
 
-import { ARM, LEG_L, LEG_R, RECOIL, ROTOR, SAW, STILL, WHEEL, person } from './shape.js';
+import { ARM, AUGER, ROTARY_BARREL, LEG_L, LEG_R, RECOIL, ROTOR, SAW, STILL, WHEEL, person } from './shape.js';
 
 const MACHINE_LIGHT = 0xd6dde2; // 밝은 강철. 진영 색을 입힐 바탕으로도 쓴다.
 const MACHINE_STEEL = 0xa9b4bd;
@@ -129,7 +129,7 @@ function rigShoulder(s, x, y, size) {
 }
 
 export const MACHINE_MODELS = {
-  // 톱니병: 통 모양 몸, 등에 단 톱니, 망치
+  // 톱니병: 통 모양 몸, 등에 단 톱니, 전완 드릴
   trooper(s) {
     rigBoots(s, 0.31, 0.54);
     s.prism(8, 0, 0.4, 0, 0.9, 0.84, 0.82, RIG_GREY, { top: 1.08, team: 0.14 });
@@ -139,17 +139,25 @@ export const MACHINE_MODELS = {
     rigLens(s, 1.53, 0.28, 0.228);
     s.cut(0, 1.7, -0.03, 0.78, 0.24, 0.86, RIG_ORANGE, { top: 0.79 });
     machineGear(s, 'z', 0, 1.18, -0.52, 1.32, 0.19, RIG_BRONZE, 6);
-    for (const [joint, x] of [[STILL, -0.62], [ARM, 0.62]]) {
-      s.bind(joint, x, 1.16, 0);
+    for (const x of [-0.62, 0.62]) {
+      s.bind(STILL);
       s.box(x, 0.48, 0.06, 0.26, 0.62, 0.32, RIG_GREY, { turn: MACHINE_CLOSED });
       rigShoulder(s, x, 1, 0.49);
     }
-    s.box(0.62, 0.54, 0.14, 0.14, 1, 0.14, MACHINE_WOOD, { turn: [52, 0, 0] });
-    s.box(0.62, 1.03, 0.77, 0.48, 0.45, 0.74, RIG_GREY, { turn: [52, 0, 0] });
-    s.cut(0.62, 1.19, 0.8, 0.51, 0.17, 0.77, RIG_ORANGE, { turn: [52, 0, 0] });
+    // 전완의 실린더에서 나선형 굴착기가 튀어나온다.
+    s.prism(8, 0.64, 0.88, 0.14, 0.86, 0.69, 0.86, RIG_ORANGE, { turn: [90, 0, 0] });
+    s.prism(8, 0.64, 0.88, 0.71, 0.87, 0.14, 0.87, RIG_BLACK, { turn: [90, 0, 0] });
+    s.bind(AUGER, 0.64, 0.88, 0);
+    s.prism(8, 0.64, 0.88, 0.43, 0.59, 0.54, 0.59, MACHINE_STEEL, { turn: [90, 0, 0] });
+    s.prism(7, 0.64, 0.88, 0.84, 0.78, 1.12, 0.78, RIG_GREY, { top: 0, turn: [90, 0, 0] });
+    for (let k = 0; k < 12; k++) {
+      const a = k * 0.98, r = 0.37 - k * 0.026;
+      s.box(0.64 + r * Math.cos(a), 0.88 + r * Math.sin(a) - 0.06, 0.89 + k * 0.083,
+        0.13, 0.15 + r * 0.68, 0.16, k % 3 ? MACHINE_STEEL : MACHINE_GOLD, { turn: [17, 0, a * 180 / Math.PI] });
+    }
   },
 
-  // 볼트 사수. 한쪽 눈을 가린 육각 장갑과 활대가 휘어진 황동 석궁.
+  // 볼트 사수. 회전하는 황동 삼연장 리벳총과 장전 벨트.
   gunner(s) {
     rigBoots(s, 0.39, 0.72);
     s.cut(0, 0.61, -0.08, 0.84, 0.63, 0.73, RIG_BLACK, { top: 1.18 });
@@ -171,13 +179,24 @@ export const MACHINE_MODELS = {
       s.cut(d * 0.41, 0.84, 0.67, 0.4, 0.35, 0.48, RIG_GREY, { turn: [0, -d * 35, 0] });
       s.cut(d * 0.29, 0.9, 0.83, 0.29, 0.34, 0.35, RIG_ORANGE);
       s.prism(6, d * 0.39, 1.07, 0.83, 0.16, 0.09, 0.16, MACHINE_STEEL, { turn: [0, 0, -90 * d] });
-      s.box(d * 0.39, 0.94, 1.35, 0.87, 0.16, 0.17, RIG_GREY, { turn: [0, d * 23, 0] });
-      s.box(d * 0.71, 0.92, 1.2, 0.18, 0.21, 0.23, RIG_ORANGE, { turn: [0, d * 23, 0] });
-      s.box(d * 0.36, 1.07, 0.88, 0.055, 0.066, 0.97, RIG_BLACK, { turn: [0, d * 48, 0] });
     }
-    s.cut(0, 0.89, 0.93, 0.33, 0.24, 1.33, RIG_BRONZE);
-    s.box(0, 1.145, 1.13, 0.12, 0.11, 1.48, RIG_GREY);
-    s.prism(4, 0, 1.2, 1.76, 0.37, 0.43, 0.31, 0xdce1e9, { top: 0, turn: [90, 0, 0] });
+    s.cut(0, 0.76, 0.83, 0.93, 0.71, 0.79, RIG_BRONZE);
+    for (const d of [-1, 1]) {
+      s.prism(8, 0.39 * d, 1.07, 0.79, 0.64, 0.52, 0.64, RIG_BLACK, { turn: [0, 0, -90 * d] });
+      for (let i = 0; i < 4; i++) s.prism(5, d * (0.53 + i * 0.11), 1.24 - i * 0.055, 0.92,
+        0.12, 0.28, 0.13, MACHINE_GOLD, { turn: [0, 0, -d * 21] });
+    }
+    s.bind(ROTARY_BARREL, 0, 1.12, 0);
+    for (const z of [0.97, 1.67]) {
+      s.prism(10, 0, 1.12, z, 0.97, 0.18, 0.97, RIG_ORANGE, { turn: [90, 0, 0] });
+      s.prism(10, 0, 1.12, z + 0.14, 0.94, 0.07, 0.94, RIG_GREY, { turn: [90, 0, 0] });
+    }
+    for (let i = 0; i < 3; i++) {
+      const a = 2 * Math.PI * i / 3, x = 0.26 * Math.cos(a), y = 1.12 + 0.26 * Math.sin(a);
+      s.prism(7, x, y, 1.09, 0.36, 0.97, 0.36, RIG_BLACK, { turn: [90, 0, 0] });
+      s.prism(7, x, y, 1.98, 0.37, 0.16, 0.37, MACHINE_BRASS, { turn: [90, 0, 0] });
+      s.prism(7, x, y, 2.13, 0.23, 0.03, 0.23, 0xff6a17, { glow: true, turn: [90, 0, 0] });
+    }
   },
 
   // 방패 로봇: 땅딸막한 몸을 가리는 큰 방패

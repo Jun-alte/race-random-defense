@@ -10,6 +10,43 @@ void moveJoint(inout vec3 p, inout vec3 n, vec4 joint, float walk, float hit, fl
   int id = int(joint.w + 0.5);
   if (id == 0) return;
   if (id == 8) { p.z -= 0.35 * (1.0 - hit) * (1.0 - hit); return; }
+  // 투척 전에는 hit가 1에서 0으로, 발사 뒤에는 0에서 -1로 변한다.
+  if (id >= 30 && id <= 34) {
+    float release = max(0.0, -hit);
+    // 양수 구간에서 당겼다가 발사점까지 내민다. 음수 구간은 손을 비운 채로 감속한다.
+    float wind = 1.0 - max(0.0, hit);
+    float snap = smoothstep(0.46, 1.0, wind);
+    float pull = smoothstep(0.0, 0.46, wind) * (1.0 - snap);
+    float follow = smoothstep(0.0, 0.19, release) - smoothstep(0.20, 0.93, release);
+    float openJaw = smoothstep(0.0, 1.0, wind) * (1.0 - smoothstep(0.0, 0.24, release));
+    float angle = id <= 31 ? -1.87 * pull - 0.34 * snap * (1.0 - smoothstep(0.0, 0.19, release)) + 0.58 * follow
+                : id == 34 ? 0.51 * openJaw - 0.13 * follow
+                : -0.69 * pull + 0.96 * snap * (1.0 - smoothstep(0.09, 0.90, release));
+    mat2 bend = mat2(cos(angle), sin(angle), -sin(angle), cos(angle));
+    if (id == 31) {
+      // 어깨를 중심으로 손이 움직여도 창끝은 과녁을 향한다.
+      vec2 wrist = vec2(0.15, 0.66);
+      p.yz += bend * wrist - wrist;
+    } else {
+      p.yz = joint.yz + bend * (p.yz - joint.yz);
+      n.yz = bend * n.yz;
+    }
+    if (hit < 0.0 && (id == 31 || id == 33)) {
+      vec3 reloadAt = id == 33 ? vec3(0.0, 2.85, -0.62) : joint.xyz;
+      p = mix(reloadAt, p, smoothstep(0.69, 0.96, release));
+    }
+    return;
+  }
+  // 총열과 드릴의 중심을 축으로 회전시킨 뒤 무기별로 반동과 전진을 적용한다.
+  if (id == 28 || id == 29) {
+    float spin = (id == 28 ? 5.0 : 17.0) * time + walk;
+    mat2 rotor = mat2(cos(spin), sin(spin), -sin(spin), cos(spin));
+    p.xy = joint.xy + rotor * (p.xy - joint.xy);
+    n.xy = rotor * n.xy;
+    p.z += id == 28 ? -0.35 * (1.0 - hit) * (1.0 - hit)
+                    : 0.38 * (smoothstep(0.06, 0.30, hit) - smoothstep(0.40, 0.86, hit));
+    return;
+  }
   // 뒤로 빼던 팔과 손목의 날을 함께 돌린다. 앞손 직후 뒷손도 파고든다.
   if (id >= 25 && id <= 27) {
     float hand = sign(joint.x);
@@ -135,6 +172,12 @@ void moveJoint(inout vec3 p, inout vec3 n, vec4 joint, float walk, float hit, fl
   else if (id == 6) { a = time * 14.0 + walk; axis = 1; }
   else if (id == 7) a = walk;
   else if (id == 10) { a = time * 0.8; axis = 1; }
+  else if (id == 35) {
+    a = sign(joint.x) * (0.115 * sin(2.7*time + walk) + 0.23 * (1.0-hit));
+    axis = 2;
+  } else if (id == 36) {
+    a = 0.09 * sin(2.6*time + joint.x + joint.z + walk) - 0.32 * (1.0-hit);
+  }
   else a = time * 18.0;
   float s = sin(a), c = cos(a);
   mat3 m = axis == 0 ? mat3(1.0, 0.0, 0.0, 0.0, c, s, 0.0, -s, c)

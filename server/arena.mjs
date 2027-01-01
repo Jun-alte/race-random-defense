@@ -1,19 +1,20 @@
 // 서버는 좌석과 명령 순서, 공통 시계만 관리한다. 실제 전투는 모든 클라이언트가 똑같이 계산한다.
 // D1의 같은 트랜잭션에서 시간과 명령을 함께 읽는다. 서버의 여러 지역 시계가 달라도 순서가 유지된다.
+import { canPickRace } from '../src/rules/picks.js';
+
 const NOW = "CAST((julianday('now') - 2440587.5)*86400000 AS INTEGER)";
 const OPEN = 30000;
 const TIMEOUT = 55000;
 const MINUTE = 60000;
-const RACES = ['undead', 'machine', 'kingdom', 'plant', 'monster', 'alien', 'deep', 'dragon'];
 const actions = ['build', 'sell', 'move', 'hire', 'tier', 'deepen', 'upgrade', 'bomb', 'shift'];
 const valid = s => typeof s === 'string' && /^[a-f0-9]{32}$/.test(s);
-const small = x => Number.isInteger(x) && x >= 0 && x < 128;
+const small = x => Number.isInteger(x) && x >= 0 && x < 160;
 
 // 사람은 두 명이 입장한다. AI는 양쪽에서 같은 시드와 방 설정을 사용해 계산한다.
 function coopSettings(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const {size,level,ally='',enemies} = value;
-  const choice = race => race==='' || RACES.includes(race);
+  const choice = race => race==='' || canPickRace(race);
   if (![2,3].includes(size) || ![0,1,2].includes(level) ||
       !choice(ally) || (size===2 && ally!=='') || !Array.isArray(enemies) ||
       enemies.length!==size || !enemies.every(choice)) return null;
@@ -84,7 +85,7 @@ export async function arena(db, body) {
     }
     batch.push(clear, beat);
     if (op !== 'wait') {
-      if (!RACES.includes(race)) return invalid;
+      if (!canPickRace(race)) return invalid;
       batch.push(q(`INSERT OR IGNORE INTO seats(arena,ticket,race,seen)
         SELECT id,?,?,${NOW} FROM arenas WHERE id=? AND edition=? AND start IS NULL
         AND (coop IS NULL OR ?=1 OR EXISTS (SELECT 1 FROM seats WHERE arena=?))

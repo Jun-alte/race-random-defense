@@ -102,6 +102,7 @@ test('진영 2의 폭탄 한 발은 반경 안의 다른 두 팀만 타격하고
 test('두 팀이 한 탑을 동시에 무너뜨리면 초과 피해를 뺀다. 남은 둘은 승부를 계속한다', () => {
   const game = fresh(), m = game.trio;
   const story = new Story(m), b = m.battle;
+  m.sides[1].guardianHp = 0;
   m.sides[1].hp = 10;
   b.spawn(first(1), 1, 1, 1);
   b.spawn(RISEN, 1, 2, 1);
@@ -138,6 +139,7 @@ test('두 팀이 한 탑을 동시에 무너뜨리면 초과 피해를 뺀다. �
 
 test('자연 붕괴 속도와 동시 탈락 판정은 세 진영에 동일하게 적용한다', () => {
   const game = fresh();
+  for (const side of game.trio.sides) side.guardianHp = 0;
   game.trio.tick = CRUMBLE_FROM;
   game.step();
   for (const hp of game.hp) assert.equal(hp, TOWER_HP - TOWER_HP / CRUMBLE_TIME);

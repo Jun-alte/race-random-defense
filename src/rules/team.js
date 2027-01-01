@@ -81,6 +81,7 @@ export class TeamMatch extends Match {
       pair.winner = this.winner;
       for (let side = 0; side < 2; side++) {
         pair.sides[side].hp = this.sides[side].hp;
+        pair.sides[side].guardianHp = this.sides[side].guardianHp;
         pair.sides[side].bombed = this.sides[side].bombed;
       }
     }

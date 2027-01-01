@@ -1,7 +1,7 @@
 // 아래 상태 줄의 작은 지도. 화면보다 넓은 전장을 한눈에 보여 주고, 누르거나 끌면 그 자리를 본다.
 
 import { BOMB_PAST, CRUMBLE_FROM, EDGE, HALF_DEPTH, TOWER_X, WALL, WALL_HP, DUEL_FIELD } from '../rules/data.js';
-import { TRI_BASES, TRI_BOMB_RADIUS, triWall } from '../rules/triangle-map.js';
+import { TRI_BASES, TRI_BOMB_RADIUS, TRI_X, triWall } from '../rules/triangle-map.js';
 
 const REDRAW = 100; // 화면이 움직이지 않는 동안 다시 그리는 간격 (ms)
 const UNIT_DOT = 2; // 유닛 하나를 찍는 점의 크기 (픽셀)
@@ -13,7 +13,7 @@ const MAP_SIDES = [ // 왼쪽의 우리, 오른쪽의 상대
 ];
 
 const MAP_TRIO = [...MAP_SIDES, { land: '#664877', wall: '#c483ff', unit: '#e4c5ff' }];
-const MAP_TRIO_EDGE = 40;
+const MAP_TRIO_EDGE = TRI_X;
 
 export class FieldMap {
   #canvas;
@@ -109,11 +109,16 @@ export class FieldMap {
       const side = k === 0 ? me : 1 - me;
       pen.fillStyle = unit;
       for (let i = 0; i < battle.top; i++) {
-        if (battle.id[i] && battle.side[i] === side) pen.fillRect(px(out * battle.x[i]) - 1, py(battle.y[i]) - 1, UNIT_DOT, UNIT_DOT);
+        if (battle.id[i] && battle.side[i] === side && !battle.isHidden(i, me)) pen.fillRect(px(out * battle.x[i]) - 1, py(battle.y[i]) - 1, UNIT_DOT, UNIT_DOT);
       }
     });
     MAP_SIDES.forEach(({ wall }, k) => {
-      const { hp } = match.sides[k === 0 ? me : 1 - me];
+      const side = k === 0 ? me : 1 - me;
+      const { hp, guardianHp } = match.sides[side];
+      if (guardianHp > 0 && hp > 0) {
+        const post = battle.guardianPosts[side];
+        this.#guardian(px(out * post.x), py(post.y));
+      }
       if (hp < this.#towers[k] && match.tick < CRUMBLE_FROM) this.#hitAt[k] = now; // 저절로 무너질 때는 깜빡이지 않는다
       this.#towers[k] = hp;
       const blink = now - this.#hitAt[k] < ALARM_TIME && Math.floor(now / 200) % 2 === 0;
@@ -134,6 +139,18 @@ export class FieldMap {
   }
 
   // 세 기지는 자기 진영과 관계없이 같은 자리에 표시한다.
+  #guardian(x, y) {
+    const pen = this.#pen;
+    pen.save();
+    pen.translate(x, y);
+    pen.rotate(Math.PI / 4);
+    pen.fillStyle = MAP_COLORS.frame;
+    pen.fillRect(-3.6, -3.6, 7.2, 7.2);
+    pen.fillStyle = MAP_COLORS.gold;
+    pen.fillRect(-2.5, -2.5, 5, 5);
+    pen.restore();
+  }
+
   #drawTrio({ trio, player, enemy }, now, aiming, px, py) {
     const pen = this.#pen;
     const { battle, sides, alive } = trio;
@@ -174,7 +191,7 @@ export class FieldMap {
       });
     });
     for (let i = 0; i < battle.top; i++) {
-      if (!battle.id[i]) continue;
+      if (!battle.id[i] || battle.isHidden(i, player)) continue;
       pen.fillStyle = MAP_TRIO[battle.side[i]].unit;
       pen.fillRect(px(battle.x[i]) - 1, py(battle.y[i]) - 1, UNIT_DOT, UNIT_DOT);
     }
@@ -186,6 +203,10 @@ export class FieldMap {
     pen.font = 'bold 11px system-ui';
     TRI_BASES.forEach(({ x, y }, side) => {
       const hp = sides[side].hp;
+      if (alive[side] && sides[side].guardianHp > 0) {
+        const post = battle.guardianPosts[side];
+        this.#guardian(px(post.x), py(post.y));
+      }
       if (hp < this.#towers[side] && trio.tick < CRUMBLE_FROM) this.#hitAt[side] = now;
       this.#towers[side] = hp;
       const blink = now - this.#hitAt[side] < ALARM_TIME && Math.floor(now / 200) % 2 === 0;

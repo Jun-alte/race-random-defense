@@ -1,5 +1,16 @@
 // 마법 투사체의 궤적, 잔광과 충돌 색상. 모형은 진행 방향을 기준으로 그린다.
 export const ORBS = {
+  undeadInterceptor: { color: [0.69, 1.00, 0.53], blast: [0.89, 1.00, 0.88], arc: 0.026, trail: false, muzzle: 0.85 },
+  undeadWing: { color: [0.57, 0.95, 0.25], blast: [0.89, 1.00, 0.88], arc: 0.12, trail: true, muzzle: 0.85 },
+  machineWing: { color: [1.00, 0.51, 0.24], blast: [1.00, 0.88, 0.68], arc: 0.12, trail: true, muzzle: 0.85 },
+  kingdomInterceptor: { color: [1.00, 0.86, 0.38], blast: [1.00, 0.97, 0.80], arc: 0.026, trail: false, muzzle: 0.85 },
+  kingdomWing: { color: [1.00, 0.83, 0.38], blast: [1.00, 0.97, 0.80], arc: 0.12, trail: true, muzzle: 0.85 },
+  plantInterceptor: { color: [0.77, 1.00, 0.30], blast: [1.00, 0.94, 0.59], arc: 0.026, trail: false, muzzle: 0.85 },
+  plantWing: { color: [0.95, 0.42, 0.85], blast: [1.00, 0.94, 0.59], arc: 0.12, trail: true, muzzle: 0.85 },
+  monsterInterceptor: { color: [1.00, 0.41, 0.20], blast: [1.00, 0.93, 0.79], arc: 0.026, trail: false, muzzle: 0.85 },
+  deepInterceptor: { color: [0.23, 1.00, 1.00], blast: [0.83, 1.00, 1.00], arc: 0.026, trail: false, muzzle: 0.85 },
+  deepWing: { color: [0.35, 0.83, 0.93], blast: [0.83, 1.00, 1.00], arc: 0.12, trail: true, muzzle: 0.85 },
+  dragonWing: { color: [1.00, 0.34, 0.09], blast: [1.00, 0.92, 0.77], arc: 0.12, trail: true, muzzle: 0.85 },
   undeadCaster: { arc: 0.25, color: [0.12, 1, 0.69], blast: [0.76, 1, 0.94] },
   plantCaster: { arc: 0.14, color: [0.55, 0.93, 0.12], blast: [1, 0.22, 0.42] },
   deepCaster: { arc: 0.07, color: [0.06, 0.86, 0.96], blast: [0.75, 1, 1] },
@@ -34,6 +45,19 @@ export function drawOrb(model, part, p, time) {
   const c = Math.cos(angle);
   const s = Math.sin(angle);
   const swell = Math.sin(p * Math.PI);
+  if (model.endsWith('Interceptor')) {
+    part(0, 0, 0, 0.14, 0.14, 0.85, color, 1);
+    for (const d of [-1, 1]) part(-0.24, d * c * 0.12, d * s * 0.12, 0.09, 0.11, 0.44, blast, 1);
+    return;
+  }
+  if (model.endsWith('Wing')) {
+    part(0, 0, 0, 0.42, 0.42, 0.64, color, 1, angle);
+    for (let k = 0; k < 3; k++) {
+      const a = angle + k * 2.094;
+      part(-0.24, 0.27 * Math.cos(a), 0.27 * Math.sin(a), 0.14, 0.14, 0.4, blast, 1);
+    }
+    return;
+  }
   switch (model) {
     case 'deepUnit3':
       part(0,0,0,0.38,0.44,0.39,color,1);
@@ -46,8 +70,12 @@ export function drawOrb(model, part, p, time) {
       }
       break;
     case 'dragonUnit1':
-      part(0.12,0,0,0.36,0.36,0.61,blast,1);
-      part(-0.35,0,s*0.09,0.22,0.22,0.72,color,1);
+      part(0.1,0,0,0.71,0.71,0.76,color,1,angle);
+      part(0.18,0,0,0.63,0.6,0.82,blast,1,-angle);
+      for (let i=0; i<4; i++) {
+        const a=angle+i*Math.PI/2, r=0.28+swell*0.17;
+        part(-0.44, Math.cos(a)*r, Math.sin(a)*r,0.22,0.29,0.81+0.18*Math.cos(3*a),i%2?color:blast,1);
+      }
       break;
     case 'dragonUnit3':
     case 'dragonUnit8': {

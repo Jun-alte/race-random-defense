@@ -14,7 +14,7 @@ export const clockText = (seconds) => `${Math.floor(seconds / 60)}:${String(Math
 function reportLesson(match, story, steps, me) {
   const foe = 1 - me;
   const { race, cells, gold, walls, bombed } = match.sides[me];
-  if (gold >= IDLE_GOLD) return `골드가 ${reportNumber.format(gold)} 남아 있었습니다. 남는 골드로는 더 비싼 건물을 짓거나 업그레이드하세요.`;
+  if (Number.isFinite(gold) && gold >= IDLE_GOLD) return `골드가 ${reportNumber.format(gold)} 남아 있었습니다. 남는 골드로는 더 비싼 건물을 짓거나 업그레이드하세요.`;
   if (RACES[race].links) {
     const homes = [...cells.keys()].filter((cell) => cells[cell] && cells[cell].kind !== MINE);
     const alone = homes.filter((cell) => !match.neighbors(me, cell)).length;

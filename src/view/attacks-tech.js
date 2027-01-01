@@ -6,15 +6,16 @@ const techFriction = (from, to, decay, gain, at = 0, band = 'bandpass') =>
   ({ band, from, to, glide: decay * 0.58, attack: 0.001, decay, gain, at });
 
 export const TECH_ATTACKS = {
-  trooper: [ // 톱니병 — 철제 주먹이 맞물리는 두 번의 딸깍임
-    techFriction(2850, 1080, 0.054, 0.32),
-    techSweep(1053, 946, 0.018, 0.112, 0.11, { wave: 'triangle' }),
-    techFriction(920, 460, 0.065, 0.23, 0.034),
+  trooper: [ // 톱니병의 굴착음
+    techFriction(1940, 730, 0.12, 0.25),
+    techSweep(207, 425, 0.072, 0.112, 0.065, { wave: 'sawtooth', low: 1130 }),
+    techFriction(3320, 1840, 0.078, 0.17, 0.052),
   ],
-  gunner: [ // 볼트 사수 — 짧은 발사음과 뒤늦게 걸리는 노리쇠
+  gunner: [ // 삼연장 리벳총의 짧은 연사
     techSweep(580, 156, 0.028, 0.083, 0.14, { wave: 'square', low: 1550 }),
-    techFriction(4300, 1270, 0.056, 0.28),
-    techFriction(1980, 3000, 0.043, 0.16, 0.067),
+    techFriction(4300, 1270, 0.042, 0.22),
+    techFriction(3640, 1120, 0.039, 0.18, 0.046),
+    techFriction(4130, 1010, 0.04, 0.16, 0.092),
   ],
   bulwark: [ // 방패 로봇 — 두꺼운 강판이 울리는 충격
     techSweep(202, 88, 0.041, 0.23, 0.29, { wave: 'triangle' }),

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { TeamMatch } from '../src/rules/team.js';
 import {
   BUILD_COST, CELLS, FIRST_SPAWN, RACES, TEAM_TURN_TICKS, TICK_RATE, UNITS, UNITS_PER_BUILDING,
-  UNIT_LIFETIME, WALL, WALL_THICK,
+  SIEGE_RANGE, UNIT_LIFETIME, WALL, WALL_THICK,
 } from '../src/rules/data.js';
 
 const [militia, bowman] = RACES.kingdom.kinds[0];
@@ -40,7 +40,7 @@ for (const n of [2, 3]) {
     for (const seat of members.keys()) {
       const start = FIRST_SPAWN + seat * TEAM_TURN_TICKS;
       advanceTo(start + 28 * TICK_RATE);
-      let reached = 0, present = 0;
+      let reached = 0, present = 0, closest = Infinity;
       for (let i = 0; i < b.top; i++) {
         const born = b.expires[i] - UNIT_LIFETIME;
         if (!b.id[i] || born < start || born >= start + TEAM_TURN_TICKS) continue;
@@ -49,13 +49,17 @@ for (const n of [2, 3]) {
         assert.ok(front > 0, '중앙선 뒤에 병력이 남았다');
         assert.ok(front <= WALL - WALL_THICK - UNITS[militia].radius + 1e-5, '성벽을 넘어갔다');
         assert.ok(Math.abs(b.y[i]) <= b.field.halfDepth - UNITS[militia].radius + 1e-5);
-        if (front >= WALL - 5) reached++;
+        // 여러 대열이 성벽 바로 앞에 포개지지 않고, 후열도 공성에 참여할 거리까지 온다.
+        closest = Math.min(closest, WALL - front);
+        if (front >= WALL - SIEGE_RANGE) reached++;
       }
       assert.equal(present, total);
-      assert.ok(reached >= total * 0.5, (seat + 1) + '번째 대열의 과반이 성벽 앞까지 오지 못했다');
+      assert.ok(closest <= 5, '선두가 성벽 앞에 도착하지 못했다');
+      if (!seat) assert.ok(m.sides[1 - side].walls.some(hp => hp < 1e6), '첫 대열이 성벽을 공격하지 못했다');
+      assert.ok(reached >= total * 0.75, (seat + 1) + '번째 대열의 75%가 공성 거리까지 오지 못했다');
       nearWall += reached;
     }
-    assert.ok(nearWall >= n * total * 0.63, '적 성벽 5 이내에 도달한 병력 ' + nearWall + '/' + (n * total));
+    assert.ok(nearWall >= n * total * 0.85, '공성 거리 이내에 도달한 병력 ' + nearWall + '/' + (n * total));
   });
 
   test(n + '대' + n + ' 아군 장궁병 세 줄 뒤의 민병대가 옆으로 빠져나와 교전한다', () => {
@@ -75,7 +79,14 @@ for (const n of [2, 3]) {
       b.cool[i] = 10 * TICK_RATE;
     }
     for (let t = 1; t <= 3 * TICK_RATE; t++) b.step(t);
-    assert.ok(b.x.subarray(first, end).every(x => ahead * x > 2));
     assert.ok(b.hitNo.subarray(first, end).filter(hits => hits > 0).length >= 22);
+    assert.ok(b.x.subarray(first, end).filter(x => ahead * x > 2).length >= (end - first) * 0.8);
+    // 막힌 후열은 앞줄을 관통하지 않고 양옆으로 우회한다.
+    const passed = new Set();
+    for (let t = 3 * TICK_RATE; t <= 6 * TICK_RATE; t++) {
+      if (t > 3 * TICK_RATE) b.step(t);
+      for (let i = first; i < end; i++) if (ahead * b.x[i] > 2) passed.add(i);
+    }
+    assert.equal(passed.size, end - first);
   });
 }

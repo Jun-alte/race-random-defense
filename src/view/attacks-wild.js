@@ -4,10 +4,10 @@ export const WILD_ATTACKS = {
     { band: 'bandpass', from: 2960, to: 1190, glide: 0.031, attack: 0.002, decay: 0.069, gain: 0.24 },
     { from: 492, to: 199, wave: 'triangle', glide: 0.023, decay: 0.079, gain: 0.15 },
   ],
-  plantUnit1: [ // 가시꽃 · 바늘이 바람을 가르다가 꽂히는 소리
-    { band: 'highpass', from: 2310, to: 6720, glide: 0.053, attack: 0.008, decay: 0.081, gain: 0.12 },
-    { from: 1890, to: 448, glide: 0.047, decay: 0.064, gain: 0.048 },
-    { band: 'bandpass', at: 0.027, from: 1420, to: 560, glide: 0.016, decay: 0.042, gain: 0.19 },
+  plantUnit1: [ // 가시꽃 · 휘어진 줄기가 튕기고 돌이 풍압을 일으킨다.
+    { band: 'bandpass', from: 980, to: 260, glide: 0.058, attack: 0.002, decay: 0.105, gain: 0.28 },
+    { from: 320, to: 118, wave: 'triangle', glide: 0.07, decay: 0.086, gain: 0.12 },
+    { band: 'lowpass', at: 0.024, from: 1560, to: 440, glide: 0.08, decay: 0.13, gain: 0.14 },
   ],
   plantUnit2: [ // 껍질목 · 속 빈 나무토막이 부딪히는 둔탁한 울림
     { from: 258, to: 163, glide: 0.031, wave: 'triangle', decay: 0.14, gain: 0.25 },
@@ -50,14 +50,14 @@ export const WILD_ATTACKS = {
     { band: 'highpass', at: 0.105, from: 3050, attack: 0.017, decay: 0.161, gain: 0.069 },
   ],
 
-  monsterUnit0: [ // 고블린 · 짧은 날이 비스듬히 부딪히는 쇳소리
-    { band: 'bandpass', from: 3580, to: 1140, glide: 0.04, decay: 0.061, gain: 0.28 },
-    { from: 1477, to: 1192, wave: 'triangle', glide: 0.033, decay: 0.082, gain: 0.078 },
+  monsterUnit0: [ // 고블린 · 화약통이 부딪치면서 파열음이 난다.
+    { band: 'lowpass', from: 2480, to: 240, glide: 0.046, decay: 0.11, gain: 0.34 },
+    { from: 310, to: 85, wave: 'triangle', glide: 0.052, decay: 0.09, gain: 0.15 },
   ],
-  monsterUnit1: [ // 독침꾼 · 압축 공기와 독침의 떨림
-    { band: 'bandpass', from: 970, to: 5050, glide: 0.026, attack: 0.007, decay: 0.083, gain: 0.24 },
-    { from: 760, to: 292, wave: 'square', low: 1440, glide: 0.038, decay: 0.058, gain: 0.066 },
-    { band: 'highpass', at: 0.041, from: 4970, decay: 0.063, gain: 0.076 },
+  monsterUnit1: [ // 독침꾼 · 산성 침을 뱉는 소리와 방울이 터지는 소리
+    { band: 'bandpass', from: 610, to: 3710, glide: 0.066, attack: 0.006, decay: 0.12, gain: 0.19 },
+    { from: 240, to: 910, wave: 'sine', at: 0.012, glide: 0.055, decay: 0.08, gain: 0.12 },
+    { from: 680, to: 195, wave: 'sine', at: 0.061, glide: 0.034, decay: 0.053, gain: 0.09 },
   ],
   monsterUnit2: [ // 오크 · 두꺼운 날이 박히며 낮게 떨린다
     { from: 241, to: 83, glide: 0.058, wave: 'triangle', decay: 0.155, gain: 0.27 },

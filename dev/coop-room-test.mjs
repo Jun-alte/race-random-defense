@@ -6,13 +6,13 @@ import { localDB } from './local-db.mjs';
 
 const id='c'.repeat(32);
 const edition=37;
-const coop={size:3,level:2,ally:'dragon',enemies:['undead','machine','']};
+const coop={size:3,level:2,ally:'alien',enemies:['undead','machine','']};
 function setup(t) {
   const db=localDB();
   t.after(()=>db.close());
   return (op,player=0,props={})=>arena(db,{
     id,edition,op,
-    ...(player==null?{}:{ticket:String(player+1).repeat(32),race:['deep','dragon','plant'][player]}),
+    ...(player==null?{}:{ticket:String(player+1).repeat(32),race:['deep','kingdom','plant'][player]}),
     ...props,
   });
 }
@@ -49,7 +49,7 @@ test('공개 협동전은 두 사람만 받고 퇴장한 방장의 빈 방에 �
 test('AI 인원, 난이도, 종족, 실제 좌석 수가 맞아야 방을 생성한다',async t=>{
   const send=setup(t);
   for (const partial of [{size:4},{level:3},{level:'1'},{enemies:['deep']},
-      {enemies:['alien','bad','']},{ally:'spirit'},{size:2,enemies:['','']}]){
+      {enemies:['alien','bad','']},{ally:'spirit'},{ally:'dragon'},{enemies:['','dragon','']},{size:2,enemies:['','']}]){
     assert.ok((await send('create',0,{cap:2,coop:{...coop,...partial}})).error);
   }
   for (const cap of [1,3,4]) assert.ok((await send('create',0,{cap,coop})).error);

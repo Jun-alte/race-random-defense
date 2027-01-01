@@ -52,7 +52,7 @@ for (const cap of [3, 4]) {
     });
 
     const id = token();
-    const races = cap === 3 ? ['deep', 'dragon', 'kingdom'] : ['undead', 'machine', 'alien', 'plant'];
+    const races = cap === 3 ? ['deep', 'machine', 'kingdom'] : ['undead', 'machine', 'alien', 'plant'];
     const keys = races.map(() => ({ id, ticket: token() }));
     const kinds = races.map(race => RACES[race].kinds[0][0]);
     await arenaRequest('create', { ...keys[0], race: races[0], cap });

@@ -10,9 +10,9 @@ function closeStyle(kind, rim, spark, reach, height, slope = 0) {
 }
 
 // 무기마다 손에서 뻗는 거리, 타격 높이, 날이 기울어지는 방향이 다르다.
-// 부활한 해골은 원래 해골병과 같은 검을 쓴다.
+// 부활한 해골도 해골병의 혼불 철퇴를 쓴다.
 const CLOSE_STYLES = {
-  skeleton:        closeStyle('slice',   0x4effbd, 0x99ff44, 1.57, 1.24,  0.62),
+  skeleton:        closeStyle('hammer',  0x4effbd, 0x99ff44, 1.47, 0.77,  0.54),
   zombie:          closeStyle('bite',    0xff325e, 0xbdff29, 1.31, 1.29),
   bat:             closeStyle('fang',    0xf22684, 0xb77bff, 1.33, 0.69),
   ghoul:           closeStyle('rake',    0x90ff17, 0x28ffc1, 1.48, 1.12, -0.74),
@@ -20,7 +20,7 @@ const CLOSE_STYLES = {
   golem:           closeStyle('cleave',  0xe6fc28, 0xf75531, 1.56, 0.79,  0.53),
   undeadAssassin:  closeStyle('twin',    0x20ffbc, 0x995dff, 1.68, 1.17, -0.82),
 
-  trooper:         closeStyle('hammer',  0xffa820, 0xff5626, 1.39, 0.76,  0.50),
+  trooper:         closeStyle('drill',   0xffa820, 0x8cfaff, 2.18, 0.88,  0.64),
   bulwark:         closeStyle('bash',    0x15cbff, 0xffb332, 1.27, 1.08,  0.23),
   sawbot:          closeStyle('saw',     0xff641a, 0xffeb46, 1.61, 1.08,  0.20),
   walker:          closeStyle('bolt',    0xffac24, 0x35edff, 1.54, 0.84, -0.59),
@@ -33,14 +33,14 @@ const CLOSE_STYLES = {
   cavalry:         closeStyle('lance',   0xff9321, 0xffeb63, 2.34, 1.54),
   kingdomAssassin: closeStyle('twin',    0xffc426, 0x5aeaff, 1.57, 1.16,  0.68),
 
-  plantUnit0:      closeStyle('slice',   0xb6ff29, 0xffbc21, 1.37, 1.08,  0.97),
+  plantUnit0:      closeStyle('root',    0xb6ff29, 0xffbc21, 1.16, 0.52,  0.64),
   plantUnit2:      closeStyle('bash',    0xadf529, 0xfbae38, 1.23, 0.92, -0.41),
   plantUnit4:      closeStyle('vine',    0x56ff49, 0xff5181, 2.84, 1.14,  0.27),
   plantUnit6:      closeStyle('root',    0x5bee4e, 0xffbe24, 1.42, 0.60, -0.45),
   plantUnit8:      closeStyle('bite',    0xff3774, 0xc4fc21, 1.44, 1.49),
   plantAssassin:   closeStyle('rake',    0xfe5187, 0x93ff52, 1.61, 1.23,  0.73),
 
-  monsterUnit0:    closeStyle('slice',   0xff7837, 0xd9fd24, 1.39, 0.97, -0.55),
+  monsterUnit0:    closeStyle('powder',  0xff5716, 0xffd524, 1.37, 0.78,  0.58),
   monsterUnit2:    closeStyle('cleave',  0xff4b16, 0xffcf4a, 1.73, 0.83, -0.83),
   monsterUnit3:    closeStyle('dive',    0xfe3061, 0xff952b, 1.41, 0.76, -0.78),
   monsterUnit4:    closeStyle('hammer',  0xff7524, 0xffc223, 1.65, 0.73, -0.38),
@@ -48,7 +48,7 @@ const CLOSE_STYLES = {
   monsterUnit7:    closeStyle('quake',   0xffb043, 0xff5428, 1.73, 0.57,  0.34),
   monsterAssassin: closeStyle('rake',    0xf62269, 0xff993c, 1.74, 1.14, -0.92),
 
-  alienUnit0:      closeStyle('twin',    0x29eafa, 0xad57ff, 1.42, 1.12,  0.34),
+  alienUnit0:      closeStyle('pulse',   0x29eafa, 0xad57ff, 1.65, 1.00),
   alienUnit2:      closeStyle('bash',    0x67baff, 0x9a54ff, 1.41, 0.98,  0.05),
   alienUnit4:      closeStyle('slice',   0xad53ff, 0x37fbff, 1.93, 1.33, -1.01),
   alienUnit7:      closeStyle('bolt',    0x9562ff, 0x34ebff, 1.54, 0.89,  0.20),
@@ -61,7 +61,7 @@ const CLOSE_STYLES = {
   deepUnit10:      closeStyle('twin',    0x733cff, 0x24ffc4, 1.74, 0.93,  0.53),
 
   dragonUnit0:     closeStyle('bite',    0xff9429, 0xffd958, 1.73, 0.94),
-  dragonUnit2:     closeStyle('spear',   0xff4016, 0xffc136, 2.69, 1.08),
+  dragonUnit2:     closeStyle('fork',    0xff4016, 0xffc136, 2.69, 1.08),
   dragonUnit4:     closeStyle('rake',    0x8fff34, 0x25ffd5, 1.71, 1.18, -0.48),
   dragonUnit5:     closeStyle('lava',    0xff4016, 0xffbc21, 1.64, 0.56,  0.42),
   dragonUnit7:     closeStyle('lava',    0xf42154, 0xaf65ff, 1.85, 0.85, -0.81),
@@ -118,6 +118,26 @@ export function drawCloseFx(scene, unit, x, y, z, angle, phase, seed, detail) {
       renderer.cube(cx + Math.cos(a)*r, Math.max(0.12, up)*s, cz + Math.sin(a)*r,
         a+after*5, (i+1)*0.8+t*4, size, size, size*(i%2 ? 3.1 : 1.56), ...(i ? spark : CLOSE_CORE), 1);
     }
+  }
+
+  if (kind === 'drill' || kind === 'pulse') {
+    // 드릴은 몸 오른쪽에서 전진하며 나선을 그리고, 양 손목에서 나온 고리는 정면에서 합쳐진다.
+    const drill = kind === 'drill', steps = full ? 9 : 6;
+    const radius = drill ? 0.43 * power : 0.32 + 0.52 * wind + 0.37 * after;
+    const offset = drill ? slope : 0;
+    const end = reach - 0.44 * (1-wind) + 0.38 * after;
+    if (!drill) for (const d of CLOSE_PAIR) {
+      stroke(d*0.57,h,0.85, d*0.15,h,end,0.19*power,rim,true);
+    }
+    for (let i=0; i<steps; i++) {
+      const t=i/steps, next=(i+1)/steps, arc=drill ? 9.42 : Math.PI*2;
+      const a=arc*t+phase*10, b=arc*next+phase*10;
+      const r=drill ? radius*(1-0.8*t) : radius, r2=drill ? radius*(1-0.8*next) : radius;
+      stroke(offset+r*Math.cos(a), h+r*Math.sin(a), drill ? end-1.25*(1-t) : end,
+        offset+r2*Math.cos(b), h+r2*Math.sin(b), drill ? end-1.25*(1-next) : end,
+        0.142*power, i%3 ? rim : spark);
+    }
+    return;
   }
 
   if (kind === 'slice' || kind === 'twin' || kind === 'vine' || kind === 'saw') {
@@ -255,6 +275,11 @@ export function drawCloseFx(scene, unit, x, y, z, angle, phase, seed, detail) {
     ax=u; ay=v; az=w;
   }
   if (age < -0.06) return;
+  if (kind === 'powder') {
+    const size = (0.56+Math.sqrt(after)*1.39)*power;
+    renderer.flare?.(cx,h*s,cz,size*2.25*s,size*1.44*s,twist,spark,power);
+    renderer.mark('ring',cx,cz,size*2.5*s,size*2.5*s,...rim,power*0.82);
+  }
   const count = full ? 4 : 2;
   for (let j=0; j<count; j++) {
     const a = twist + j*2*Math.PI/count;

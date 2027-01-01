@@ -14,6 +14,10 @@ const state = (game, p, q) => {
   const { match, me } = game.view(p, q);
   return match.sides[me];
 };
+const defeatGuardian = (game, p) => {
+  game.bases[p].guardianHp = 0;
+  for (const view of game.views[p]) if (view) view.match.sides[view.me].guardianHp = 0;
+};
 const play = (game, until) => {
   while (game.tick < until && game.winner < 0) game.step();
 };
@@ -66,8 +70,9 @@ assert.throws(() => new Fronts(1, ['kingdom', 'unknown']));
   assert.ok(game.command(1, 'move', 0, 14));
   assert.equal(state(game, 1, 2).cells[14].kind, first(1));
   assert.ok(game.command(1, 'sell', 14));
+  play(game, GOLD_PERIOD * 10);
   assert.ok(game.command(1, 'upgrade', 0));
-  play(game, GOLD_PERIOD * 5);
+  play(game, GOLD_PERIOD * 15);
   assert.ok(game.command(1, 'tier'));
   assert.deepEqual(state(game, 1, 2).cells, state(game, 1, 0).cells);
   assert.equal(state(game, 1, 0).tier, 1);
@@ -101,6 +106,7 @@ assert.throws(() => new Fronts(1, ['kingdom', 'unknown']));
 // 성벽은 독립이고 탑은 하나다. 폭탄은 뚫리지 않은 전선에서 써도 함께 터진다.
 {
   const game = new Fronts(8, races);
+  defeatGuardian(game, 1);
   const { match: firstFront } = game.view(1, 0);
   firstFront.battle.wallHurt[1][2] = WALL_HP;
   assert.equal(game.command(1, 'bomb'), false);
@@ -133,6 +139,7 @@ assert.throws(() => new Fronts(1, ['kingdom', 'unknown']));
 // 어느 한 전선에서도 치명타가 아니어도 합계로 탈락하며, 나머지는 끝까지 계속한다.
 {
   const game = new Fronts(192, races);
+  defeatGuardian(game, 0);
   for (const q of [1, 2]) game.view(0, q).match.battle.towerHurt[0] = TOWER_HP / 2;
   game.step();
   assert.deepEqual(game.alive, [false, true, true, true]);
@@ -161,7 +168,7 @@ assert.throws(() => new Fronts(1, ['kingdom', 'unknown']));
   for (const game of games) {
     for (let p = 0; p < 4; p++) {
       assert.ok(game.command(p, 'build', first(p), 0));
-      assert.ok(game.command(p, 'build', RACES[races[p]].kinds[0][1], 1));
+      assert.ok(game.command(p, 'build', RACES[races[p]].kinds[0][1], 2));
     }
   }
   for (let i = 0; i < 1300; i++) {
@@ -175,6 +182,7 @@ assert.throws(() => new Fronts(1, ['kingdom', 'unknown']));
 // 자연 붕괴는 전선 수와 상관없이 한 번만 계산한다. 완전 동률도 결과가 정해진다.
 {
   const game = new Fronts(52, races);
+  for (let p = 0; p < races.length; p++) defeatGuardian(game, p);
   play(game, CRUMBLE_FROM + 1);
   assert.equal(game.hp[2], TOWER_HP - TOWER_HP / CRUMBLE_TIME);
   play(game, CRUMBLE_FROM + CRUMBLE_TIME + 2);

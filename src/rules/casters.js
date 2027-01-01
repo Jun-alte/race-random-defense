@@ -25,6 +25,7 @@ function arcTargets(b, shot, count) {
     const { x, y } = path[path.length - 1];
     let best = -1, distance = radius * radius;
     b.scanEnemies(side, x - radius, y - radius, x + radius, y + radius, j => {
+      if (b.isHidden(j, side)) return;
       const d = (b.x[j] - x) ** 2 + (b.y[j] - y) ** 2;
       if (d > distance || (d === distance && best >= 0 && b.id[j] > b.id[best])) return;
       for (const hop of path) if (hop.target === j) return;
@@ -52,7 +53,7 @@ export function beginCast(b, shot, caster, distance) {
 
 // 공통 hit를 거쳐 방어력, 원거리 피해 감소, 진영 강화, 피해량 집계와 킬 판정을 적용한다.
 function hitCast(b, shot, j, share) {
-  b.hit(j, shot.type, shot.atk * share, shot.chill, shot.x0, shot.y0, shot.side);
+  b.hit(j, shot.type, shot.atk * share, shot.chill, shot.x0, shot.y0, shot.side, (shot.baseAtk ?? shot.atk) * share);
 }
 
 function castArea(b, shot, rule) {

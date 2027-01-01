@@ -2,8 +2,9 @@
 
 import {
   BUILD_COST, CELLS, COLS, EDGE, MINE, MINERS_PER_MINE, MINE_UPGRADES, RACES, ROWS, TICK_RATE, TOWER_HP, UNITS,
-  UNITS_PER_BUILDING, UPGRADE_COST, TIER_COST, requiredTier,
+  UPGRADE_COST, TIER_COST, requiredTier,
 } from './data.js';
+import { buildingLane, fitsAt, moveTargets, occupants } from './board.js';
 import { tacticalOrder } from './tactics.js';
 import { Random } from './random.js';
 
@@ -64,12 +65,14 @@ export class Bot {
     const { match, side, me: { cells } } = this;
     const next = match.nextFor?.(match.seat) ?? match.spawnAt;
     if (match.chest < 0 || next + MARCH * TICK_RATE > match.chestAt) return undefined;
-    const near = (c) => Math.floor(c / COLS) === match.chest;
+    const near = (c) => buildingLane(c, cells[c]?.kind) === match.chest;
     const worth = (c) => botWorth(cells[c]);
     const best = [...cells.keys()].filter(worth).sort((a, b) => worth(b) - worth(a) || near(b) - near(a) || a - b).slice(0, this.fetches);
     const from = best.find((c) => !near(c));
     if (from === undefined) return undefined;
-    const to = this.pick((c) => near(c) && worth(c) < worth(from), (c) => -worth(c) * COLS - Math.abs((c % COLS) - (from % COLS)));
+    const at = occupants(cells);
+    const to = this.pick((c) => buildingLane(c, cells[from].kind) === match.chest && (at[c] < 0 || at[c] === c || at[c] === from)
+      && worth(c) < worth(from) && moveTargets(cells, at, from, c), (c) => -worth(c) * COLS - Math.abs((c % COLS) - (from % COLS)));
     return to < 0 ? undefined : match.command(side, 'move', from, to);
   }
 
@@ -103,8 +106,8 @@ export class Bot {
     let worth = 0; // 우리 쪽에 들어온 적을 내보내는 데 든 골드
     for (let i = 0; i < battle.top; i++) {
       if (!battle.exposed(i, side, 0)) continue;
-      const { level, building } = UNITS[battle.type[i]];
-      if (building) worth += BUILD_COST[level] / UNITS_PER_BUILDING[level];
+      const { level, building, squadSize } = UNITS[battle.type[i]];
+      if (building) worth += BUILD_COST[level] / squadSize;
     }
     return worth >= this.bombs * (me.hp < TOWER_HP * 0.5 ? 0.3 : 1) && match.command(side, 'bomb');
   }
@@ -113,6 +116,15 @@ export class Bot {
     const kind = this.wanted();
     // 목표 건물을 지을 수 있을 때까지 한 번에 한 단계씩 올린다.
     if (this.me.tier < requiredTier(kind)) return this.match.command(this.side, 'tier');
+    const cell = this.bestCell(kind);
+    if (cell >= 0) return this.match.command(this.side, 'build', kind, cell);
+    return this.fillGap();
+  }
+
+  // 큰 정사각형이 남지 않아도 한 칸짜리 부대는 계속 배치한다.
+  fillGap() {
+    const options = RACES[this.me.race].kinds[0].filter(k => UNITS[k].footprint === 1);
+    const kind = this.choose(options);
     const cell = this.bestCell(kind);
     return cell >= 0 && this.match.command(this.side, 'build', kind, cell);
   }
@@ -173,28 +185,30 @@ export class Bot {
 
   // 유닛 amount명이 나오는 건물을 놓기에 얼마나 좋은 칸인지.
   // 줄마다 나오는 유닛 수를 고르게 하고, 기계족은 건물끼리 붙인다.
-  rate(cell, amount) {
+  rate(cell, amount, kind, at) {
     const { cells, race } = this.me;
-    const row = Math.floor(cell / COLS);
+    const row = buildingLane(cell, kind);
     let total = amount;
     let here = amount;
     cells.forEach((b, c) => {
       if (!b || b.kind === MINE || c === cell) return;
-      const units = UNITS_PER_BUILDING[UNITS[b.kind].level];
+      const units = UNITS[b.kind].squadSize;
       total += units;
-      if (Math.floor(c / COLS) === row) here += units;
+      if (buildingLane(c, b.kind) === row) here += units;
     });
-    const links = RACES[race].links ? this.match.neighbors(this.side, cell) : 0;
+    const links = RACES[race].links ? this.match.neighbors(this.side, cell, kind, at) : 0;
     return links - (1.5 * here * ROWS) / total - Math.abs(row - (ROWS - 1) / 2) * 0.1;
   }
 
   // 느린 근접 유닛은 앞 열, 빠르거나 멀리서 쏘는 유닛은 뒤 열에 둬서 함께 싸움터에 닿게 한다
   bestCell(kind) {
     const { cells } = this.me;
-    if (!this.neat) return this.pick((c) => !cells[c], (c) => this.roll(1000, 100 + c));
-    const { speed, range, level } = UNITS[kind];
+    const at = occupants(cells);
+    const open = c => fitsAt(at, kind, c);
+    if (!this.neat) return this.pick(open, (c) => this.roll(1000, 100 + c));
+    const { speed, range, squadSize } = UNITS[kind];
     const want = Math.max(0, Math.min(COLS - 1, MARCH - (EDGE - range) / speed / TICK_RATE));
-    return this.pick((c) => !cells[c], (c) => this.rate(c, UNITS_PER_BUILDING[level]) - Math.abs((c % COLS) - want) * 0.2);
+    return this.pick(open, (c) => this.rate(c, squadSize, kind, at) - Math.abs((c % COLS) - want) * 0.2);
   }
 
 }

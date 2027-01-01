@@ -95,7 +95,7 @@ test('온라인 개인전의 전선별 통계는 아군 기지로 해석하지 �
 for (const size of [2, 3]) {
   test(size + '대' + size + ' 컴퓨터 팀전과 협동전 두 자리에서 아군만 읽기 전용으로 그린다', () => {
     const friends = ['machine', 'deep', 'kingdom'].slice(0, size);
-    const enemies = ['dragon', 'alien', 'monster'].slice(0, size);
+    const enemies = ['plant', 'alien', 'monster'].slice(0, size);
     const solo = new TeamMatch(1, [friends, enemies]);
     solo.bases[1].forEach(hide);
     checkViews(solo);

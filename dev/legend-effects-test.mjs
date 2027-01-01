@@ -49,7 +49,8 @@ for(const race of Object.keys(RACES)) {
       for(let f=0; f<47; f++){
         scene.draw(match,camera,{time:f/60,part:f/3,ticks:TICK_RATE/60});
       }
-      assert.equal(scale,unit.size*1.32);
+      assert.equal(scale, FIELD_UNITS[type].size);
+      assert.ok(scale > unit.size);
       assert.equal(FIELD_UNITS[target].size,UNITS[target].size);
       assert.ok(cubes>0 && marks>0);
       assert.deepEqual(match.save(),saved);

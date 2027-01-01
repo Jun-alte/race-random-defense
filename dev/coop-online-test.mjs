@@ -141,11 +141,11 @@ async function openGame(t, races, coop) {
 }
 
 test('협동전에서 친구의 일괄 이동과 개별 조작이 두 화면에 한 번씩 같은 순서로 적용된다', async t => {
-  const { games: [host, guest], keys, rooms, advanceTo } = await openGame(t, ['deep', 'dragon'],
+  const { games: [host, guest], keys, rooms, advanceTo } = await openGame(t, ['deep', 'machine'],
     { size: 2, level: 2, ally: '', enemies: ['undead', 'machine'] });
   const start = guest.fronts.tick;
   const friend = guest.match.sides[0], first = friend.cells[0].kind;
-  const added = RACES.dragon.kinds[0][0], gold = friend.gold;
+  const added = RACES.machine.kinds[0][0], gold = friend.gold;
   assert.ok(guest.command('build', added, COLS + 2));
   assert.ok(guest.command('shift', 1));
   await advanceTo(start + 4);
@@ -170,7 +170,7 @@ test('협동전에서 친구의 일괄 이동과 개별 조작이 두 화면에 
 });
 
 test('2대2 협동전에서 두 종족의 배치와 경제는 독립적이며 전투와 승패는 일치한다', async t => {
-  const { games, keys, advanceTo } = await openGame(t, ['deep', 'dragon'],
+  const { games, keys, advanceTo } = await openGame(t, ['deep', 'machine'],
     { size: 2, level: 2, ally: '', enemies: ['undead', 'machine'] });
   // 20초 간격으로 접속을 유지한다. 체력과 피해량을 조작하지 않고 실제 결말까지 계산한다.
   const limit = CRUMBLE_FROM + CRUMBLE_TIME + 2;

@@ -1,5 +1,6 @@
 // 게임의 시작점. 시간을 흐르게 하고, 마우스와 키보드 조작을 규칙의 명령으로 바꾼다.
 
+import { PLAYABLE_RACES, canPickRace } from './rules/picks.js';
 import { SOLO_TRIANGLE_MODE, TeamPicker } from './view/team-picker.js';
 import { TeamMatch } from './rules/team.js';
 import { LocalGame, Plan } from './game.js';
@@ -12,6 +13,7 @@ import {
   CELLS, COLS, TIER_COST, requiredTier, MINERS_PER_MINE, MINE_UPGRADES, RACES, TICK_RATE, TOWER_HP, UNITS,
   UPGRADE_COST, WALL_HP,
 } from './rules/data.js';
+import { fitsAt, footprintText, moveTargets, occupants, spanOf } from './rules/board.js';
 import { Match } from './rules/match.js';
 import { Story } from './story.js';
 import { Camera } from './view/camera.js';
@@ -69,13 +71,15 @@ function runDefense() {
   // selected: 고른 내 건물의 칸, hover: 포인터가 가리키는 칸, lifted: 끌고 있는 건물의 칸. 없으면 -1
   // proven: 고른 카드로 하나를 지었는지. 그 뒤로는 정보 창을 비워 업그레이드가 보이게 한다.
   // looked: 이 판에서 전장을 옮겨 봤는지
-  const ui = { placing: null, proven: false, selected: -1, hover: -1, lifted: -1, looked: false };
+  const ui = { placing: null, proven: false, selected: -1, hover: -1, lifted: -1, looked: false, inspect: null };
   let mode = 'menu'; // menu 메뉴, watch 구경, seek 상대를 기다림, play 하는 중, pause 멈춤, over 결과
   let game; // LocalGame이나 Duel
   let match; // game.match
   let online = false;
+  // 연습 판은 일반 경기의 이어하기와 전적을 건드리지 않는다.
+  const tracksProgress = () => game instanceof LocalGame && !game.sandbox;
   let sent = []; // 보냈지만 아직 적용되지 않은 내 조작
-  let race = Object.keys(RACES)[0];
+  let race = PLAYABLE_RACES[0];
   let onShow = []; // 메뉴 뒤에서 싸우는 두 종족
   let level = NORMAL; // 지금 겨루는 컴퓨터의 난이도
   let speed = 1;
@@ -283,7 +287,7 @@ function runDefense() {
     clock = match.tick;
     story = game.story ?? new Story(match, told);
     ending = '';
-    saveAt = performance.now() + saveEvery;
+    saveAt = tracksProgress() ? performance.now() + saveEvery : Infinity;
     camera.zoom = 1;
     follow.reset();
     ui.looked = false;
@@ -291,7 +295,7 @@ function runDefense() {
     scene.reset();
     squads.update(match, true);
     hud.showLesson(null);
-    hud.setOnline(online);
+    hud.setSession(online, game.sandbox);
     refreshFronts = frontButtons(game,selectFront);
     if (online && game.fronts) document.getElementById('again').textContent='대전 로비';
     camera.view = nextMode === 'play' ? 'home' : 'battle';
@@ -315,7 +319,7 @@ function runDefense() {
     if (!kept) forget(); // 규칙이 바뀌어 되살릴 수 없는 판은 버린다
     hud.showSaved(kept && { race: kept.race, triangle: !!kept.match.triangle, size: kept.match.rosters?.[0].length, seconds: kept.match.tick / TICK_RATE });
     showRivals();
-    const shuffled = Object.keys(RACES).sort(() => Math.random() - 0.5);
+    const shuffled = [...PLAYABLE_RACES].sort(() => Math.random() - 0.5);
     onShow = shuffled.sort((a, b) => onShow.includes(a) - onShow.includes(b)).slice(0, 2); // 방금 본 종족은 뒤로 미룬다
     const show = new Match(newSeed(), onShow);
     fillBases(show, 80);
@@ -326,6 +330,7 @@ function runDefense() {
 
   // 종족을 고르면 상대 고르개에서 고른 상대와 시작한다
   function startMatch(chosen) {
+    if (!canPickRace(chosen)) return;
     race = chosen;
     if (opponent() === ONLINE) seek();
     else startLocal(opponent());
@@ -333,25 +338,30 @@ function runDefense() {
 
   function startLocal(against, late = 0) {
     level = against;
-    const races = Object.keys(RACES);
+    // 잠금 전에 저장한 판은 이어하되 새 판을 시작할 때에는 다시 선택한다.
+    if (!canPickRace(race)) return openMenu();
     const replay=mode==='play'||mode==='pause'||mode==='over';
     if (!late && (replay ? game?.localTriangle : squads.size === SOLO_TRIANGLE_MODE)) {
       const lineup = replay ? match.trio.sides.map(base => base.race) : squads.rosters(race, hud.opponentRace());
+      if (!lineup.every(canPickRace)) return openMenu();
       begin(new LocalTriangleGame(newSeed(), lineup, level), 'play');
       teach();
       return;
     }
     const same=replay ? match?.rosters : null;
-    if(!late && (same || (!replay && squads.size>1))) {
+    if (!late && (same || (!replay && squads.teamSize > 1))) {
       const rosters = same || squads.rosters(race,hud.opponentRace());
+      if (!rosters.flat().every(canPickRace)) return openMenu();
       begin(new LocalGame(new TeamMatch(newSeed(),rosters,level)), 'play');
       teach();
       return;
     }
-    const opponentRace = hud.opponentRace() || races[Math.floor(Math.random() * races.length)];
+    const selected = hud.opponentRace();
+    const opponentRace = canPickRace(selected) ? selected : PLAYABLE_RACES[Math.floor(Math.random() * PLAYABLE_RACES.length)];
     const both = [race, opponentRace];
     const next = late ? grownMatch(both, late) : new Match(newSeed(), both);
-    begin(new LocalGame(next, new Bot(next, 1, BOT_LEVELS[level])), 'play');
+    const sandbox = !late && (replay ? game.sandbox : squads.sandbox);
+    begin(new LocalGame(next, new Bot(next, 1, BOT_LEVELS[level]), { sandbox }), 'play');
     if (!late) teach();
   }
 
@@ -396,8 +406,11 @@ function runDefense() {
       hud.setView(camera.view);
       layout();
       endsAt = ending === 'broken' ? now : now + ENDING_TIME;
-      record = online ? null : keepRecord(ending === 'win'); // 결과 창이 뜨기 전에 창을 닫아도 전적에 남는다
-      if (!online) forget();
+      record = null;
+      if (tracksProgress()) {
+        record = keepRecord(ending === 'win');
+        forget();
+      }
     }
     if (now < endsAt) return;
     hud.showResult({ ending, rival: online ? ONLINE : level, match, me: game.me, story, record,
@@ -449,7 +462,7 @@ function runDefense() {
 
   // 컴퓨터와 하는 판만 저장한다
   function save() {
-    if (online || ending || (mode !== 'play' && mode !== 'pause')) return;
+    if (!tracksProgress() || ending || (mode !== 'play' && mode !== 'pause')) return;
     const from = performance.now();
     saved = JSON.stringify({ race, level, story, match: game.localTriangle ? game.save() : match.save() });
     remember(SAVE_KEY, saved);
@@ -501,15 +514,17 @@ function runDefense() {
 
   function showRivals() {
     readRecords();
-    squads.show(opponent()===ONLINE);
+    const chosen = opponent();
+    const sandbox = chosen !== ONLINE && squads.sandbox;
+    squads.show(chosen === ONLINE);
     hud.showRivals({
-      chosen: opponent(),
+      chosen, sandbox,
       direct: lobby instanceof FriendLobby, invited: Boolean(lobby?.host),
       ready: room === undefined ? undefined : room !== null,
       linked: Boolean(room?.connected()),
       here: lobby?.here ?? 0,
       waiting: lobby?.waiting ?? 0,
-      records: Object.fromEntries(Object.keys(RACES).map((name) => [name, records[statKey(name,opponent(),squads.size)]])),
+      records: sandbox ? {} : Object.fromEntries(Object.keys(RACES).map((name) => [name, records[statKey(name,chosen,squads.size)]])),
     });
   }
 
@@ -578,6 +593,7 @@ function runDefense() {
   function cancel() {
     press = null;
     ui.hover = -1;
+    ui.inspect = null;
     canvas.style.cursor = '';
     pick();
   }
@@ -592,6 +608,7 @@ function runDefense() {
   // 카드와 상관없는 조작을 하지 못한 까닭. 카드를 짓지 못한 것은 빈 글이다
   function whyNot(ahead, action, a) {
     if (action === 'build') return tierReason(ahead, a);
+    if (action === 'move') return '건물이 겹칩니다. 필요한 칸이 모두 비어 있는 곳으로 옮기세요.';
     if (action === 'shift') {
       if (!ahead.soon.built) return '이동할 유닛을 먼저 배치하세요.';
       return a ? '맨 뒤 열에 유닛이 있어 더 뒤로 이동할 수 없습니다.' : '맨 앞 열에 유닛이 있어 더 앞으로 이동할 수 없습니다.';
@@ -730,7 +747,9 @@ function runDefense() {
     const done = order('build', placing, cell);
     if (once && !done) pick({ placing });
     if (!once && done) ui.proven = true;
-    if (!done && (mine().cells[cell] || plan().cells.has(cell))) hud.refuse('빈칸에만 지을 수 있습니다.');
+    if (!done && !fitsAt(occupants(mine().cells), placing, cell, plan().cells)) {
+      hud.refuse(`${footprintText(placing)} 크기의 빈자리가 필요합니다.`);
+    }
   }
 
   function mineOrder(action) {
@@ -742,7 +761,9 @@ function runDefense() {
   function dropBuilding(from, to) {
     pick();
     if (to < 0 || to === from) return;
-    order('move', from, to);
+    const { cells } = mine();
+    const target = moveTargets(cells, occupants(cells), from, to);
+    order('move', from, target?.to ?? to);
   }
 
   // ---- 전장을 좌우로 옮겨 보기 ----
@@ -796,36 +817,42 @@ function runDefense() {
   // 내 기지는 늘 화면 왼쪽에 있다. 내가 1번 진영이면 좌우를 뒤집어 보므로 x의 부호가 규칙과 반대다.
   // 아군 관전 화면에는 기지 조작을 연결하지 않는다.
   const mirrored = (x) => (game.me ? -x : x);
-  const onScreen = (cell, height) => camera.toScreen(mirrored(cellX(game.me, cell)), cellY(cell), BASE_HEIGHT + height);
+  const onScreen = (cell, height, span = 1) => camera.toScreen(mirrored(cellX(game.me, cell, span)), cellY(cell, span), BASE_HEIGHT + height);
 
   // 언덕 바닥에서 본 기지의 칸. 기지 밖이면 -1
-  function groundCell(px, py) {
+  function groundCell(px, py, span = 1) {
     if (camera.view !== 'home' || allies.expanded >= 0) return -1;
     const { x, y } = camera.ground(px, py, BASE_HEIGHT);
-    return cellAt(game.me, mirrored(x), y);
+    return cellAt(game.me, mirrored(x), y, span);
   }
 
   // 포인터 아래에 보이는 건물의 칸. 건물은 키가 커서 바닥만 보면 뒤 칸을 누른 것이 된다.
   function buildingCell(px, py) {
     if (camera.view !== 'home' || allies.expanded >= 0) return -1;
     const { cells } = mine();
+    const anchor = occupants(cells)[groundCell(px, py)];
+    if (anchor >= 0) return anchor;
     for (let cell = CELLS - 1; cell >= 0; cell--) { // 아래 줄의 건물이 위 줄을 가리므로 아래 줄부터 본다
       if (!cells[cell]) continue;
-      const foot = onScreen(cell, 0.35);
-      const head = onScreen(cell, 2.7);
+      const span = spanOf(cells[cell].kind);
+      const foot = onScreen(cell, 0.35, span);
+      const head = onScreen(cell, span + 1, span);
       const reach = (foot.y - head.y) * 0.55; // 건물 반지름
       const near = Math.min(foot.y, Math.max(head.y, py));
       const along = foot.x + ((head.x - foot.x) * (foot.y - near)) / (foot.y - head.y);
       if (Math.hypot(px - along, py - near) <= reach) return cell;
     }
-    const cell = groundCell(px, py);
-    return cells[cell] ? cell : -1;
+    return -1;
   }
 
-  // 카드에서 고른 건물을 지을 빈칸. 고른 것이 없거나 찬 칸이면 -1
+  function placementCell(px, py) {
+    return groundCell(px, py, spanOf(ui.placing ?? mine().cells[ui.lifted]?.kind));
+  }
+
+  // 건물의 빈 보조 칸을 눌러도 해당 건물을 선택한다.
   function openCell(px, py) {
-    const cell = ui.placing === null ? -1 : groundCell(px, py);
-    return mine().cells[cell] === null ? cell : -1;
+    if (ui.placing === null || occupants(mine().cells)[groundCell(px, py)] >= 0) return -1;
+    return placementCell(px, py);
   }
 
   const overField = (e) => document.elementFromPoint(e.clientX, e.clientY) === canvas;
@@ -834,16 +861,17 @@ function runDefense() {
     ui.hover = -1;
     const inside = overField(e);
     const field = inside && canLook();
+    ui.inspect = field && mode === 'play' && e.pointerType === 'mouse' && !press
+      ? { x: e.clientX, y: e.clientY } : null;
     const way = !field || e.pointerType !== 'mouse' ? 0 : e.clientX < RIM ? -1 : e.clientX >= innerWidth - RIM ? 1 : 0;
     // 전장을 끌다가 닿은 끝이면, 놓은 뒤에 끌던 것과 반대로 밀리지 않게 한 번 벗어났다가 올 때까지 기다린다
     if (way !== rim.way) rim = { way, since: press ? Infinity : performance.now() };
     if (mode === 'play' && inside) {
       const spot = [e.clientX, e.clientY];
-      if (ui.lifted >= 0) {
-        ui.hover = groundCell(...spot);
+      if (ui.lifted >= 0 || ui.placing !== null) {
+        ui.hover = placementCell(...spot);
       } else {
-        const open = openCell(...spot);
-        ui.hover = open >= 0 ? open : buildingCell(...spot);
+        ui.hover = buildingCell(...spot);
       }
     }
     const dragging = ui.lifted >= 0 || (press?.moved && press.field);
@@ -906,7 +934,7 @@ function runDefense() {
     press = null;
     if (mode === 'play' && done.type !== 'map') {
       const inField = overField(e);
-      const cell = inField ? groundCell(e.clientX, e.clientY) : -1;
+      const cell = inField ? placementCell(e.clientX, e.clientY) : -1;
       if (done.type === 'card') {
         if (done.again && (!done.moved || (!inField && slipped(done, e)))) pick();
         else if (done.moved && cell >= 0) buildAt(cell, true);
@@ -947,7 +975,9 @@ function runDefense() {
     if (e.key === 'Meta') sideKeys.clear(); // 맥에서는 Cmd를 누른 동안 뗀 자판을 알려 주지 않는다
     else sideKeys.delete(e.code);
   });
+  canvas.addEventListener('pointerleave', () => { ui.inspect = null; });
   addEventListener('blur', () => {
+    ui.inspect = null;
     sideKeys.clear();
     leaveRim();
   });
@@ -1110,7 +1140,9 @@ function runDefense() {
       look: {
         side: game.me,
         preview: online && sent.length ? ahead.soon : null,
-        hover: ahead.cells.has(ui.hover) ? -1 : ui.hover, // 적용을 기다리는 칸에는 놓을 수 없다
+        hover: ui.hover,
+        inspect: !press && mode === 'play' && !ending ? ui.inspect : null,
+        blocked: ahead.cells,
         selected: ui.selected,
         placing: ui.placing,
         lifted: ui.lifted,
@@ -1118,6 +1150,7 @@ function runDefense() {
       },
       me: game.me,
     });
+    hud.showEnemy(scene.hoveredEnemy, ui.inspect);
     if (camera.view === 'home' && mode === 'play') allies.draw(scene, match, part);
   }
 
@@ -1151,7 +1184,7 @@ function runDefense() {
 
   hud.showSound(sound.muted);
   const [, late, chosen] = /^#(late-)?(\w+)$/.exec(location.hash) ?? [];
-  if (RACES[chosen]) {
+  if (canPickRace(chosen)) {
     race = chosen;
     startLocal(opponent(), late ? LATE_SECONDS : 0);
   } else {
@@ -1164,7 +1197,7 @@ function runDefense() {
   const hot = window.claude?.hot;
   hot?.snapshot?.(() => {
     save();
-    return { playing: !online && !ending && (mode === 'play' || mode === 'pause') };
+    return { playing: tracksProgress() && !ending && (mode === 'play' || mode === 'pause') };
   });
   hot?.ready?.((last) => {
     if (!last?.playing || !kept || mode !== 'menu') return;

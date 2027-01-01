@@ -71,7 +71,7 @@ for (const [mode, make] of [
 for (const size of [2, 3]) {
   test(size + '대' + size + ' 협동전에서 늦게 출전한 팀원도 자기 출전 시각부터 45초를 받는다', () => {
     const players = [{ race: 'kingdom' }, { race: 'kingdom' }];
-    const arena = new CoopArena(42, players, { size, level: 1, enemies: ['plant', 'dragon', 'alien'] });
+    const arena = new CoopArena(42, players, { size, level: 1, enemies: ['plant', 'deep', 'alien'] });
     const m = arena.match;
     m.bots.length = 0; // 다른 병력 없이 두 사람의 시간차만 본다.
     for (const p of [0, 1]) assert.ok(arena.command(p, 'build', soldier, 0));

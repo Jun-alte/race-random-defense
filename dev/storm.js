@@ -1,6 +1,7 @@
 // 전투 시연 전용. 실제 전투 규칙과 렌더러를 쓰고, 기지에서 출발하는 구간만 생략한다.
 import { Match } from '../src/rules/match.js';
 import { PLAIN } from '../src/rules/battle.js';
+import { PLAYABLE_RACES } from '../src/rules/picks.js';
 import { RACES, TICK_RATE, UNITS } from '../src/rules/data.js';
 import { Camera } from '../src/view/camera.js';
 import { Renderer } from '../src/view/renderer.js';
@@ -148,10 +149,10 @@ import { Scene } from '../src/view/scene.js';
   }
 
   selectors.forEach((select, side) => {
-    for (const [key, race] of Object.entries(RACES)) {
-      select.add(new Option(race.name, key));
+    for (const key of PLAYABLE_RACES) {
+      select.add(new Option(RACES[key].name, key));
     }
-    select.value = side ? 'deep' : 'dragon';
+    select.value = side ? 'deep' : 'machine';
     select.onchange = replay;
   });
   el('mages').onclick = () => {

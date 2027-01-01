@@ -102,6 +102,7 @@ test('벽과 탑은 남은 내구도까지만 계산하고 철거된 성벽 및 
   s.note(m);
   close(stats(s, 0, skeleton).structures + stats(s, 0, archer).structures, 4);
   b.strikeWall(i, 201);
+  base.guardianHp = 0;
   m.tick = CRUMBLE_FROM + 1;
   const hp = base.hp;
   m.wreck(base, 1);
@@ -143,7 +144,8 @@ test('저장한 전투는 통계를 유지하고 통계가 없는 이전 저장�
 test('두 전선이 하나의 탑에 준 피해를 합쳐도 탑의 체력을 넘지 않는다', () => {
   const game = new Fronts(1, ['undead', 'kingdom', 'machine', 'plant']);
   const stories = game.matches.map(match => new Story(match));
-  for (const view of game.views[0]) if (view) view.match.sides[view.me].hp = 10;
+  game.bases[0].guardianHp = 0;
+  for (const view of game.views[0]) if (view) Object.assign(view.match.sides[view.me], { hp: 10, guardianHp: 0 });
   for (const other of [1, 2]) {
     const { match, me } = game.view(0, other);
     match.battle.hitStructure(me, -1, archer, 20, 1 - me);
@@ -162,6 +164,7 @@ test('세 진영은 같은 유닛 이름도 실제 공격 진영에 따라 구�
   b.hit(t, archer, 30, 0, 2, 0, 2);
   b.settle(1);
   b.events.find(e => e.kind === 'die').killerSide = 2;
+  m.sides[1].guardianHp = 0;
   b.hitStructure(1, -1, archer, 17, 2);
   m.wreck(m.sides[1], 1);
   s.note(m);

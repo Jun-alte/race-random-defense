@@ -1,7 +1,7 @@
 // 한 대전의 세 진영이 하나의 시계와 전장, 상자, 투사체 목록을 공유한다.
 import { Match } from './match.js';
 import { TriangleBattle } from './triangle-battle.js';
-import { CHEST_WAIT, RACES } from './data.js';
+import { CHEST_WAIT, RACES, CRUMBLE_FROM, CRUMBLE_TIME } from './data.js';
 
 export class TriangleMatch extends Match {
   constructor(seed, races) {
@@ -12,6 +12,7 @@ export class TriangleMatch extends Match {
     super(seed, races);
     this.players = [0, 1, 2];
     this.battle = new TriangleBattle();
+    this.battle.forts = this.sides;
     this.battle.events = [];
     this.battle.raises = races.map(race => Boolean(RACES[race].raises));
     this.alive = this.battle.alive;
@@ -62,11 +63,16 @@ export class TriangleMatch extends Match {
   resolve() {
     const active = this.players.filter(p => this.alive[p]);
     let survived = active.filter(p => !this.leaving.has(p) && this.sides[p].hp > 0);
-    if (!survived.length) {
+    const timeout = this.tick >= CRUMBLE_FROM + CRUMBLE_TIME;
+    if (!survived.length || timeout) {
       const walls = this.sides.map(side => side.walls.reduce((sum, hp) => sum + hp, 0));
       active.sort((a, b) => Number(this.leaving.has(a)) - Number(this.leaving.has(b)) ||
-        this.sides[b].hp - this.sides[a].hp || walls[b] - walls[a] ||
+        this.sides[b].hp - this.sides[a].hp || this.sides[b].guardianHp - this.sides[a].guardianHp || walls[b] - walls[a] ||
         this.battle.counts[b] - this.battle.counts[a] || a - b);
+      if (timeout && survived.length) {
+        this.winner = active.find(p => survived.includes(p));
+        return;
+      }
       survived = [active[0]];
     }
     for (const p of active) {
@@ -106,7 +112,7 @@ export class TriangleMatch extends Match {
 
     this.battle.step(this.tick, this.sides.map(me => me.walls));
     for (const side of this.players) if (this.alive[side]) this.wreck(this.sides[side], side);
-    if (this.sides.some((me, p) => this.alive[p] && me.hp <= 0)) this.resolve();
+    if (this.tick >= CRUMBLE_FROM + CRUMBLE_TIME || this.sides.some((me, p) => this.alive[p] && me.hp <= 0)) this.resolve();
     if (this.winner < 0) this.offerChest();
   }
 }
@@ -125,7 +131,7 @@ function triangleView(trio, player, enemy) {
     frontReach: reach,
   });
   Object.defineProperty(view, 'winner', {
-    get: () => trio.winner === player ? 0 : !trio.alive[player] ? 1 : -1,
+    get: () => trio.winner === player ? 0 : trio.winner >= 0 || !trio.alive[player] ? 1 : -1,
   });
   Object.defineProperties(view.battle, {
     counts: { get: () => players.map(p => battle.counts[p]) },

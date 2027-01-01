@@ -1,32 +1,40 @@
 // 게임 수치. 균형을 맞출 때는 이 파일만 고치면 된다.
 
+import { FIELD_MODEL_SIZE } from './field-size.js';
+import { AIR_ROSTERS } from './air.js';
+import { unitMatchup } from './matchups.js';
 import { BRAWLERS } from './brawlers.js';
 import { SHOOTERS } from './shooters.js';
 import { SUPPORT } from './support.js';
 
 export const TICK_RATE = 20; // 규칙을 1초에 몇 번 계산하는지
+export const STEALTH_DELAY = 3 * TICK_RATE;
+export const DETECTION_RANGE = 10;
+const DETECTOR_MODELS = new Set(['bat', 'drone', 'falcon', 'plantUnit3', 'monsterUnit3', 'alienUnit3', 'deepUnit3', 'dragonUnit6']);
 export const UNIT_LIFETIME = 45 * TICK_RATE; // 유닛이 실제로 전장에 나온 순간부터 계산한다
 export const SPAWN_EVERY = 20 * TICK_RATE; // 개인전 출전 간격
 export const TEAM_TURN_TICKS = 10 * TICK_RATE; // 팀전에서 양쪽 한 명씩 교대하는 간격
-export const COLUMN_DELAY = TICK_RATE / 2; // 앞 열에서 뒤 열까지 한 칸마다 0.5초
+export const COLUMN_DELAY = TICK_RATE * 0.4; // 16열의 마지막도 첫 열에서 6초 후에 출전
 export const FIRST_SPAWN = 12 * TICK_RATE; // 첫 유닛이 나오는 때
 
 // 전장. x는 좌우, y는 앞뒤이고 가운데가 (0, 0)이다. 왼쪽이 0번 진영, 오른쪽이 1번 진영이다.
 // 유닛은 자기 쪽 끝에서 들어와 우리 탑과 성벽을 지나 나아간다. 상대의 성벽은 무너뜨려야 지나가고, 탑이 먼저 무너지는 쪽이 진다.
-export const EDGE = 135; // 가운데에서 전장의 좌우 끝까지. 화면보다 넓어서 좌우로 옮겨 가며 본다
+export const EDGE = 162; // 가운데에서 전장의 좌우 끝까지. 화면보다 넓어서 좌우로 옮겨 가며 본다
 export const WALL = EDGE / 3; // 가운데에서 성벽까지. 전장을 셋으로 나눈 자리에 선다
 export const WALL_THICK = 0.6; // 성벽의 한가운데에서 면까지. 상대의 모든 유닛은 여기서 막힌다
 export const GATE_HALF = 2.9; // 길의 가운데에서 성문 옆 기둥까지. 우리 유닛은 이 사이로 성벽을 지난다
-export const TOWER_X = 104; // 가운데에서 탑의 한가운데까지. 탑은 성벽 뒤, 가운데 길에 있다
+export const TOWER_X = 124.8; // 가운데에서 탑의 한가운데까지. 탑은 성벽 뒤, 가운데 길에 있다
 export const TOWER_RADIUS = 3; // 땅으로 다니는 유닛은 이만큼을 돌아간다
-export const HALF_DEPTH = 31; // 가운데에서 앞뒤 끝까지
-export const WALK = 2.6; // 모든 유닛의 걸음에 곱하는 값. 전장을 넓히면 싸움터에 닿는 때가 너무 늦어지지 않게 올린다
+export const HALF_DEPTH = 37.2; // 가운데에서 앞뒤 끝까지
+export const WALK = 3.12; // 모든 유닛의 걸음에 곱하는 값. 전장을 넓히면 싸움터에 닿는 때가 너무 늦어지지 않게 올린다
 
 // 기지는 전장과 따로 떨어져 있고, 규칙은 칸 번호만 안다. 보이는 자리는 view/layout.js가 정한다.
-// 전장은 앞뒤로 다섯 길로 나뉜다. 건물의 줄이 유닛이 나갈 길을, 열이 나가는 차례를 정한다.
+// 전장은 앞뒤로 다섯 길로 나뉜다. 기지의 가로 두 줄이 한 길로 이어지고, 앞 열부터 출전한다.
 export const ROWS = 5; // 0번 줄은 맨 뒤(화면 위쪽) 길로 나간다
-export const COLS = 13; // 0번 열의 유닛이 가장 먼저 나간다
-export const CELLS = ROWS * COLS;
+export const ROWS_PER_LANE = 2;
+export const BASE_ROWS = ROWS * ROWS_PER_LANE;
+export const COLS = 16; // 0번 열의 유닛이 가장 먼저 나간다
+export const CELLS = BASE_ROWS * COLS;
 export const LANE_WIDTH = (2 * HALF_DEPTH) / ROWS;
 
 // 길의 가운데. 성문은 길마다 하나씩 여기에 있다.
@@ -51,9 +59,11 @@ export const teamField = members => FIELD_SIZES[members];
 export const WALL_HP = 24000; // 길마다 따로 있는 성벽 한 토막. 한번 무너지면 다시 서지 않는다
 export const WALL_ATTACK = { atk: 20, range: 12, period: TICK_RATE }; // 성벽 한 구간의 자동 사격
 export const TOWER_HP = 80000;
+export const GUARDIAN_HP = 18000;
+export const GUARDIAN_ATTACK = { atk: 56, range: 12, period: 28 };
 export const TANK_RANGED_REDUCTION = 0.30; // 탱커가 원거리 유닛의 공격으로 받는 피해 감소율
-export const CRUMBLE_FROM = 12 * 60 * TICK_RATE; // 이때부터 두 탑이 저절로 조금씩 무너져서, 판이 끝없이 길어지지 않는다
-export const CRUMBLE_TIME = 5 * 60 * TICK_RATE; // 온전한 탑이 저절로 다 무너지기까지 걸리는 시간
+export const CRUMBLE_FROM = 12 * 60 * TICK_RATE; // 이때부터 수호자가 쓰러진 탑이 조금씩 무너진다
+export const CRUMBLE_TIME = 5 * 60 * TICK_RATE; // 이 시간이 지나면 남은 체력으로 판정한다
 export const SIEGE_RANGE = 12; // 성벽이나 탑에서 이만큼까지 다가온 유닛은 다른 유닛과 싸우면서도 함께 무너뜨린다
 export const SIEGE_SHARE = 0.5; // 그때 공격력 가운데 성벽이나 탑이 받는 비율
 export const FLYER_SIEGE = 0.5; // 나는 유닛이 탑에 주는 피해에 곱하는 값.
@@ -74,7 +84,7 @@ export const MINE = -1; // 이전 저장 파일의 광산 번호
 
 // 업그레이드. 진영의 모든 유닛이 바로 강해지고, 이미 전장에 나간 유닛도 함께 오른다. command('upgrade', 번호)의 번호는 이 차례다
 export const UPGRADES = ['공격력', '체력'];
-export const UPGRADE_COST = [40, 70, 100]; // 단계마다의 값. 둘을 따로 올린다
+export const UPGRADE_COST = [200, 400, 700]; // 단계마다의 값. 둘을 따로 올린다
 export const UPGRADE_POWER = [1, 1.25, 1.5, 1.75]; // 단계마다 공격력이나 체력에 곱하는 값
 
 // 폭탄. 밀리는 쪽이 한 판에 한 번 만회할 기회다. 우리 성벽이 한 토막이라도 뚫리면 쓸 수 있고,
@@ -93,6 +103,8 @@ export const CHEST_REACH = 3; // 상자에서 이만큼 안에 있어야 연다
 export const LEVEL_NAMES = ['1레벨', '2레벨', '3레벨', '전설'];
 
 export const UNITS_PER_BUILDING = [7, 5, 3, 1];
+export const BASIC_SHOOTER_COUNT = 3;
+export const BASIC_SHOOTER_ELITE_DAMAGE = 0.3; // 20골드 사수가 3티어 이상 유닛에 가하는 공격력 비율
 // 레벨마다 체력·공격력·방어력에 곱하는 값.
 export const LEVEL_POWER = [1, 1.2, 2, 3.5];
 // 종족마다 체력과 공격력에 곱하는 값: [1~3레벨, 전설]. 유닛 하나하나를 고치지 않고 종족끼리의 세기를 맞춘다.
@@ -124,7 +136,7 @@ export const RACES = {
   },
   machine: {
     name: '기계족',
-    rule: `붙여 놓은 건물끼리 연결됩니다. 옆 건물 하나마다 체력과 공격력이 ${LINK_BONUS * 100}% 오릅니다.`,
+    rule: `변이 맞닿은 건물 한 채마다 체력과 공격력이 ${LINK_BONUS * 100}% 오릅니다. 최대 4채까지 적용됩니다.`,
     raises: false,
     links: true,
     pays: false,
@@ -151,7 +163,7 @@ export const RACES = {
     bonus: { haste: 1.1 }, kinds: [],
   },
   deep: {
-    name: '심해족', rule: '밀물 · 한 줄에 서로 다른 역할을 배치하면 그 줄에서 출전한 유닛은 첫 피해를 50% 덜 받습니다.',
+    name: '심해족', rule: '밀물 · 같은 길에 서로 다른 역할을 배치하면 그 길에서 출전한 유닛은 첫 피해를 50% 덜 받습니다.',
     tide: true, kinds: [],
   },
   dragon: {
@@ -159,6 +171,9 @@ export const RACES = {
     kinds: [],
   },
 };
+
+// 격전 중에는 자주 물어뜯어 버티고, 적에게 닿지 못할 때는 낮아진 기본 체력이 약점이다.
+const ZOMBIE_BITE = { every: 1.1, lifesteal: 0.8 };
 
 // hp 체력, atk 공격력, armor 방어력, every 공격 간격(초), speed 1초에 걷는 거리, range 사거리,
 // splash 범위 공격 반지름, pierce 방어력 무시, lifesteal 준 피해 중 체력으로 되찾는 비율,
@@ -169,7 +184,7 @@ const ROSTER = {
     [
       { model: 'skeleton', name: '해골병사', building: '공동묘지', hint: '수로 밀어붙이는 기본 병사입니다.', hp: 78.5, atk: 12, every: 0.9, speed: 3.2, size: 0.95, wide: 0.95 },
       { model: 'archer', name: '해골궁수', building: '뼈 활터', hint: '멀리서 쏩니다. 내 배치판 왼쪽에 두면 좋습니다.', hp: 39.5, atk: 11.5, every: 1.3, speed: 2.9, range: 9, shot: 'arrow', size: 0.95, wide: 0.95 },
-      { model: 'zombie', role: '탱커', name: '좀비', building: '시체 구덩이', hint: '느리지만 오래 버팁니다. 내 배치판 오른쪽에 두면 좋습니다.', hp: 133, atk: 8, every: 1.4, speed: 2.5, size: 0.95, wide: 0.95 },
+      { model: 'zombie', role: '탱커', name: '좀비', building: '시체 구덩이', hint: '적에게 달라붙어야 오래 버팁니다. 배치판 오른쪽에 두면 먼저 출전합니다.', hp: 116, atk: 7, ...ZOMBIE_BITE, speed: 2.5, size: 0.95, wide: 0.95 },
       { model: 'bat', name: '흡혈박쥐', building: '박쥐 둥지', hint: '빠르게 날아가 피를 빱니다.', hp: 50, atk: 8.5, every: 0.6, speed: 4, lifesteal: 0.3, flying: true, size: 0.7, wide: 1 },
     ],
     [
@@ -230,7 +245,7 @@ const ROSTER = {
       { model: 'plantUnit0', name: '새싹병', building: '새싹 터', role: '딜러', hint: '빠르게 접근해 근접 공격을 합니다.', hp: 90, atk: 12, every: 1, speed: 3.2, size: 0.94, wide: 0.94 },
       { model: 'plantUnit1', name: '가시꽃', building: '가시 화단', role: '딜러', hint: '앞줄 뒤에서 거리를 두고 공격합니다.', hp: 44, atk: 12, every: 1.4, speed: 2.9, shot: 'arrow', range: 9, size: 0.93, wide: 0.93 },
       { model: 'plantUnit2', name: '껍질목', building: '나무 울타리', role: '탱커', hint: '높은 방어력으로 앞줄을 지킵니다.', hp: 141, atk: 7, every: 1.4, speed: 2.5, armor: 2, size: 1, wide: 1 },
-      { model: 'plantUnit3', name: '꿀꽃', building: '꿀샘', role: '힐러', hint: '공격할 때 주변 아군의 체력을 회복합니다.', hp: 52, atk: 6, every: 1.4, speed: 3, heal: 5, range: 4, shot: 'orb', size: 0.88, wide: 0.88 },
+      { model: 'plantUnit3', name: '꿀꽃', building: '꿀샘', flying: true, role: '힐러', hint: '꽃잎 날개로 날며 공격할 때 주변 아군을 치료합니다.', hp: 52, atk: 6, every: 1.4, speed: 3, heal: 5, range: 4, shot: 'orb', size: 0.88, wide: 0.88 },
     ],
     [
       { model: 'plantUnit4', name: '덩굴손', building: '덩굴 정원', role: '딜러', hint: '앞줄 뒤에서 거리를 두고 공격합니다.', hp: 86, atk: 20, every: 0.9, speed: 3.3, range: 2, size: 1.04, wide: 1.04 },
@@ -273,13 +288,13 @@ const ROSTER = {
       { model: 'alienUnit3', name: '의무봇', building: '회복 캡슐', role: '힐러', hint: '공격할 때 주변 아군의 체력을 회복합니다.', hp: 48, atk: 6, every: 1.4, speed: 3.2, heal: 5, range: 4, shot: 'orb', flying: true, size: 0.88, wide: 0.88 },
     ],
     [
-      { model: 'alienUnit4', name: '추적자', building: '추적 기지', role: '딜러', hint: '방어력을 무시해 중장갑 적에게 강합니다.', hp: 89, atk: 21, every: 0.9, speed: 3.6, pierce: true, size: 1.04, wide: 1.04 },
+      { model: 'alienUnit4', name: '추적자', building: '추적 기지', role: '딜러', hint: '방어력을 무시하며 거대한 적에게 강합니다.', hp: 89, atk: 21, every: 0.9, speed: 3.6, pierce: true, size: 1.04, wide: 1.04 },
       { model: 'alienUnit5', name: '정찰선', building: '우주 정거장', role: '딜러', hint: '공중에서 지상과 공중의 적을 사격합니다.', hp: 53, atk: 14, every: 1.3, speed: 3.6, flying: true, range: 6, shot: 'bolt', size: 1, wide: 1 },
       { model: 'alienUnit6', name: '중력포', building: '중력 연구소', role: '딜러', hint: '한 번에 주변 적까지 공격합니다.', hp: 48, atk: 15, every: 2.8, speed: 2.5, range: 10, shot: 'shell', splash: 1.9, size: 1.07, wide: 1.07 },
     ],
     [
       { model: 'alienUnit7', name: '강습병', building: '강습 기지', role: '탱커', hint: '높은 방어력으로 앞줄을 지킵니다.', hp: 120, atk: 28, every: 1.3, speed: 2.8, armor: 4, size: 1.2, wide: 1.2 },
-      { model: 'alienUnit8', name: '집정관', building: '의회', role: '딜러', hint: '방어력을 무시해 중장갑 적에게 강합니다.', hp: 47, atk: 30, every: 1.4, speed: 3, range: 7, pierce: true, shot: 'beam', size: 1.16, wide: 1.16 },
+      { model: 'alienUnit8', name: '집정관', building: '의회', role: '딜러', hint: '방어력을 무시하며 사령에게 강합니다.', hp: 47, atk: 30, every: 1.4, speed: 3, range: 7, pierce: true, shot: 'beam', size: 1.16, wide: 1.16 },
     ],
     [
       { model: 'alienUnit9', name: '모선', building: '궤도 조선소', role: '딜러', hint: '한 번에 주변 적까지 공격합니다.', hp: 64, atk: 42, every: 2.3, speed: 2.9, range: 9, shot: 'beam', splash: 2.3, flying: true, size: 1.35, wide: 1.35 },
@@ -289,7 +304,7 @@ const ROSTER = {
 
 const TRAITS = {
   ...BRAWLERS, ...SHOOTERS, ...SUPPORT,
-  zombie: { name: '굶주린 돌진', dash: 4, text: '물어뜯어 준 피해의 50%를 회복합니다.' },
+  zombie: { name: '굶주린 돌진', dash: 4, text: `${ZOMBIE_BITE.every}초마다 물어뜯어 준 피해의 ${Math.round(ZOMBIE_BITE.lifesteal * 100)}%를 회복합니다.` },
 };
 export const UNITS = [];
 
@@ -302,28 +317,44 @@ export function sellValue(kind) {
 }
 
 function addUnit(race, level, raw, racePower = RACE_POWER[race][level < 3 ? 0 : 1]) {
-  const { hp, atk, armor = 0, heal = 0, every, speed, wide, range = 0.5, splash = 0, ...rest } = raw;
+  const { hp, atk, armor = 0, heal = 0, every, speed, wide, size: modelSize = 1, range = 0.5, splash = 0, ...rest } = raw;
   const power = LEVEL_POWER[level];
+  const role = raw.role ?? (heal ? '힐러' : '딜러');
+  const basicDealer = raw.building && level === 0 && role === '딜러';
+  const basicShooter = Boolean(basicDealer && raw.shot);
+  // 작은 딜러는 전열에서도 덜 붐비도록 외형과 충돌 반경을 함께 줄인다.
+  const smallScale = basicDealer ? 0.84 : 1;
+  const footprint = level === 3 ? 3 : role === '탱커' ? 2 : 1;
+  const size = level === 3 ? Math.max(1.55, modelSize * 1.25)
+    : role === '탱커' ? Math.max(1.30, modelSize * 1.20)
+    : modelSize * smallScale;
   UNITS.push({
     pierce: false,
     lifesteal: 0,
     flying: false,
     shot: null,
-    role: heal ? '힐러' : '딜러',
     ...rest,
-    rangedReduction: raw.role === '탱커' ? TANK_RANGED_REDUCTION : 0,
+    ...unitMatchup(raw),
+    detection: DETECTOR_MODELS.has(raw.model) ? DETECTION_RANGE : 0,
+    stealthDelay: raw.assassin ? STEALTH_DELAY : 0,
+    role, footprint, size, basicShooter,
+    // 전투 중 무기를 휘두를 공간. 출입, 성벽 충돌, 원거리 공격의 거리 판정에는 기존 반경을 쓴다.
+    combatRadius: (raw.building ? FIELD_MODEL_SIZE[raw.model] : size) * 1.18,
+    squadSize: basicShooter ? BASIC_SHOOTER_COUNT : UNITS_PER_BUILDING[level],
+    rangedReduction: role === '탱커' ? TANK_RANGED_REDUCTION : 0,
     trait: raw.building ? TRAITS[raw.model] : undefined,
     race,
     level,
     hp: hp * power * racePower,
-    atk: atk * power * racePower,
+    // 20골드 사수만 조정한다. 원거리 힐러와 상위 등급은 기존 수치를 쓴다.
+    atk: atk * power * racePower * (basicShooter ? 0.615 : 1),
     armor: armor * power,
     heal: heal * power,
     period: Math.round(every * TICK_RATE),
     speed: (speed * WALK) / TICK_RATE,
-    range,
+    range: basicShooter ? range - 2 : range,
     splash,
-    radius: wide / 2,
+    radius: wide / 2 * smallScale,
   });
   return UNITS.length - 1;
 }
@@ -347,7 +378,7 @@ for (const [race, { skill, ...raw }] of Object.entries(ASSASSINS)) {
   const seconds = 6;
   TRAITS[model] = {
     name: skill, blink, cooldown: seconds * TICK_RATE,
-    text: `거리 ${blink} 이내의 지상 원거리 적에게 순간이동해 공격합니다. 재사용 ${seconds}초.`,
+    text: `거리 ${blink} 안의 지상 사수에게 순간이동합니다(재사용 ${seconds}초). 공격하면 은신이 풀리고 ${STEALTH_DELAY / TICK_RATE}초간 공격하지 않으면 다시 숨습니다.`,
   };
   RACES[race].kinds[1].push(addUnit(race, 1, {
     ...raw, model, assassin: true, size: 0.97, wide: 0.9, role: '딜러',
@@ -426,4 +457,18 @@ for (const [race, raw] of Object.entries(CASTER_ROSTER)) {
   RACES[race].kinds[2].push(addUnit(race, 2, {
     ...raw, caster: race, model: race + 'Caster', speed: 2.8, size: 1.09, wide: 1.12,
   }));
+}
+
+for (const [race, pair] of Object.entries(AIR_ROSTERS)) {
+  pair.forEach((raw, index) => {
+    const airOnly = index === 0;
+    const model = race + (airOnly ? 'Interceptor' : 'Wing');
+    const hint = airOnly ? '공중의 적만 요격합니다. 지상 유닛과 건물은 공격할 수 없습니다.'
+      : raw.splash ? '지상과 공중의 적을 공격하며 주변에도 피해를 줍니다.' : '상공에서 지상과 공중의 적을 모두 노립니다.';
+    TRAITS[model] = { name: airOnly ? '공중 요격' : '공중 지원', text: hint, retreat: airOnly ? 0.32 : 0.42 };
+    RACES[race].kinds[index + 1].push(addUnit(race, index + 1, {
+      ...raw, model, hint, airOnly, airWing: true, flying: true, speed: airOnly ? 4.1 : 3.15,
+      wide: airOnly ? 0.86 : 1.12, size: airOnly ? 0.92 : 1.12,
+    }));
+  });
 }

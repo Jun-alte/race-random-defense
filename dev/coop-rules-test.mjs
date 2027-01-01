@@ -9,7 +9,7 @@ import {
 } from '../src/rules/data.js';
 
 const players = [{ race: 'kingdom', n: '첫째' }, { race: 'deep', n: '둘째' }];
-const config = { size: 3, level: 2, ally: 'plant', enemies: ['dragon', 'alien', 'monster'] };
+const config = { size: 3, level: 2, ally: 'plant', enemies: ['machine', 'alien', 'monster'] };
 const unit = (arena, player) => RACES[arena.view(player).sides[0].race].kinds[0][0];
 const advance = (arena, ticks) => { for (let i = 0; i < ticks; i++) arena.step(); };
 
@@ -24,6 +24,7 @@ test('양 팀의 지정 종족을 보존하고 나머지 자리를 시드로 중
     assert.deepEqual(rosters[0].slice(0, 2), ['kingdom', 'deep']);
     assert.equal(rosters[1][1], 'undead');
     assert.equal(new Set(rosters.flat()).size, 6);
+    assert.ok(!rosters.flat().includes('dragon'));
     rolls.add(rosters.flat().join('/'));
   }
   assert.ok(rolls.size > 1);
@@ -77,6 +78,8 @@ for (const size of [2, 3]) {
       assert.equal(view.nextSeat, 2 % size);
       assert.equal(view.spawnAt - arena.tick, TEAM_TURN_TICKS);
     }
+    // 다른 길의 적과도 교전하므로 마지막 팀원 출전 전에 첫 부대가 전멸할 수 있다.
+    // 검증 시점의 생존자만 세지 않고 이 판에 실제로 출전한 종족을 모두 확인한다.
     advance(arena, (size - 2) * TEAM_TURN_TICKS + 7 * TICK_RATE);
     assert.equal(arena.winner, -1);
     for (const team of match.bases) for (const base of team) assert.ok(base.built >= 1);
@@ -86,6 +89,9 @@ for (const size of [2, 3]) {
       const races = new Set();
       for (let i = 0; i < field.top; i++) {
         if (field.id[i] && field.side[i] === side) races.add(UNITS[field.type[i]].race);
+      }
+      for (const event of field.events) {
+        if (event.kind === 'die' && event.side === side) races.add(UNITS[event.type].race);
       }
       assert.deepEqual(races, new Set(match.rosters[side]));
     }
@@ -106,6 +112,7 @@ test('Plan과 trial은 두 사람의 대기 명령을 각자의 사본에서만 
     assert.equal(view.command(1, 'hire'), false);
   }
   assert.deepEqual(match.save(), before);
+  match.bases[0][1].gold = 200;
   assert.ok(arena.command(1, 'upgrade', 0));
   assert.equal(match.sides[0].gold, START_GOLD);
   assert.equal(match.bases[0][1].upgrades[0], 1);
@@ -178,6 +185,7 @@ test('같은 시드와 명령으로 이탈 후에도 두 브라우저의 계산�
   }
   assert.deepEqual(clients[0].match.save(), clients[1].match.save());
   for (const arena of clients) {
+    arena.match.sides[1].guardianHp = 0;
     arena.match.battle.towerHurt[1] = arena.match.sides[1].hp;
     arena.step();
     assert.equal(arena.winner, 0);

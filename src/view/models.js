@@ -1,6 +1,8 @@
 // 게임에 나오는 모델 목록
 
 import { UNITS } from '../rules/data.js';
+import { GUARDIAN_MODELS, GUARDIANS } from './guardian.js';
+import { SKY_MODELS } from './units-air.js';
 import { CASTER_MODELS } from './units-mages.js';
 import { DEEP_MODELS } from './units-deep.js';
 import { DRAGON_MODELS } from './units-dragon.js';
@@ -49,7 +51,7 @@ export const MODEL_NAMES = {
 
 for (const race of Object.keys(MODEL_NAMES)) {
   if (ASSASSIN_MODELS[race + 'Assassin']) MODEL_NAMES[race].push(race + 'Assassin');
-  MODEL_NAMES[race].push(race + 'Caster');
+  MODEL_NAMES[race].push(GUARDIANS[race].model, race + 'Caster', race + 'Interceptor', race + 'Wing');
   MODEL_NAMES[race].push('mine-' + race, 'depot-' + race, 'yard-' + race, 'hall-' + race + '-0', 'hall-' + race + '-3');
 }
 
@@ -67,7 +69,7 @@ export function buildModel(name) {
     MINER_MODELS[gear[1]](shape, Number(gear[2] ?? 0), gear[3] === '-loaded', gear[3] === '-mining');
     return shape.finish();
   }
-  const build = CASTER_MODELS[name] ?? DEEP_MODELS[name] ?? DRAGON_MODELS[name] ?? ASSASSIN_MODELS[name] ?? SITE_MODELS[name] ?? UNDEAD_MODELS[name] ?? MACHINE_MODELS[name] ?? KINGDOM_MODELS[name] ?? GROVE_MODELS[name] ?? FRONTIER_MODELS[name];
+  const build = GUARDIAN_MODELS[name] ?? SKY_MODELS[name] ?? CASTER_MODELS[name] ?? DEEP_MODELS[name] ?? DRAGON_MODELS[name] ?? ASSASSIN_MODELS[name] ?? SITE_MODELS[name] ?? UNDEAD_MODELS[name] ?? MACHINE_MODELS[name] ?? KINGDOM_MODELS[name] ?? GROVE_MODELS[name] ?? FRONTIER_MODELS[name];
   if (build) build(shape);
   else person(shape, { skin: 0xd8d0c0, cloth: 0x8a8f98 }); // 아직 없는 모델은 기본 몸으로 대신한다
   return shape.finish();

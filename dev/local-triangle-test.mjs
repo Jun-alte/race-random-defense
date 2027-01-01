@@ -25,9 +25,11 @@ for (const [level, { name }] of BOT_LEVELS.entries()) {
     assert.deepEqual(reports.map(r => r.label), ['나 · 왕국군', 'AI 1 · 심해족', 'AI 2 · 용족']);
     for (const p of [1, 2]) {
       assert.ok(trio.sides[p].built > 0 && trio.sides[p].workers.length > 2);
-      assert.ok(game.story.slain[p] > 0);
       assert.ok(Object.values(reports[p].damage).some(d => d.units > 0));
     }
+    // 대열이 퍼져서 첫 처치 시점은 달라져도 두 번째 출전 전에는 양쪽 모두 처치한다.
+    assert.equal(step(game, 120), 120);
+    for (const p of [1, 2]) assert.ok(game.story.slain[p] > 0);
   });
 }
 

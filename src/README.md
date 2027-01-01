@@ -21,11 +21,13 @@
 - 규칙의 (x, y)는 화면의 (x, 0, z = y)다. 위는 +y, 카메라는 +z 쪽 위에서 내려다본다.
 - 일반 전장의 0번 진영은 왼쪽, 1번 진영은 오른쪽이다. 내가 1번 진영이면 좌우를 뒤집어(x → −x) 보여 준다. 그래서 내 기지는 늘 왼쪽에 파란색으로 보인다.
 - **기지와 전장은 별도 화면이다.** camera.view는 home(내 배치), foe(상대 기지), battle(전투) 중 하나다. 기지는 높이 BASE_HEIGHT, 전장은 높이 0에 있다.
-  - 일반 전장의 크기는 270 × 62다. x는 ±135(`EDGE`), y는 ±31(`HALF_DEPTH`)이다. 앞뒤로 다섯 길(`laneY(row)`, 너비 `LANE_WIDTH`)로 나뉜다. 유닛은 자기 쪽 끝(x = ±`EDGE`)에서 들어와 우리 탑과 성벽을 지나 나아간다.
-  - 성벽: 전장을 셋으로 나눈 자리(x = ±45, `WALL`)에 길마다 한 토막씩 선다. 체력도 토막마다 따로 있고(`match.sides[side].walls[row]`) 한번 무너지면 다시 서지 않는다. 성문은 늘 열려 있어서 우리 유닛은 길의 가운데에서 ±`GATE_HALF` 사이로 지나가고, 상대의 모든 유닛은 토막을 무너뜨려야 지나간다.
-  - 탑: 성벽 뒤, 가운데 길(x = ±104, `TOWER_X`, y = 0)에 있고 스스로 쏜다. 체력은 `match.sides[side].hp`이고 먼저 무너지는 쪽이 진다.
-  - 3인 전장은 `rules/triangle-map.js`에서 정의한다. 가로 92(`TRI_X`의 2배), 세로 60(`TRI_Z`의 2배)이고 세 탑(`TRI_BASES`)은 중앙에서 반경 28에 정삼각형으로 놓인다. `triWall(side, row)`는 탑에서 중앙으로 9만큼 나아간 곳에 4 간격으로 다섯 성벽 구간을 놓는다.
-  - 기지: 진영마다 5줄 × 13열 = 65칸. 줄은 유닛이 나갈 길을(0번 줄 → 맨 뒤 길), 열은 나가는 차례를 정한다(가운데에 가까운 0번 열이 먼저).
+  - 일반 전장의 크기는 324 × 74.4다. x는 ±162(`EDGE`), y는 ±37.2(`HALF_DEPTH`)이다. 앞뒤로 다섯 길(`laneY(row)`, 너비 `LANE_WIDTH`)로 나뉜다. 유닛은 자기 쪽 끝(x = ±`EDGE`)에서 들어와 우리 탑과 성벽을 지나 나아간다.
+  - 성벽: 전장을 셋으로 나눈 자리(x = ±54, `WALL`)에 길마다 한 토막씩 선다. 체력도 토막마다 따로 있고(`match.sides[side].walls[row]`) 한번 무너지면 다시 서지 않는다. 성문은 늘 열려 있어서 우리 유닛은 길의 가운데에서 ±`GATE_HALF` 사이로 지나가고, 상대의 모든 유닛은 토막을 무너뜨려야 지나간다.
+  - 진영당 수호자 한 마리가 성벽과 탑 사이에 있다. `match.sides[side].guardianHp`가 0이 될 때까지 직접 공격, 주변 공성 피해, 자연 붕괴로부터 탑을 보호한다.
+  - 탑은 성벽 뒤, 가운데 길(x = ±124.8, `TOWER_X`, y = 0)에 있고 스스로 쏜다. 체력은 `match.sides[side].hp`이고 먼저 무너지는 쪽이 진다.
+  - 3인 전장은 `rules/triangle-map.js`에서 정의한다. 가로 110.4(`TRI_X`의 2배), 세로 72(`TRI_Z`의 2배)이고 세 탑(`TRI_BASES`)은 중앙에서 반경 33.6에 정삼각형으로 놓인다. `triWall(side, row)`는 탑에서 중앙으로 9만큼 나아간 곳에 4 간격으로 다섯 성벽 구간을 놓는다.
+  - 기지는 진영마다 10행 × 16열로 160칸이다. 두 행이 한 길로 이어진다. `buildingLane`이 건물 중심을 기준으로 길을 정하고 앞 열부터 0.4초 간격으로 출전한다.
+  - `rules/board.js`가 1×1 일반, 2×2 탱커, 3×3 전설의 면적과 충돌을 검사한다. `cells`에는 각 건물의 오른쪽 위 칸에만 객체를 둔다. 빈칸 판정은 `occupants`와 `fitsAt`으로 한다.
   - 규칙은 칸 번호만 안다. 칸이 보이는 자리 `cellX`, `cellY`, `cellAt`과 기지의 좌우 끝 `BASE_HALF`, 전장의 좌우 끝 `FIELD_HALF`는 `view/layout.js`에 있다.
 - **전장은 화면보다 넓다.** 기지와 언덕은 화면에 붙어 있고, 절벽(`CLIFF`) 앞에 있는 것만 좌우로 밀려 보인다. 민 만큼이 `camera.slide`(화면의 가운데에 온 전장의 x)다. 땅과 유닛을 옮기는 것은 렌더러의 셰이더(`SLIDE_GLSL`)와 `camera.ground`, `camera.toScreen`뿐이라, 장면과 규칙은 얼마나 밀었는지 모른다. 전장이 다 들어올 만큼 납작한 창에서는 움직이지 않는다(`camera.reach`가 0).
 - 모델은 앞이 +z, 발바닥이 y = 0이다. 방향 angle은 `Math.atan2(dx, dz)`다.
@@ -109,11 +111,13 @@ scene.draw(match, camera, { time, part, ticks, look, me = 0, mineSound = null })
 
 - `match.sides[side].hp`는 탑의 체력이다. 0이 되면 진다. `match.sides[side].walls[row]`는 길마다 있는 성벽 토막의 체력이고, 0이 되면 무너져서 다시 서지 않는다.
 - 지상과 공중 유닛 모두 아군 성문이나 무너진 구간으로만 통과한다. 공중에 떠 있는 유닛은 탑에 절반의 피해를 준다.
-- 근접 공격은 지상만, 원거리 공격은 지상과 공중 모두를 노린다. 살아 있는 각 성벽 구간은 WALL_ATTACK 설정에 따라 1초마다 적 하나를 공격한다.
+- 근접은 지상만, 요격기는 공중만, 다른 원거리는 지상과 공중 모두를 노린다. 암살자의 은신과 공중 탐지 범위는 진영별로 판정한다. 살아 있는 각 성벽 구간은 WALL_ATTACK 설정에 따라 1초마다 적 하나를 공격한다.
 - `CRUMBLE_FROM`부터 각 탑이 저절로 조금씩 무너져서, 판이 끝없이 길어지지 않는다.
 - 장면은 성벽과 탑의 모습을 사건이 아니라 체력을 보고 정한다. 그래서 저장한 판을 되살려도 제대로 보인다.
 
-건물 한 채의 출전 인원은 `UNITS_PER_BUILDING`에서 정한다. 1레벨부터 전설까지 차례로 7명, 5명, 3명, 1명이다. 건설 비용은 `BUILD_COST`에서 같은 순서로 20골드, 70골드, 190골드, 400골드로 정한다.
+건물 한 채의 실제 출전 인원은 `UNITS[kind].squadSize`에서 읽는다. `UNITS_PER_BUILDING`의 기본값은 1레벨부터 전설까지 7명, 5명, 3명, 1명이다. 20골드 원거리 딜러만 `BASIC_SHOOTER_COUNT`를 적용해 3명이다. 이 유닛이 3티어 이상을 공격하면 상성 보너스를 더한 뒤 `BASIC_SHOOTER_ELITE_DAMAGE`를 곱하고 방어력을 적용한다. 건설 비용은 `BUILD_COST`에서 같은 순서로 20골드, 70골드, 190골드, 400골드로 정한다.
+
+20골드 사수 조합은 `node dev/shooter-balance.mjs`로 점검한다. 양쪽이 2티어를 연 상태에서 건설비를 280골드로 맞춘다. 같은 종족의 사수 14채와 전열 2채·사수 5채·암살자 2채가 한 차례 출전한 뒤 27초 시점의 생존자 수를 비교한다. 8종족이 좌우를 바꿔 모두 16회 진행한다.
 
 ### 업그레이드, 폭탄, 골드 상자
 
@@ -131,7 +135,7 @@ scene.draw(match, camera, { time, part, ticks, look, me = 0, mineSound = null })
 | 식물족 | `bonus.hp` | 체력 +12% |
 | 몬스터족 | `bonus.atk` | 공격력 +10% |
 | 외계인족 | `bonus.haste` | 이동·공격 속도 +10% |
-| 심해족 | `tide` | 한 줄에 역할이 둘 이상이면 `match.power()`가 `tide: true`를 돌려준다. 출전한 유닛이 처음 피해를 받을 때 `battle.tide[i]`를 소진하고 피해를 50% 줄인다. |
+| 심해족 | `tide` | 같은 길에 역할이 둘 이상이면 `match.power()`가 `tide: true`를 돌려준다. 출전한 유닛이 처음 피해를 받을 때 `battle.tide[i]`를 소진하고 피해를 50% 줄인다. |
 | 용족 | 유닛의 `landing` | 비룡과 흑룡은 진군 중 비행하다가 전투 시 착지한다. `battle.airborne[i]`가 0이면 근접 공격을 받는다. |
 
 종족별 보정은 `data.js`의 `RACE_POWER`로 맞춘다. 체력과 공격력에 함께 곱하며, 1~3레벨과 전설에 별도 값을 쓴다. 변경 전후를 비교할 때는 `dev/rules.html`에서 같은 시작값으로 양 진영을 바꿔 가며 보통(`#test=match,both=1`)과 어려움(`#test=match,la=2,lb=2,both=1`)을 모두 시험한다. 마지막에는 별도 시작값으로 확인한다.
@@ -223,7 +227,7 @@ RULES_VERSION               // version.js. 규칙의 숫자로 만든 값이다.
 
 ### Sound (`view/sound.js`)
 
-`view/attacks.js`의 `UNIT_ATTACKS`와 `view/foley.js`의 `FOLEY`가 모델 이름별로 96종의 공격음을 정의한다. `dev/attacks.html`을 `dev/out/attacks.html`로 빌드해 열면 무음과 클리핑을 검사한다. 유닛 이름을 누르면 `sound.previewAttack(model)`로 해당 공격음만 들을 수 있다.
+`view/attacks.js`의 `UNIT_ATTACKS`와 `view/foley.js`의 `FOLEY`가 모델 이름별로 112종의 공격음을 정의한다. `dev/attacks.html`을 `dev/out/attacks.html`로 빌드해 열면 무음과 클리핑을 검사한다. 유닛 이름을 누르면 `sound.previewAttack(model)`로 해당 공격음만 들을 수 있다.
 
 ```js
 new Sound()                 // 소리는 아직 나지 않는다

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TriangleBattle } from '../src/rules/triangle-battle.js';
-import { TRI_BASES, TRI_BOMB_RADIUS, triPoint } from '../src/rules/triangle-map.js';
+import { TRI_BASES, TRI_BOMB_RADIUS, TRI_X, TRI_Z, triPoint } from '../src/rules/triangle-map.js';
 import { RISE_EVERY, RISEN, ROWS, TOWER, UNITS, WALL_HP, WALL_THICK } from '../src/rules/data.js';
 
 const field = () => {
@@ -170,13 +170,13 @@ test('중앙 상자의 동률, 반경 폭탄, 탈락 진영의 병력 및 탄환
   assert.equal(b.spawn(air, 0, 1, 2), -1);
 });
 
-test('96종 동시 전투의 좌표와 저장 후 재생이 결정적이다', () => {
+test('112종 동시 전투의 좌표와 저장 후 재생이 결정적이다', () => {
   const b = field(), walls = fort();
   for (let i = 0; i < UNITS.length; i++) {
     if (!UNITS[i].building) continue;
     b.enter(i, i % 3, i % 5, 1);
   }
-  assert.equal(b.top, 96);
+  assert.equal(b.top, 112);
   for (let tick = 1; tick <= 45; tick++) b.step(tick, walls);
   const restored = field();
   restored.load(b.save(), n => n);
@@ -184,7 +184,9 @@ test('96종 동시 전투의 좌표와 저장 후 재생이 결정적이다', ()
     b.step(tick, walls);
     restored.step(tick, walls);
     for (let i = 0; i < b.top; i++) {
-      if (b.id[i]) assert.ok(Math.abs(b.x[i]) <= 40 && Math.abs(b.y[i]) <= 25);
+      if (!b.id[i]) continue;
+      const r = UNITS[b.type[i]].radius;
+      assert.ok(Math.abs(b.x[i]) <= TRI_X - r + 1e-5 && Math.abs(b.y[i]) <= TRI_Z - r + 1e-5);
     }
   }
   assert.deepEqual(restored.save(), b.save());

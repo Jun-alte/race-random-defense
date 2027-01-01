@@ -1,10 +1,11 @@
 // 한 판의 진행: 골드, 건물 짓기, 광산, 승패
 
+import { adjacentBuildings, buildingLane, fitsAt, footprintCells, moveTargets, occupants, restoreBoard, spanOf } from './board.js';
 import { Battle, PLAIN } from './battle.js';
 import {
-  BOMB_HP, BUILD_COST, CELLS, CHEST_EVERY, CHEST_FIRST, CHEST_GOLD, CHEST_WAIT, COLS, CRUMBLE_FROM, CRUMBLE_TIME, DUEL_FIELD, EDGE,
+  BASE_ROWS, BOMB_HP, BUILD_COST, CELLS, CHEST_EVERY, CHEST_FIRST, CHEST_GOLD, CHEST_WAIT, COLS, CRUMBLE_FROM, CRUMBLE_TIME, DUEL_FIELD, EDGE,
   FIRST_SPAWN, LINK_BONUS, MINE, MINERS_PER_MINE, MINER_COST, MINER_PERIOD, MINE_UPGRADES, MINE_YIELD, START_WORKERS, MOST_PAY, RACES, RISEN, ROWS,
-  SPAWN_EVERY, COLUMN_DELAY, GOLD_PERIOD, BASE_INCOME, START_GOLD, TOWER, TOWER_HP, UNITS, UNITS_PER_BUILDING, UNITS_PER_GOLD, UPGRADES, UPGRADE_COST,
+  SPAWN_EVERY, COLUMN_DELAY, GOLD_PERIOD, BASE_INCOME, START_GOLD, TOWER, TOWER_HP, GUARDIAN_HP, UNITS, UNITS_PER_GOLD, UPGRADES, UPGRADE_COST,
   UPGRADE_POWER, WALL_HP, sellValue, TIER_COST, requiredTier,
 } from './data.js';
 import { Random } from './random.js';
@@ -16,22 +17,15 @@ const copySide = (me) => ({
   ...me, workers: [...me.workers], walls: [...me.walls], upgrades: [...me.upgrades], cells: me.cells.map((b) => b && { ...b }),
 });
 
-// 저장한 뒤에 기지의 열이 늘었으면, 건물을 같은 줄의 같은 열에 옮겨 놓는다
-function widen(cells, cols) {
-  const wide = new Array(CELLS).fill(null);
-  cells.forEach((b, c) => { wide[Math.floor(c / cols) * COLS + (c % cols)] = b; });
-  return wide;
-}
-
 // 0은 앞(화면 오른쪽, 열 번호 감소), 1은 뒤. 모든 줄이 움직일 수 있을 때만 허용한다.
 export function canShiftFormation(cells, direction, b = 0) {
   if ((direction !== 0 && direction !== 1) || b !== 0) return false;
-  const edge = direction === 0 ? 0 : COLS - 1;
   const step = direction === 0 ? -1 : 1;
   let occupied = false;
   for (let c = 0; c < cells.length; c++) {
     if (!cells[c] || cells[c].kind === MINE) continue;
-    if (c % COLS === edge || cells[c + step]?.kind === MINE) return false;
+    if (direction === 0 ? c % COLS === 0 : c % COLS + spanOf(cells[c].kind) >= COLS) return false;
+    if (footprintCells(cells[c].kind, c + step).some(t => cells[t]?.kind === MINE)) return false;
     occupied = true;
   }
   return occupied;
@@ -54,6 +48,7 @@ export class Match {
         tier: 0, // 첫 등급은 처음부터 건설할 수 있다.
         mineLevel: 0,
         workers: Array(START_WORKERS).fill(0), // 각 광부가 고용된 틱
+        guardianHp: GUARDIAN_HP,
         hp: TOWER_HP, // 탑의 체력. 0이 되면 진다
         walls: new Array(ROWS).fill(WALL_HP), // 길마다 있는 성벽 토막의 체력
         cells: new Array(CELLS).fill(null),
@@ -64,6 +59,7 @@ export class Match {
         kinds: new Random(random.int(2 ** 31)), // 컴퓨터의 건물 선택에 쓰는 난수
       };
     });
+    this.battle.forts = this.sides;
     this.chests = new Random(random.int(2 ** 31)); // 골드 상자가 나타날 길을 정한다
     this.chest = -1; // 상자가 놓인 길. 없으면 -1
     this.chestAt = CHEST_FIRST; // 상자가 없으면 다음 것이 나타나는 틱, 있으면 자물쇠가 풀리는 틱
@@ -76,7 +72,7 @@ export class Match {
     const me = this.sides[side];
     switch (action) {
       case 'build': { // a번 건물을 b칸에 짓는다
-        if (UNITS[a]?.race !== me.race || !UNITS[a].building || me.cells[b] !== null) return false;
+        if (!Number.isInteger(a) || UNITS[a]?.race !== me.race || !UNITS[a].building || !fitsAt(occupants(me.cells), a, b)) return false;
         if (requiredTier(a) > me.tier) return false;
         const cost = BUILD_COST[UNITS[a].level];
         if (me.gold < cost) return false;
@@ -87,6 +83,7 @@ export class Match {
       }
       case 'sell': {
         if (!Number.isInteger(a) || a < 0 || a >= CELLS) return false;
+        a = occupants(me.cells)[a];
         const building = me.cells[a];
         if (!building || building.kind === MINE || !UNITS[building.kind]?.building) return false;
         me.gold += sellValue(building.kind);
@@ -94,10 +91,13 @@ export class Match {
         me.built = Math.max(0, me.built - 1);
         break;
       }
-      case 'move': // a칸과 b칸을 맞바꾼다
-        if (!me.cells[a] || me.cells[b] === undefined || a === b) return false;
-        [me.cells[a], me.cells[b]] = [me.cells[b], me.cells[a]];
+      case 'move': {
+        const move = moveTargets(me.cells, occupants(me.cells), a, b);
+        if (!move) return false;
+        const { from, to } = move;
+        [me.cells[from], me.cells[to]] = [me.cells[to], me.cells[from]];
         break;
+      }
       case 'shift': {
         if (!Number.isInteger(side) || !me || !canShiftFormation(me.cells, a, b)) return false;
         // 이동 방향의 끝부터 옮겨 이웃 건물을 덮어쓰지 않는다. 출전 중인 대열과 대기 수는 그대로 둔다.
@@ -162,14 +162,12 @@ export class Match {
     return !bombed && (walls.some((rest) => rest <= 0) || hp < BOMB_HP);
   }
 
-  // 위아래와 양옆에 붙은 건물 수. 광산은 세지 않는다.
-  neighbors(side, cell) {
+  // 기존의 최대 연결 보너스(+40%)는 큰 건물에도 동일하다.
+  neighbors(side, cell, kind, at) {
     const { cells } = this.sides[side];
-    const col = cell % COLS;
-    const beside = [cell - COLS, cell + COLS];
-    if (col > 0) beside.push(cell - 1);
-    if (col < COLS - 1) beside.push(cell + 1);
-    return beside.filter((c) => cells[c] && cells[c].kind !== MINE).length;
+    at ??= occupants(cells);
+    if (kind === undefined && at[cell] >= 0) cell = at[cell];
+    return Math.min(4, adjacentBuildings(cells, at, cell, kind ?? cells[cell]?.kind).size);
   }
 
   // 이 칸의 건물에서 나오는 유닛이 더 받는 힘
@@ -177,11 +175,11 @@ export class Match {
     const { race } = this.sides[side];
     if (RACES[race].tide) {
       const cells = this.sides[side].cells;
-      const first = cell - cell % COLS;
+      const lane = buildingLane(cell, cells[cell]?.kind);
       const role = UNITS[cells[cell]?.kind]?.role;
-      if (role) for (let c = first; c < first + COLS; c++) {
+      if (role) for (let c = 0; c < cells.length; c++) {
         const other = UNITS[cells[c]?.kind]?.role;
-        if (other && other !== role) return { ...PLAIN, tide: true };
+        if (other && other !== role && buildingLane(c, cells[c].kind) === lane) return { ...PLAIN, tide: true };
       }
     }
     if (RACES[race].links) {
@@ -211,7 +209,7 @@ export class Match {
     me.gold += this.musterBonus(side);
     me.cells.forEach((b, c) => {
       if (!b || b.kind === MINE) return;
-      b.queue = UNITS_PER_BUILDING[UNITS[b.kind].level];
+      b.queue = UNITS[b.kind].squadSize;
       b.launchCell = c;
     });
   }
@@ -247,7 +245,7 @@ export class Match {
     this.battle.step(this.tick, this.sides.map((me) => me.walls));
     this.sides.forEach((me, side) => this.wreck(me, side));
     this.offerChest();
-    if (this.sides.some((me) => me.hp <= 0)) this.winner = this.better();
+    if (this.tick >= CRUMBLE_FROM + CRUMBLE_TIME || this.sides.some((me) => me.hp <= 0)) this.winner = this.better();
   }
 
   // which번 업그레이드가 그 진영의 유닛에게 곱하는 값
@@ -274,7 +272,15 @@ export class Match {
 
   // 이번 틱에 받은 피해만큼 성벽과 탑이 무너진다
   wreck(me, side) {
-    const { wallHurt, towerHurt, events } = this.battle;
+    const { wallHurt, towerHurt, guardianHurt, guardianPosts, events } = this.battle;
+    // 수호자가 쓰러진 틱까지 보호한다. 초과 피해는 탑으로 넘어가지 않는다.
+    const protectedNow = me.guardianHp > 0;
+    if (protectedNow) {
+      towerHurt[side] = 0;
+      me.guardianHp = Math.max(0, me.guardianHp - guardianHurt[side]);
+      if (!me.guardianHp) events?.push({ kind: 'guardianDown', side, ...guardianPosts[side] });
+    }
+    guardianHurt[side] = 0;
     this.battle.damageLog?.wreck(side, me, wallHurt[side], towerHurt[side]);
     wallHurt[side].forEach((hurt, row) => {
       if (!hurt || me.walls[row] <= 0) return;
@@ -282,7 +288,7 @@ export class Match {
       if (!me.walls[row]) events?.push({ kind: 'breach', side, row });
     });
     wallHurt[side].fill(0);
-    me.hp -= towerHurt[side] + (this.tick > CRUMBLE_FROM ? TOWER_HP / CRUMBLE_TIME : 0);
+    if (!protectedNow) me.hp -= towerHurt[side] + (this.tick > CRUMBLE_FROM ? TOWER_HP / CRUMBLE_TIME : 0);
     towerHurt[side] = 0;
   }
 
@@ -290,7 +296,7 @@ export class Match {
   better() {
     const { sides: [left, right], battle: { counts } } = this;
     const rest = ({ walls }) => walls.reduce((sum, hp) => sum + hp, 0);
-    return (left.hp - right.hp || rest(left) - rest(right) || counts[0] - counts[1]) < 0 ? 1 : 0;
+    return (left.hp - right.hp || left.guardianHp - right.guardianHp || rest(left) - rest(right) || counts[0] - counts[1]) < 0 ? 1 : 0;
   }
 
   // 줄마다 정해진 길로 유닛을 내보낸다. 앞 열의 건물부터 차례로 나오고, 들어설 자리가 꽉 차면 안에서 기다린다.
@@ -303,7 +309,7 @@ export class Match {
       const slot = b.launchCell ?? c;
       if (elapsed < (slot % COLS) * COLUMN_DELAY) continue;
       room ??= this.battle.roomAtEdge(side);
-      const row = Math.floor(slot / COLS);
+      const row = buildingLane(slot, b.kind);
       if (room[row] <= 0) continue;
       const area = this.battle.enter(b.kind, side, row, b.queue, this.power(side, c), this.seat);
       if (!area) continue;
@@ -324,6 +330,7 @@ export class Match {
       edge: EDGE,
       halfDepth: battle.field.halfDepth,
       cols: COLS,
+      baseRows: BASE_ROWS,
       tick,
       round: this.round,
       spawnAt,
@@ -341,8 +348,12 @@ export class Match {
   static restore(saved, field = DUEL_FIELD) {
     try {
       const data = fromPlainArms(fromHands(updateRoster(fromTwoRaces(saved))));
-      if (data.shape !== SAVE_SHAPE || data.cols > COLS) return null;
-      if (data.sides.some(({ cells }) => cells.length !== ROWS * data.cols)) return null;
+      const rows = data.baseRows ?? ROWS;
+      if (data.shape !== SAVE_SHAPE || !Number.isInteger(data.cols) || data.cols <= 0 || data.cols > COLS
+        || (rows !== ROWS && rows !== BASE_ROWS)) return null;
+      if (data.sides.some(({ cells }) => cells.length !== rows * data.cols)) return null;
+      if (data.sides.some(({ guardianHp }) => guardianHp !== undefined &&
+          (!Number.isFinite(guardianHp) || guardianHp < 0 || guardianHp > GUARDIAN_HP))) return null;
       if (data.sides.some(({ tier }) => tier !== undefined && (!Number.isInteger(tier) || tier < 0 || tier > TIER_COST.length))) return null;
       if (data.sides.some(({ workers, mineLevel }) => !Number.isInteger(mineLevel) || !MINE_YIELD[mineLevel]
         || workers.length > MINERS_PER_MINE || workers.some((t) => !Number.isInteger(t) || t < 0 || t > data.tick))) return null;
@@ -367,18 +378,20 @@ export class Match {
         const { kinds, ...rest } = copySide(data.sides[side]);
         Object.assign(me, rest);
         me.hp *= TOWER_HP / data.towerHp;
+        // 이전 판에서 이미 공격받은 성에는 새 보호막을 씌우지 않는다.
+        if (rest.guardianHp === undefined) me.guardianHp = me.hp < TOWER_HP ? 0 : GUARDIAN_HP;
         me.walls = me.walls.map((hp) => hp * (WALL_HP / data.wallHp));
         for (const b of me.cells) {
           if (!b) continue;
-          if (b.launchCell != null && (!Number.isInteger(b.launchCell) || b.launchCell < 0 || b.launchCell >= CELLS)) throw new Error('잘못된 출전 위치');
+          if (b.launchCell != null && (!Number.isInteger(b.launchCell) || b.launchCell < 0 || b.launchCell >= rows * data.cols)) throw new Error('잘못된 출전 위치');
           b.kind = renew(b.kind);
-          b.queue = Math.min(b.queue ?? 0, UNITS_PER_BUILDING[UNITS[b.kind].level]);
+          b.queue = Math.min(b.queue ?? 0, UNITS[b.kind].squadSize);
         }
         // 이전 판에서는 이미 보유한 최고 등급까지 열어 둔다.
         if (rest.tier === undefined) {
           me.tier = me.cells.reduce((tier, b) => b ? Math.max(tier, requiredTier(b.kind)) : tier, 0);
         }
-        me.cells = widen(me.cells, data.cols);
+        restoreBoard(me, data.cols, rows);
         me.kinds.state = kinds;
       });
       return match;

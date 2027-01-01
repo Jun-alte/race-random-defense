@@ -1,6 +1,7 @@
 // Node 24에서 node --test dev/arena-test.mjs 로 실행한다. 외부 서버와 통신하지 않는다.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { CELLS } from '../src/rules/data.js';
 import { arena } from '../server/arena.mjs';
 import { localDB } from './local-db.mjs';
 
@@ -163,6 +164,16 @@ test('3인 대전에서 일시 단절은 복귀하고 만료된 좌석은 퇴장
   const left = await send('sync', 1, { after: gone.events[0].id, inputs: [hire(1)] });
   assert.equal(left.events.length, 1);
   assert.equal(left.events[0].seat, p[1].n);
+});
+
+test('확장된 배치판의 마지막 칸 명령도 서버가 양쪽에 전달한다', async t => {
+  const { send, triple } = setup(t);
+  await triple();
+  const input = { seq: 1, action: 'build', a: 1, b: CELLS - 1 };
+  const { events } = await send('sync', 0, { inputs: [input] });
+  assert.equal(events[0].b, CELLS - 1);
+  assert.deepEqual((await send('sync', 1)).events, events);
+  assert.ok((await send('sync', 0, { inputs: [{ ...input, seq: 2, b: CELLS }] })).error);
 });
 
 test('256개를 넘긴 명령도 마지막으로 받은 번호부터 누락 없이 이어진다', async t => {

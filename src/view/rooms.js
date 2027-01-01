@@ -1,3 +1,4 @@
+import { PLAYABLE_RACES, canPickRace } from '../rules/picks.js';
 import { arenaRequest, ArenaGame } from '../net/arena.js';
 import { RACES, TEAM_TURN_TICKS, TICK_RATE, TOWER_HP, UNIT_LIFETIME } from '../rules/data.js';
 import { BOT_LEVELS } from '../rules/bot.js';
@@ -38,17 +39,23 @@ export function roomMenu(start, hud) {
   for (const [name, data] of Object.entries(RACES)) {
     const item = button(data.name, () => select(name));
     item.dataset.race = name;
+    if (!canPickRace(name)) {
+      item.disabled = true;
+      item.textContent = data.name + ' 잠금';
+      item.title = '비행과 착지 방식을 조정하고 있습니다.';
+    }
     item.prepend(portrait(name));
     at.hallRaces.append(item);
   }
   for (const select of [at.coopAlly,...enemies]) {
     select.add(new Option('무작위',''));
-    for (const [r, data] of Object.entries(RACES)) select.add(new Option(data.name,r));
+    for (const r of PLAYABLE_RACES) select.add(new Option(RACES[r].name,r));
   }
   BOT_LEVELS.forEach((level,index)=>at.coopLevel.add(new Option(level.name,String(index))));
   at.coopLevel.value = '1';
 
   function select(name) {
+    if (!canPickRace(name)) return;
     race = name;
     for (const b of at.hallRaces.children) b.setAttribute('aria-pressed',String(name===b.dataset.race));
   }

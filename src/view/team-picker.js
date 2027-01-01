@@ -1,8 +1,10 @@
 // 혼자하기의 1대1, 3인 개인전, 팀전에서 AI의 종족을 고른다.
+import { PLAYABLE_RACES, canPickRace } from '../rules/picks.js';
 import { RACES, TEAM_TURN_TICKS, TICK_RATE, UNIT_LIFETIME } from '../rules/data.js';
 
-// 저장된 1~3은 팀당 인원이고, 4는 3인 개인전을 구분하는 값이다.
+// 저장된 1~3은 팀당 인원이고, 그 외 값은 별도 모드를 구분한다.
 export const SOLO_TRIANGLE_MODE = 4;
+const SANDBOX_MODE = 5;
 
 export class TeamPicker {
   constructor(size, onChange) {
@@ -21,31 +23,39 @@ export class TeamPicker {
     });
     for (const slot of [...this.slots, this.second]) {
       slot.add(new Option('무작위',''));
-      for(const [id,race] of Object.entries(RACES)) slot.add(new Option(race.name,id));
+      for (const id of PLAYABLE_RACES) slot.add(new Option(RACES[id].name, id));
     }
+  }
+
+  get sandbox() {
+    return this.size === SANDBOX_MODE;
+  }
+
+  get teamSize() {
+    return this.size === 2 || this.size === 3 ? this.size : 1;
   }
 
   show(online) {
     const triangle = !online && this.size === SOLO_TRIANGLE_MODE;
     this.controls.hidden = online;
-    this.options.hidden = online || triangle || this.size === 1;
+    this.options.hidden = online || this.teamSize === 1;
     if (!this.options.hidden) {
       const seconds = TEAM_TURN_TICKS / TICK_RATE;
       this.options.querySelector('p').textContent =
-        `내가 1번입니다. 양 팀이 한 명씩 ${seconds}초마다 교대하고, 내 차례는 ${seconds * this.size}초마다 돌아옵니다. 살아남은 유닛은 소환 후 최대 ${UNIT_LIFETIME / TICK_RATE}초간 함께 싸웁니다.`;
+        `내가 1번입니다. 양 팀이 한 명씩 ${seconds}초마다 교대하고, 내 차례는 ${seconds * this.teamSize}초마다 돌아옵니다. 살아남은 유닛은 소환 후 최대 ${UNIT_LIFETIME / TICK_RATE}초간 함께 싸웁니다.`;
     }
     this.opponents.classList.toggle('freeForAll', triangle);
     document.getElementById('botRace2Field').hidden = !triangle;
     document.getElementById('triangleNote').hidden = !triangle;
-    document.getElementById('rivalRaceLabel').textContent = triangle ? 'AI 1' : this.size === 1 ? '상대 종족' : '적군 1번';
+    document.getElementById('rivalRaceLabel').textContent = triangle ? 'AI 1' : this.teamSize === 1 ? '상대 종족' : '적군 1번';
     this.buttons.forEach(btn => btn.setAttribute('aria-pressed', String(Number(btn.dataset.format) === this.size)));
-    this.slots.forEach((slot, i) => slot.hidden = this.options.hidden || i % 2 >= this.size - 1);
+    this.slots.forEach((slot, i) => slot.hidden = this.options.hidden || i % 2 >= this.teamSize - 1);
   }
 
   restoreTriangle(races) {
     this.size = SOLO_TRIANGLE_MODE;
-    document.getElementById('botRace').value = races[1];
-    this.second.value = races[2];
+    document.getElementById('botRace').value = canPickRace(races[1]) ? races[1] : '';
+    this.second.value = canPickRace(races[2]) ? races[2] : '';
     this.show(false);
   }
 
@@ -53,14 +63,14 @@ export class TeamPicker {
     const triangle = this.size === SOLO_TRIANGLE_MODE;
     const teams = triangle ? [[race, enemy, this.second.value]] : [[race], [enemy]];
     if (!triangle) {
-      for (let side = 0; side < 2; side++) for (let k = 0; k < this.size - 1; k++) {
+      for (let side = 0; side < 2; side++) for (let k = 0; k < this.teamSize - 1; k++) {
         teams[side].push(this.slots[side * 2 + k].value);
       }
     }
     // 직접 고른 종족은 중복을 허용한다. 무작위로 고르는 자리는 나머지 종족에서 뽑는다.
     const used = new Set(teams.flat());
-    const pool = Object.keys(RACES).filter(id => !used.has(id));
-    const filled = teams.map(team => team.map(id => id || pool.splice(Math.floor(Math.random() * pool.length), 1)[0]));
+    const pool = PLAYABLE_RACES.filter(id => !used.has(id));
+    const filled = teams.map(team => team.map(id => canPickRace(id) ? id : pool.splice(Math.floor(Math.random() * pool.length), 1)[0]));
     return triangle ? filled[0] : filled;
   }
 

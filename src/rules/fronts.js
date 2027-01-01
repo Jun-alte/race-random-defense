@@ -1,7 +1,7 @@
 // 한 방 안에서 각 두 사람 사이의 전투는 동시에 진행된다. 플레이어 번호는
 // 끝까지 고정되고, 화면에 보일 때만 각 전선의 0번/1번 진영으로 바뀐다.
 import { Match } from './match.js';
-import { RACES, TOWER_HP } from './data.js';
+import { RACES, TOWER_HP, GUARDIAN_HP, CRUMBLE_FROM, CRUMBLE_TIME } from './data.js';
 
 class FrontMatch extends Match {
   constructor(seed, players, races, bases) {
@@ -31,7 +31,8 @@ class FrontMatch extends Match {
   // 공격으로 입은 피해만 합한다. 자연 붕괴는 한 전선에서만 반영한다.
   wreck(me, side) {
     const base = this.bases[side];
-    const hurt = this.battle.towerHurt[side];
+    const hurt = me.guardianHp > 0 ? 0 : this.battle.towerHurt[side];
+    base.guardianHurt += this.battle.guardianHurt[side];
     base.towerHurt += hurt; // 여러 전선이 동시에 때린 탑의 초과 피해를 비율대로 나눈다.
     super.wreck(me, side);
     if (base.hp === null) base.hp = me.hp;
@@ -50,7 +51,7 @@ export class Fronts {
     this.alive = races.map(() => true);
     this.hp = races.map(() => TOWER_HP);
     this.leaving = new Set();
-    this.bases = races.map(() => ({ hp: null, towerHurt: 0, gold: 0, breached: false, bonus: 0 }));
+    this.bases = races.map(() => ({ hp: null, towerHurt: 0, guardianHp: GUARDIAN_HP, guardianHurt: 0, gold: 0, breached: false, bonus: 0 }));
     this.views = races.map(() => []);
     this.matches = [];
     for (let p = 0; p < races.length; p++) {
@@ -104,6 +105,7 @@ export class Fronts {
     for (const base of this.bases) {
       base.hp = null;
       base.towerHurt = 0;
+      base.guardianHurt = 0;
       base.gold = 0;
     }
     for (const match of this.matches) {
@@ -125,19 +127,25 @@ export class Fronts {
       players.push(p);
       const base = this.bases[p];
       this.hp[p] = this.leaving.has(p) ? 0 : base.hp;
+      base.guardianHp = Math.max(0, base.guardianHp - base.guardianHurt);
       base.breached = false;
       base.bonus = 0;
       for (const view of this.views[p]) {
         if (!view || view.match.tick !== this.tick) continue;
         const me = view.match.sides[view.me];
         me.hp = this.hp[p];
+        if (me.guardianHp > 0 && !base.guardianHp) {
+          const { battle } = view.match;
+          battle.events.push({ kind: 'guardianDown', side: view.me, ...battle.guardianPosts[view.me] });
+        }
+        me.guardianHp = base.guardianHp;
         me.gold = base.gold;
       }
     }
 
     // 같은 틱에 전멸하면 1:1의 판정 기준을 남은 전선 전체에 적용한다.
     let survivors = players.filter(p => this.hp[p] > 0);
-    if (!survivors.length) {
+    if (!survivors.length || this.tick >= CRUMBLE_FROM + CRUMBLE_TIME) {
       const score = p => {
         let walls = 0;
         let units = 0;
@@ -149,7 +157,7 @@ export class Fronts {
         return { p, quit: Number(this.leaving.has(p)), hp: this.hp[p], walls, units };
       };
       const ranked = players.map(score).sort((a, b) =>
-        a.quit - b.quit || b.hp - a.hp || b.walls - a.walls || b.units - a.units || a.p - b.p);
+        a.quit - b.quit || b.hp - a.hp || this.bases[b.p].guardianHp - this.bases[a.p].guardianHp || b.walls - a.walls || b.units - a.units || a.p - b.p);
       survivors = [ranked[0].p];
     }
     for (const p of players) this.alive[p] = survivors.includes(p);

@@ -1,5 +1,5 @@
 // 공개 페이지에서 친구 한 명과 겨루는 초대장. 방을 만들거나 초대를 수락할 때만 연결한다.
-import { RACES } from '../rules/data.js';
+import { canPickRace } from '../rules/picks.js';
 import { RULES_VERSION } from '../rules/version.js';
 import { Duel } from './duel.js';
 
@@ -68,6 +68,7 @@ export class FriendLobby {
   }
 
   async seek(race) {
+    if (!canPickRace(race)) return;
     this.cancel();
     const session = {};
     this.active = session;
@@ -105,7 +106,7 @@ export class FriendLobby {
         channel.on('close', () => fail('상대가 방에서 나갔습니다.'));
         channel.on('data', data => {
           if (!current() || !channel.open) return;
-          if (data?.hello !== RULES_VERSION || !Object.hasOwn(RACES, data.race) ||
+          if (data?.hello !== RULES_VERSION || !canPickRace(data.race) ||
               typeof data.race !== 'string' || !Number.isInteger(data.seed) || (data.seed >>> 0) !== data.seed) {
             fail('서로 다른 게임 버전입니다. 두 사람 모두 새로고침해 주세요.');
             return;

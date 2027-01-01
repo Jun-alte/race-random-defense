@@ -18,7 +18,9 @@ test('모든 종족에서 탱커만 원거리 유닛의 공격을 덜 받는다'
     const t = b.spawn(i, 1, 0, 0);
     // 같은 공격력의 탑 사격에도 기존 방어력과 고유 특성은 적용된다.
     const baseline = b.hit(t, TOWER, 100, 0);
-    close(b.hit(t, kind('archer'), 100, 0), baseline * (tank ? received : 1));
+    close(b.hit(t, kind('alienUnit9'), 100, 0), baseline * (tank ? received : 1));
+    const basic = unit.level >= 2 ? b.hit(t, TOWER, 30, 0) : baseline;
+    close(b.hit(t, kind('archer'), 100, 0), basic * (tank ? received : 1));
   }
   for (const race of Object.values(RACES)) {
     assert.ok(race.kinds.flat().some(i => UNITS[i].role === '탱커'), race.name);

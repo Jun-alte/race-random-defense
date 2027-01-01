@@ -17,11 +17,12 @@
 //   #test=speed,seed=1         한 판을 하면서 match.step()이 걸리는 시간
 //   #test=map,seed=1,at=2-5-9  몇 분째에 유닛이 어떻게 퍼져 있는지 위에서 본 그림
 
+import { buildingLane } from '../src/rules/board.js';
 import { Plan } from '../src/game.js';
 import { Battle } from '../src/rules/battle.js';
 import { BOT_LEVELS, Bot } from '../src/rules/bot.js';
 import {
-  BUILD_COST, TIER_COST, requiredTier, COLS, EDGE, HALF_DEPTH, LANE_WIDTH, LEVEL_NAMES, LEVEL_POWER, MINE, RACES, SPAWN_EVERY, TICK_RATE, TOWER_HP,
+  BUILD_COST, TIER_COST, requiredTier, COLS, COLUMN_DELAY, ROWS, ROWS_PER_LANE, EDGE, HALF_DEPTH, LANE_WIDTH, LEVEL_NAMES, LEVEL_POWER, MINE, RACES, SPAWN_EVERY, TICK_RATE, TOWER_HP,
   TOWER_RADIUS, TOWER_X, UNITS, UNITS_PER_BUILDING, WALL, laneY,
 } from '../src/rules/data.js';
 import { Match } from '../src/rules/match.js';
@@ -131,9 +132,9 @@ class StubbornBot extends Bot {
     return super.wanted();
   }
 
-  rate(cell, amount) {
-    if (this.plan !== 'row') return super.rate(cell, amount);
-    return -4 * Math.abs(Math.floor(cell / COLS) - (ROWS - 1) / 2);
+  rate(cell, amount, kind, at) {
+    if (this.plan !== 'row') return super.rate(cell, amount, kind, at);
+    return -4 * Math.abs(buildingLane(cell, kind) - (ROWS - 1) / 2);
   }
 }
 
@@ -225,7 +226,7 @@ function averageLinks(match, side) {
   match.sides[side].cells.forEach((b, c) => {
     if (!b || b.kind === MINE) return;
     const { level } = UNITS[b.kind];
-    const weight = UNITS_PER_BUILDING[level] * LEVEL_POWER[level];
+    const weight = UNITS[b.kind].squadSize * LEVEL_POWER[level];
     total += weight;
     linked += weight * match.neighbors(side, c);
   });
@@ -371,7 +372,7 @@ function siege(boards, seed, waves = 4) {
 // 같은 레벨 건물 a와 b를 견준다. pure는 둘만 싸울 때, mixed는 그 레벨 건물이 하나씩 다 있는 판에 a나 b를 더했을 때다.
 function compare(level, a, b, n, seed = 1) {
   const extra = level === 0 ? 4 : 2;
-  const size = UNITS_PER_BUILDING[level] * (level === 0 ? 4 : 1);
+  const size = type => UNITS[type].squadSize * (level === 0 ? 4 : 1);
   const mixed = [];
   for (let k = 0; k < n; k++) {
     const random = new Random(seed + k);
@@ -384,7 +385,7 @@ function compare(level, a, b, n, seed = 1) {
     mixed.push(siege([withA, withB], seed + k), -siege([withB, withA], seed + k));
   }
   return {
-    pure: contest([[a, size]], [[b, size]], n),
+    pure: contest([[a, size(a)]], [[b, size(b)]], n),
     mixed: { win: mean(mixed.map((r) => (r > 0 ? 1 : 0))), left: mean(mixed) },
   };
 }
@@ -445,9 +446,9 @@ function testTune() {
 // 새 유닛 하나를 기준 종족의 유닛들과 견준다. pure는 하나씩 둘만 싸울 때, mixed는 기준 유닛이 하나씩 다 있는 판에
 // 새 유닛을 더한 쪽과 기준 유닛을 더한 쪽이 싸울 때다. 승률과 우세를 돌려준다.
 function rateUnit(level, kind, refs, seed, times) {
-  const size = UNITS_PER_BUILDING[level] * (level === 0 ? 4 : 1);
+  const size = type => UNITS[type].squadSize * (level === 0 ? 4 : 1);
   const extra = level === 0 ? 4 : 2;
-  const pure = refs.map((ref) => contest([[kind, size]], [[ref, size]], 1).left);
+  const pure = refs.map((ref) => contest([[kind, size(kind)]], [[ref, size(ref)]], 1).left);
   const mixed = [];
   for (let k = 0; k < times; k++) {
     const random = new Random(seed * 100 + k);
@@ -589,7 +590,8 @@ function testRoster() {
     for (const role of ['탱커', '딜러', '힐러']) requireRule(list.some((k) => UNITS[k].role === role));
     match.sides[0].gold = 10000;
     unlockAll(match, 0);
-    list.forEach((kind, cell) => {
+    list.forEach((kind, index) => {
+      const cell = 3 * (Math.floor(index / 4) * COLS + index % 4);
       requireRule(match.command(0, 'build', kind, cell));
       requireRule(Boolean(UNITS[kind].heal) === (UNITS[kind].role === '힐러'));
       if (!UNITS[kind].heal) return;
@@ -603,7 +605,7 @@ function testRoster() {
       b.settle(1);
       requireRule(b.hp[friend] > 10 && b.hp[enemy] === 10);
     });
-    for (const cell of [list.length, list.length + 1]) requireRule(match.command(0, 'build', list[0], cell));
+    for (const cell of [list.length, list.length + 2]) requireRule(match.command(0, 'build', list[0], cell));
     requireRule(!match.command(0, 'merge', 0));
     requireRule(match.command(0, 'move', 0, list.length));
     requireRule(match.sides[0].cells.filter(Boolean).length === list.length + 2);
@@ -639,7 +641,7 @@ function testEconomy() {
   saved.step();
   check(me.gold === before + 60 && saved.sides[0].gold === me.gold);
   unlockAll(match, 0);
-  RACES.undead.kinds.forEach((list, i) => check(match.command(0, 'build', list[0], i * COLS)));
+  RACES.undead.kinds.forEach((list, i) => check(match.command(0, 'build', list[0], i * ROWS_PER_LANE * COLS)));
   check(me.gold === before + 60 - TIER_COST.reduce((a, b) => a + b, 0) - (20 + 70 + 190 + 400));
   const spawn = match.spawnAt;
   while (match.tick < spawn + 6) match.step();
@@ -737,10 +739,12 @@ function testMarch() {
   const rear = UNITS.findIndex(u => u.model === 'archer');
   const first = match.spawnAt;
   for (const side of [0, 1]) {
-    if (!match.command(side, 'build', front, 2 * COLS) || !match.command(side, 'build', rear, 2 * COLS + 1)) {
+    const cell = 2 * ROWS_PER_LANE * COLS;
+    if (!match.command(side, 'build', front, cell) || !match.command(side, 'build', rear, cell + UNITS[front].footprint)) {
       throw new Error('행군 시험 배치 실패');
     }
   }
+  const total = 2 * (UNITS[front].squadSize + UNITS[rear].squadSize);
   const centered = [false, false];
   const passed = new Set();
   while (match.tick < first + SPAWN_EVERY - 1) {
@@ -762,10 +766,10 @@ function testMarch() {
       }
       if (firstRear > lastFront + 0.0001) throw new Error(`진영 ${side} 후열이 전열을 추월한 틱 ${match.tick}`);
     }
-    if (passed.size === 28) break;
+    if (passed.size === total) break;
   }
   if (!centered.every(Boolean)) throw new Error('아군 성 중앙을 통과하지 못함');
-  if (passed.size !== 28) throw new Error('성문까지 행군하지 못한 유닛이 있음');
+  if (passed.size !== total) throw new Error('성문까지 행군하지 못한 유닛이 있음');
   print('양 진영 아군 성 중앙 통과, 성벽까지 전열·후열 순서 유지 검증 완료');
 }
 
@@ -847,7 +851,7 @@ function testTactics() {
   const close = (a, b) => Math.abs(a - b) < 0.0001;
   const kind = (model) => UNITS.findIndex(u => u.model === model);
   const roster = UNITS.filter(u => u.building);
-  check(roster.length === 96 && roster.every(u => u.trait?.name && u.trait.text), '종족 유닛 특성 누락');
+  check(roster.length === 112 && roster.every(u => u.trait?.name && u.trait.text), '종족 유닛 특성 누락');
 
   const zombie = kind('zombie'), militia = kind('militia'), archer = kind('archer');
   const dash = new Battle();
@@ -863,7 +867,7 @@ function testTactics() {
   const before = bite.hp[hungry] = 30;
   bite.step(8);
   const dealt = bite.maxHp[victim] - bite.hp[victim];
-  check(dealt > 0 && close(bite.hp[hungry] - before, dealt * 0.5), '좀비 흡혈량');
+  check(dealt > 0 && close(bite.hp[hungry] - before, dealt * UNITS[zombie].lifesteal), '좀비 흡혈량');
   const air = new Battle();
   const ground = air.spawn(zombie, 0, 0, 0);
   const bird = air.spawn(kind('falcon'), 1, 1.1, 0);
@@ -892,7 +896,7 @@ function testTactics() {
   aid.hp[ally] = 10;
   aid.step(8);
   check(close(aid.hp[ally] - 10, UNITS[aid.type[priest]].heal * 1.15), '사제 치료량 증가');
-  print('96종 특성, 돌진·흡혈·공중 제한·후퇴 사격·분열 화살·치료 검증 완료');
+  print('112종 특성, 돌진·흡혈·공중 제한·후퇴 사격·분열 화살·치료 검증 완료');
 }
 
 function testFormation() {
@@ -903,7 +907,7 @@ function testFormation() {
   const slots = [[2, 0], [2, 1], [2, 4], [4, 0]];
   for (const side of [0, 1]) {
     slots.forEach(([row, col], k) => {
-      if (!match.command(side, 'build', kinds[k], row * COLS + col)) throw new Error('출전 시험 배치 실패');
+      if (!match.command(side, 'build', kinds[k], row * ROWS_PER_LANE * COLS + col)) throw new Error('출전 시험 배치 실패');
     });
   }
   const runs = [match];
@@ -925,7 +929,7 @@ function testFormation() {
       }
       for (const side of [0, 1]) {
         slots.forEach(([row, col], k) => {
-          const expected = Math.max(0, Math.min(7, elapsed - col * 10 + 1));
+          const expected = Math.max(0, Math.min(UNITS[kinds[k]].squadSize, elapsed - col * COLUMN_DELAY + 1));
           if (count[side][k] !== expected) throw new Error(
             `출전 +${elapsed}틱, 진영 ${side}, 줄 ${row}, 열 ${col}에서 ${expected}명 대신 ${count[side][k]}명`);
         });

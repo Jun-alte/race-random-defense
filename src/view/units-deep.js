@@ -1,5 +1,5 @@
 // 심해족. 집게, 촉수, 지느러미의 꺾이는 지점을 기준으로 다각기둥을 잇는다.
-import { BITE_GRAB, BITE_HEAD, BITE_JAW, LEG_L, LEG_R, RECOIL, SPEAR, STILL, TWIN_EDGE, WING_L, WING_R } from './shape.js';
+import { BITE_GRAB, BITE_HEAD, BITE_JAW, LEG_L, LEG_R, RECOIL, SPEAR, STILL, THROW_ARM, THROW_SPEAR, TWIN_EDGE, WING_L, WING_R } from './shape.js';
 
 const brineInk = 0x14223f, brinePearl = 0xffedc2, brineMint = 0x6fffe4, brineGold = 0xffad37;
 const brineTeam = { team: 0.94 };
@@ -86,13 +86,20 @@ export const DEEP_MODELS = {
     s.gem(0,1.21,0,1.01,0.92,0.98,0x28b4bb);
     for (const d of brinePair) {
       seaSpine(s,d*0.36,1.55,0,d*0.89,1.88,-0.22,0.38,0xff7342);
-      seaSpine(s,d*0.41,1.14,0,d*0.56,0.88,0.36,0.29,0x258891,0.98);
+      if (d < 0) seaSpine(s,-0.41,1.14,0,-0.56,0.88,0.36,0.29,0x258891,0.98);
     }
     brineEyes(s,0.23,1.66,0.4,0.24,brineGold);
-    s.bind(SPEAR,0.62,0.91,0.36);
-    seaSpine(s,0.56,0.14,0.19,0.56,1.98,0.63,0.12,0x62392a,1);
-    seaSpine(s,0.56,1.92,0.61,0.56,2.53,0.76,0.27,brinePearl);
-    seaSpine(s,0.56,2.26,0.69,0.28,1.98,0.64,0.14,brineMint);
+    s.bind(THROW_ARM, 0.62, 1.24, 0);
+    seaSpine(s,0.42,1.24,0,0.62,1.39,0.66,0.32,0x218795,0.86);
+    s.gem(0.62,1.23,0.66,0.38,0.34,0.39,0x51ddc2);
+    s.bind(THROW_SPEAR, 0.62, 1.39, 0.66);
+    seaSpine(s,0.62,1.39,-1.02,0.62,1.39,1.67,0.14,0x703e2d,1);
+    seaSpine(s,0.62,1.39,1.34,0.62,1.39,1.64,0.25,brineGold,1);
+    seaSpine(s,0.62,1.39,1.58,0.62,1.39,2.31,0.42,brinePearl);
+    for (const d of brinePair) {
+      seaSpine(s,0.62,1.39,1.91,0.62+d*0.36,1.39,1.42,0.19,brineMint,0,true);
+      seaSpine(s,0.62,1.39,-0.53,0.62,1.39+d*0.22,-1.10,0.2,0xf66231);
+    }
   },
   deepUnit2(s) { // 등지느러미와 쌍검
     shoreStride(s,0x385080);
@@ -106,7 +113,10 @@ export const DEEP_MODELS = {
       s.bind(TWIN_EDGE,d*0.51,1.12,0);
       s.gem(d*0.65,0.68,0.17,0.41,0.64,0.64,0x365c88);
       s.cut(d*0.69,0.82,0.56,0.39,0.16,0.27,brineGold);
-      s.gem(d*0.69,0.85,0.56,0.19,1.21,0.36,0xb5fbff,{top:0,turn:[52,0,-d*18]});
+      // 톱니가 박힌 초승달 모양 지느러미 쌍검.
+      s.gem(d*0.69,0.85,0.56,0.34,1.26,0.57,0x3ddfef,{top:0.2,turn:[52,0,-d*18]});
+      seaSpine(s,d*0.87,1.42,1.35,d*0.68,1.39,1.94,0.32,brinePearl);
+      for (let j=0;j<3;j++) seaSpine(s,d*0.82,1+j*0.16,0.83+j*0.22,d*1.06,0.91+j*0.16,1.12+j*0.22,0.17,brinePearl);
     }
   },
   deepUnit3(s) { // 우산 모양 해파리의 발광 촉수

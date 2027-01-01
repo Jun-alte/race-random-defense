@@ -9,7 +9,7 @@
 //   state 'seek' 찾는 중, 'pair' 둘만의 방으로 옮기는 중, 'play' 싸우는 중
 //   race 종족    seed 내가 낸 시작값    since 기다리기 시작한 때    pick 고른 상대와 만날 방 이름
 
-import { RACES } from '../rules/data.js';
+import { canPickRace } from '../rules/picks.js';
 import { RULES_VERSION } from '../rules/version.js';
 import { Duel, NET_CLOCK, duelWhole } from './duel.js';
 
@@ -25,7 +25,7 @@ const lobbyByPeer = (a, b) => (a.peer < b.peer ? -1 : 1);
 function lobbyCard({ peer, presence }) {
   const { v, state, race, seed, since, pick } = presence.lobby ?? {};
   const fine = v === RULES_VERSION && ['seek', 'pair', 'play'].includes(state) && typeof race === 'string'
-    && Object.hasOwn(RACES, race) && duelWhole(seed, 0, 0xffffffff) && Number.isFinite(since);
+    && canPickRace(race) && duelWhole(seed, 0, 0xffffffff) && Number.isFinite(since);
   return fine ? { peer, state, race, seed, since, pick } : null;
 }
 
@@ -50,6 +50,7 @@ export class Lobby {
 
   // 상대를 기다린다
   seek(race) {
+    if (!canPickRace(race)) return;
     this.drop();
     const since = Math.round(performance.timeOrigin + this.clock.now());
     this.tell({ state: 'seek', race, seed: lobbySeed(), since, pick: null });

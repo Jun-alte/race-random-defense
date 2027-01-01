@@ -9,17 +9,17 @@ const VOLLEY_FIRE = [1, 0.17, 0.03];
 
 // 주색은 실제 탄의 색. 바깥 가닥의 모양, 보조색, 꼬리 길이와 굵기는 발사 무기에 맞춘다.
 const VOLLEY_TRAILS = {
-  archer:      ['arrow', [0.22, 0.75, 1], 4.1, 0.17],
+  archer:      ['wisp', [0.52, 0.24, 1], 2.8, 0.26],
   bowman:      ['arrow', [1, 0.31, 0.08], 5.2, 0.18],
   crossbow:    ['blade', VOLLEY_BLUE, 4.5, 0.22],
-  gunner:      ['jet', VOLLEY_GOLD, 3.6, 0.17],
+  gunner:      ['jet', VOLLEY_GOLD, 1.7, 0.12],
   drone:       ['blade', VOLLEY_BLUE, 2.9, 0.14],
   mortar:      ['jet', VOLLEY_GOLD, 5.3, 0.31],
   tank:        ['jet', VOLLEY_FIRE, 4.7, 0.29],
-  plantUnit1:  ['arrow', [0.53, 1, 0.17], 3.6, 0.17],
-  monsterUnit1:['drip', [0.19, 0.94, 0.33], 3.4, 0.18],
+  plantUnit1:  ['stone', [0.47, 0.38, 0.29], 2.5, 0.19],
+  monsterUnit1:['acid', [0.32, 0.88, 0.04], 2.7, 0.28],
   alienUnit5:  ['blade', [0.03, 0.63, 1], 3.6, 0.2],
-  deepUnit1:   ['arrow', VOLLEY_BLUE, 4.4, 0.2],
+  deepUnit1:   ['harpoon', VOLLEY_BLUE, 2.9, 0.1],
   deepUnit4:   ['drip', VOLLEY_WATER, 4.2, 0.29],
   deepUnit6:   ['blade', VOLLEY_WATER, 4.2, 0.17],
   warlock:     ['wisp', [0.16, 0.88, 0.59], 3.4, 0.23],
@@ -40,11 +40,11 @@ const VOLLEY_TRAILS = {
   dragonUnit8: ['star', [1, 0.46, 0.07], 4.1, 0.25],
 };
 
-export function drawVolleyFx(scene, unit, shot, style, color, p, y0, z0, y1, x, y, z, detail = 2) {
+export function drawVolleyFx(scene, unit, shot, style, color, p, y0, z0, y1, x, y, z, detail = 2, x0 = shot.x0) {
   const profile = VOLLEY_TRAILS[unit.model];
   if (!profile || p < 0 || p >= 1) return;
   const [shape, accent, length, w] = profile;
-  const dx = shot.x1 - shot.x0, dz = shot.y1 - z0;
+  const dx = shot.x1 - x0, dz = shot.y1 - z0;
   const flat = Math.sqrt(dx * dx + dz * dz);
   const nx = flat > 0.001 ? dz / flat : 1, nz = flat > 0.001 ? -dx / flat : 0;
   const curve = 4 * (flat || 0.01) * style.arc;
@@ -66,9 +66,31 @@ export function drawVolleyFx(scene, unit, shot, style, color, p, y0, z0, y1, x, 
       x - dx * b * span + nx * v, height(b) + k, z - dz * b * span + nz * v, size, tint, 1);
   }
 
+  // 물리 투척물에는 긴 빛줄기를 남기지 않는다. 흙과 침방울은 궤적 아래로 떨어진다.
+  if (shape === 'stone' || shape === 'acid' || shape === 'harpoon') {
+    if (shape === 'harpoon') {
+      if (detail && span * flat > 1.53) {
+        const tail = 1.53 / (span * flat);
+        stroke(tail,0,0,1,0,0,w,VOLLEY_WATER);
+      }
+      return;
+    }
+    const acid = shape === 'acid';
+    const count = 2 + 2 * detail;
+    for (let i=0; i<count; i++) {
+      const t=(i+1)/(count+1), fall=t*t*Math.min(1, p*3);
+      const side=Math.sin(phase+i*2.43)*t*(acid ? 0.49 : 0.32);
+      const size=w*(1.13-0.64*t);
+      scene.renderer.cube(x-dx*span*t+nx*side, Math.max(0.08,height(t)-fall*(acid ? 0.95 : 0.51)),
+        z-dz*span*t+nz*side, phase+i, 0.7+i*0.43, size, size, size*(acid ? 1.22 : 0.83),
+        ...(i%3===1 ? color : accent), acid ? 1 : 0);
+    }
+    return;
+  }
+
   // 발사 순간의 섬광이 사그라들며 밝은 부분이 탄두로 이동한다.
   const flash = launch * launch;
-  scene.renderer.light(x + (shot.x0 - x) * flash, y + (y0 - y) * flash - radius * 0.45,
+  scene.renderer.light(x + (x0 - x) * flash, y + (y0 - y) * flash - radius * 0.45,
     z + (z0 - z) * flash, phase, radius, radius * 1.32, radius, ...color, 0.22 + 0.41 * flash);
   const steps = detail + 2;
   for (let i = 0; i < steps; i++) {

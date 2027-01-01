@@ -61,8 +61,10 @@ for (const [race, { times, main, other }] of Object.entries(spells)) {
       }
       assert.deepEqual(fired, times);
       assert.equal(b.shots.length, 0);
-      near(b.hurt[primary], unit.atk * 1.25 * main);
-      near(b.hurt[secondary], unit.atk * 1.25 * other);
+      // 해골병(일반·사령)과 흡혈박쥐(경장갑·생체)는 서로 다른 상성으로 피해를 받는다.
+      near(b.hurt[primary], unit.atk * 1.25 * main * (race === 'deep' ? 1.15 : 1));
+      const batFactor = race === 'undead' ? 1.06 : race === 'plant' ? 1.08 : 1;
+      near(b.hurt[secondary], unit.atk * 1.25 * other * batFactor);
       for (const i of [actor, friendly, far]) assert.equal(b.hurt[i], 0);
       if (tri) assert.equal(b.killer[secondary], own);
     }
@@ -119,13 +121,13 @@ test('해일은 시간에 따라 이동하고 겹친 적도 1회만 치며 최�
   const crowd = Array.from({ length: 8 }, (_, i) => b.spawn(ground, 0, 3, i * 0.1));
   const shot = launch(b, actor, target);
   b.landShots(shot.born + 2);
-  near(b.hurt[front], 0.65 * shot.atk);
+  near(b.hurt[front], 0.65 * shot.atk * 1.15);
   near(b.hurt[target], 0);
   b.x[front] = 6;
   b.fillGrid();
   b.landShots(shot.lands);
-  near(b.hurt[front], 0.65 * shot.atk);
-  near(b.hurt[target], shot.atk);
+  near(b.hurt[front], 0.65 * shot.atk * 1.15);
+  near(b.hurt[target], shot.atk * 1.15);
   assert.equal(crowd.filter(i => b.hurt[i]).length, 4);
 });
 
@@ -139,9 +141,9 @@ test('파도의 두 판정 사이에 전진한 적도 물결에 맞는다', () =
   b.x[runner] = 1.5;
   b.fillGrid();
   b.landShots(shot.born + 6);
-  near(b.hurt[runner], shot.atk * 0.65);
+  near(b.hurt[runner], shot.atk * 0.65 * 1.15);
   b.landShots(shot.lands);
-  near(b.hurt[runner], shot.atk * 0.65);
+  near(b.hurt[runner], shot.atk * 0.65 * 1.15);
 });
 
 test('8종족 모두 성벽과 탑에는 연타·연쇄 없이 한 번만 피해를 준다', () => {
@@ -205,10 +207,11 @@ test('팀전과 세 진영에서 겹친 주문은 같은 시점의 처치와 실
     const row = third ? 0 : b.field.laneY(4);
     const left = b.spawn(mage('dragon'), 0, -6, row);
     const right = b.spawn(mage('monster'), third ? 2 : 0, third ? 6 : -5, row);
-    const victims = [0, 1, -1].map(offset => b.spawn(ground, 1, 0, row + offset));
+    // 두 주문이 겹치는 곳에서 세 명이 서로 밀지 않게 삼각형으로 배치한다.
+    const victims = [[0, 0], [-1.4, 2.2], [1.4, 2.2]].map(([x, y]) => b.spawn(ground, 1, x, row + y));
     for (const victim of victims) {
       b.hp[victim] = b.maxHp[victim] = 55;
-      // 전열에 붙어 같은 위치에 서 있는 적을 가정한다.
+      // 이동 중 범위를 벗어나지 않도록 저속으로 접근한다.
       b.target[victim] = left;
       b.targetId[victim] = b.id[left];
       b.haste[victim] = 0.001;
@@ -255,6 +258,7 @@ test('세 진영의 모든 성벽 방향과 탑에는 상대 진영의 공성 �
         b.y[actor] = wall.y;
         b.strikeWall(actor, 1);
       }
+      m.sides[defender].guardianHp = 0;
       const tower = triPoint(defender, 6, 0);
       b.x[actor] = tower.x;
       b.y[actor] = tower.y;

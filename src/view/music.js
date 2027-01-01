@@ -1,5 +1,12 @@
 // 선택한 음악은 개인 브라우저에서만 사용한다. 경기 명령이나 저장 데이터에 파일을 넣지 않는다.
-const DEFAULT_THEME = new URL('./first-banner.mp3', import.meta.url).href;
+const MUSIC_THEMES = [
+  { key: 'last-stand', title: '최후의 방어선', src: new URL('./last-stand.mp3', import.meta.url).href },
+  { key: 'dawn', title: '승리의 여명', src: new URL('./victory-at-dawn.mp3', import.meta.url).href },
+  { key: 'march', title: '진군의 북소리', src: new URL('./war-march.mp3', import.meta.url).href },
+  { key: 'siege', title: '밤의 공성전', src: new URL('./night-siege.mp3', import.meta.url).href },
+  { key: 'classic', title: '첫 깃발', src: new URL('./first-banner.mp3', import.meta.url).href },
+];
+const DEFAULT_THEME = MUSIC_THEMES[0];
 
 function musicLibrary() {
   return new Promise((resolve, reject) => {
@@ -27,13 +34,11 @@ export class BackgroundMusic {
     const element = this.player = new Audio();
     element.preload = 'none';
     element.loop = true;
-    element.src = DEFAULT_THEME;
     element.muted = muted;
     this.dialog = get('musicDialog');
     this.name = get('musicName');
-    this.themeName = this.name.textContent;
+    this.theme = DEFAULT_THEME;
     this.toggle = get('musicToggle');
-    this.remove = get('musicRemove');
     this.keep = get('musicKeep');
     this.quick = get('quickMusic');
     this.volume = get('musicVolume');
@@ -56,7 +61,14 @@ export class BackgroundMusic {
       picker.value = '';
       this.select(file);
     };
-    this.remove.onclick = () => this.select(null);
+    this.themes = MUSIC_THEMES.map(theme => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = theme.title;
+      button.onclick = () => this.select(null, false, theme);
+      get('musicThemes').append(button);
+      return { button, theme };
+    });
     this.toggle.onclick = () => {
       this.unlocked = true;
       this.setWanted(element.paused);
@@ -65,9 +77,13 @@ export class BackgroundMusic {
     this.keep.onchange = () => this.save();
     try {
       this.wanted = localStorage.getItem('defense-music-paused') !== '1';
+      const key = localStorage.getItem('defense-music-theme') ??
+        (localStorage.getItem('defense-classic') === '1' ? 'classic' : null);
+      this.theme = MUSIC_THEMES.find(theme => theme.key === key) ?? DEFAULT_THEME;
       const level = Number(localStorage.getItem('defense-music-volume') ?? this.volume.value);
       if (level >= 0 && level <= 100) this.volume.value = level;
     } catch { /* 저장소를 막은 창에서도 현재 파일은 재생할 수 있다. */ }
+    element.src = this.theme.src;
     const setVolume = () => {
       element.volume = Number(this.volume.value) / 100;
       get('musicLevel').textContent = this.volume.value + '%';
@@ -82,7 +98,7 @@ export class BackgroundMusic {
     element.onerror = () => {
       if (!element.error) return;
       this.wanted = false;
-      this.message = this.file ? '이 파일을 재생할 수 없습니다. 다른 곡을 고르거나 기본곡을 복원하세요.' : '기본곡을 불러오지 못했습니다. 새로고침해 주세요.';
+      this.message = this.file ? '이 파일을 재생할 수 없습니다. 아래에서 다른 곡을 선택하세요.' : '게임 음악을 불러오지 못했습니다. 새로고침해 주세요.';
       this.render();
     };
     document.addEventListener('visibilitychange', () => this.sync());
@@ -104,7 +120,12 @@ export class BackgroundMusic {
 
   render() {
     const playing = !this.player.paused;
-    this.remove.disabled = !this.file;
+    this.name.textContent = this.file?.name ?? this.theme.title + (this.theme === DEFAULT_THEME ? ' · 기본곡' : '');
+    for (const { button, theme } of this.themes) {
+      const active = !this.file && this.theme === theme;
+      button.setAttribute('aria-pressed', String(active));
+      button.disabled = active;
+    }
     this.keep.disabled = !this.file || !!this.noLibrary;
     this.toggle.textContent = playing ? '일시정지' : '재생';
     this.quick.classList.toggle('playing', playing && !this.player.muted && this.player.volume > 0);
@@ -121,16 +142,19 @@ export class BackgroundMusic {
     this.render();
   }
 
-  select(file, restored = false) {
+  select(file, restored = false, theme = DEFAULT_THEME) {
+    if (!file) {
+      this.theme = theme;
+      try { localStorage.setItem('defense-music-theme', theme.key); } catch {}
+    }
     this.revision++;
     this.player.pause();
     if (this.url) URL.revokeObjectURL(this.url);
     this.file = file;
     this.message = '';
-    this.name.textContent = file?.name ?? this.themeName;
     this.url = file ? URL.createObjectURL(file) : null;
     this.pending = false;
-    this.player.src = this.url ?? DEFAULT_THEME;
+    this.player.src = this.url ?? this.theme.src;
     if (!file) this.keep.checked = false;
     if (!restored) {
       this.unlocked = true;
